@@ -19,20 +19,26 @@ from .rhythm import parse_anchor, protected_target, smooth_target
 
 _LOGGER=logging.getLogger(__name__)
 
+def _claims(options):
+    claimed=set(scope_devices(options))
+    if options.get("cooling_peer_entity"):
+        claimed.add(options["cooling_peer_entity"])
+    return claimed
+
 def conflicts(hass,entry,options):
     """Block overlapping Thermal Rhythm active ownership even across loaded entries."""
     registry=getattr(hass,"config_entries",None)
     if registry is None:
         return False  # isolated pure adapter test double
     try:
-        mine=set(scope_devices(options))
+        mine=_claims(options)
         for other in registry.async_entries(DOMAIN):
             if other.entry_id==entry.entry_id:
                 continue
             theirs={**other.data,**other.options}
             if theirs.get("control_mode")!=MODE_STANDALONE:
                 continue
-            if mine & set(scope_devices(theirs)):
+            if mine & _claims(theirs):
                 return True
     except (ValueError,TypeError):
         return True
@@ -261,6 +267,11 @@ class CoordinatedScope:
     async def evaluate(self,plan,monitor):
         advice,heat,cool,valid=self.calculate(plan,monitor)
         now=monotonic()
+        selected=self.hass.states.get(self.o["profile_device"]) if self.o.get("profile_device") else None
+        if selected is None or selected.state!="cool":
+            self.profile_token=None
+            self.profile_pending=None
+            self.profile_progress.clear()
         targets=heat if advice.mode=="heat" else cool if advice.mode=="cool" else {}
         if self.machine.armed:
             if self.o["control_mode"]!=MODE_STANDALONE or not valid or not self.eligible():

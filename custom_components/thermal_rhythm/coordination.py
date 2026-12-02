@@ -178,7 +178,7 @@ class Changeover:
             return None
         active={s.mode for s in states.values() if s.mode!="off"}
         lingering={r for r in available_roles if proof[r][0] and r not in active}
-        lingering.update({"heating":"heat","cooling":"cool"}[s.action] for s in states.values() if s.mode=="off" and s.action in ("heating","cooling"))
+        lingering.update({"heating":"heat","cooling":"cool"}[s.action] for s in states.values() if s.mode=="off" and s.action in ("heating","cooling") and {"heating":"heat","cooling":"cool"}[s.action] not in active)
         if lingering:
             # During legitimate shutdown wait for independent off; never start.
             if not active and self.last_stop and lingering <= set(self.last_stop):

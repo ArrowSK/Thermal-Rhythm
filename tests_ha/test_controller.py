@@ -322,3 +322,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.arm())
         await c._evaluate()
         call.assert_not_awaited()
+
+    async def test_legacy_peer_reserved_against_independent_cooling(self):
+        c,states,call,_=self.coordinated_scope()
+        c.hass.config_entries=SimpleNamespace(async_entries=lambda _: [
+            SimpleNamespace(entry_id="legacy",data={"climate_entity":"climate.other_heat"},
+                options={"control_mode":"standalone","cooling_peer_entity":"climate.ac"})
+        ])
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
