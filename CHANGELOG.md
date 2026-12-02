@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2 — Simpler setup test release
+
+- Start with a short essentials form for equipment, sensors, comfort and pet limits; advanced settings remain available under More settings.
+- Preserve existing settings and safety checks; saving reloads the zone and does not arm equipment.
+- Keep Advanced Heating Control import and rollback directly accessible.
+
 ## 0.9.1 — Dashboard test release
 
 - Add one household climate card for configured heating and cooling and include the existing administrator controls as a Configuration tab.
