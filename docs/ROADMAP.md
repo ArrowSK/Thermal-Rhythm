@@ -28,8 +28,12 @@ Adaptive curve, dated helper, inward quantization, monitoring and simulated adap
 
 ### Implementation status
 
-v0.1–v0.3 are implemented on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
+v0.1–v0.4 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
 
 ## v0.3.1 refinement
 
 Optional outdoor-aware ventilation inference, bounded duration, cooldown, physical sensor coexistence, weather preference diagnostics and a heating-write interlock for a paired AC. v0.4 must implement actual cross-device coordination; a write interlock alone cannot stop already operating heating or cooling.
+
+## v0.4 scope and acceptance
+
+Shared-scope cooling/combined/reversible controller; one independent room reference per scope, no separate controller may own the same equipment. Simulated changeover, physical activity proof, compressor timing, protected quantization, profile validation and no-write Observe tests required. Individual room demand aggregation, independently controlled cooling profiles per device, humidity/dry arbitration and physical-device validation remain open for subsequent milestones. No installation before v1.0.

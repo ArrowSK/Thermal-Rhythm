@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — Development milestone (unreleased)
+
+- Add optional cooling-only, combined and reversible shared-scope control.
+- Add cooling Comfort/Eco/Sleep, dynamic curves, seasonal demand, protected deadband and changeover interlock.
+- Require fresh independent activity evidence, explicit space-heating shutdown confirmation, and restart disarming.
+- Add native cooling device profiles and explicitly verified discrete scripts.
+
 ## 0.3.1 — Development refinement (unreleased)
 
 - Add optional inferred ventilation using distinct indoor reports and outdoor temperature difference.

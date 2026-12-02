@@ -15,6 +15,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OPTIONAL_ENTITIES
 from .engine import finite_number
+from .coordinated import CoordinatedScope, conflicts
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
@@ -48,11 +49,14 @@ class ZoneController:
         self.outdoor_season = OutdoorSeason()
         self.outdoor_c = None
         self.weather_preference = "unknown"
+        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" else None
 
     @callback
     def start(self):
         entities = {self.source, *self.options["presence_entities"], *self.options["window_entities"]}
         entities.update(self.options[k] for k in OPTIONAL_ENTITIES if self.options.get(k))
+        if self.coordinator:
+            entities.update(self.coordinator.roles)
         self.unsub = [
             async_track_state_change_event(self.hass, list(entities), self.request),
             async_track_time_interval(self.hass, self.request, timedelta(seconds=30)),
@@ -63,6 +67,8 @@ class ZoneController:
     def stop(self):
         self.closed = True
         self.guard.stop("unloaded")
+        if self.coordinator:
+            self.coordinator.machine.stop("unloaded")
         for unsub in self.unsub:
             unsub()
         if self.task and not self.task.done():
@@ -97,7 +103,7 @@ class ZoneController:
             return False
         return bool(supported & ClimateEntityFeature.TARGET_TEMPERATURE) and finite_number(attrs.get("temperature")) is not None
 
-    def _policy(self):
+    def _policy(self, *, apply_rhythm=True):
         o = self.options
         if o.get("schedule_entity"):
             s = self._state(o["schedule_entity"])
@@ -120,7 +126,7 @@ class ZoneController:
             hold=self._state(o.get("hold_entity"), "off"), profile=o["profile"])
         if inferred and plan.reason == "window_open":
             plan = Policy(plan.target_c, "suspected_ventilation", plan.permits_write)
-        if o["rhythm_enabled"] and plan.reason == "comfort_schedule":
+        if apply_rhythm and o["rhythm_enabled"] and plan.reason == "comfort_schedule":
             try:
                 wake = parse_anchor(self._state(o["wake_entity"])) if o.get("wake_entity") else None
                 bed = parse_anchor(self._state(o["bed_entity"])) if o.get("bed_entity") else None
@@ -161,12 +167,17 @@ class ZoneController:
         o = self.options
         now = dt_util.utcnow().timestamp()
         self.outdoor_c, _ = self._temperature_report(o.get("outdoor_temperature_entity"),o["outdoor_max_age_minutes"]*60)
-        self.weather_preference = self.outdoor_season.update(monotonic(),self.outdoor_c)
+        self.weather_preference = self.outdoor_season.update(monotonic(),self.outdoor_c, heat_below=o["heat_below_c"],cool_above=o["cool_above_c"])
         if not o["thermal_window_detection"]:
             return
         indoor, report = self._temperature_report(o.get("room_temperature_entity"),o["window_period_minutes"]*60)
         cooling_possible = (state is None or state.state not in ("heat","off")
             or state.attributes.get("hvac_action") == "cooling" or not self._peer_clear())
+        if self.coordinator:
+            cooling_possible = any(s.mode not in ("heat","off") or s.action=="cooling" for s in self.coordinator.states().values())
+            if "cool" in set().union(*self.coordinator.roles.values()):
+                proof = self.coordinator.proof(monotonic()).get("cool")
+                cooling_possible = cooling_possible or proof is None or proof[0]
         self.ventilation = self.ventilation_detector.update(now,report,indoor,self.outdoor_c,
             cooling_possible=cooling_possible,drop_c=o["window_drop_c"],
             window_seconds=o["window_period_minutes"]*60,gap_c=o["window_outdoor_gap_c"],
@@ -223,13 +234,24 @@ class ZoneController:
                 f"Temperature monitoring: {status.replace('_', ' ')}.{detail} Check the independent sensor and equipment.",
                 title="Thermal Rhythm — temperature alert", notification_id=notification_id)
 
+    @property
+    def active_guard(self):
+        return self.coordinator.machine if self.coordinator else self.guard
+
     @callback
     def arm(self):
         state = self.hass.states.get(self.source)
         self._environment(state)
-        plan = self._policy()
+        plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
+        if self.coordinator:
+            if self.closed or self.options["control_mode"]!=MODE_STANDALONE or self.task is not None and not self.task.done():
+                return False
+            result=self.coordinator.arm(plan,self._monitor())
+            self.request()
+            return result
         if (self.closed or self.options["control_mode"] != MODE_STANDALONE
                 or not self._eligible(state) or not self._peer_clear() or not plan.permits_write
+                or conflicts(self.hass,self.entry,self.options)
                 or not self._monitor_allows_write(self._monitor())
                 or self._recommendation(state, plan).target is None
                 or self.task is not None and not self.task.done()):
@@ -240,7 +262,7 @@ class ZoneController:
 
     @callback
     def disarm(self):
-        self.guard.stop()
+        self.active_guard.stop()
         self.request()
 
     async def _run(self):
@@ -254,14 +276,16 @@ class ZoneController:
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
         self._environment(state)
-        plan = self._policy()
+        plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
         self.unit = self.hass.config.units.temperature_unit
         self.monitor = self._monitor()
         decision = self._recommendation(state, plan)
         self.value = decision.target
         now = monotonic()
-        if self.guard.armed:
-            if not self._eligible(state) or self.options["control_mode"] != MODE_STANDALONE:
+        if not self.coordinator and self.guard.armed:
+            if conflicts(self.hass,self.entry,self.options):
+                self.guard.stop("equipment_ownership_conflict")
+            elif not self._eligible(state) or self.options["control_mode"] != MODE_STANDALONE:
                 self.guard.stop("not_in_heat_mode")
             elif not self._peer_clear():
                 self.guard.stop("cooling_peer_not_confirmed_off")
@@ -307,6 +331,11 @@ class ZoneController:
             "ventilation_reason": self.ventilation.reason,
             "cooling_peer_clear": self._peer_clear(),
         }
+        if self.coordinator:
+            scoped=await self.coordinator.evaluate(plan,self.monitor)
+            self.attrs.update(scoped)
+            mode=self.options["equipment_mode"]
+            self.value=(scoped["cooling_targets"] if mode=="cooling" else scoped["heating_targets"]).get(self.source)
         try:
             self._notify()
         except Exception:

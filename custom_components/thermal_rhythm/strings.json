@@ -22,7 +22,7 @@
     "step": {
       "init": {
         "title": "Heating settings",
-        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold and season still suspend writes.",
+        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold and season still suspend writes. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation.",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -57,7 +57,33 @@
           "window_max_minutes": "Maximum inferred ventilation duration (minutes)",
           "outdoor_temperature_entity": "Outdoor temperature sensor (optional)",
           "outdoor_max_age_minutes": "Maximum outdoor sensor age (minutes)",
-          "cooling_peer_entity": "Paired cooling climate entity — heating write interlock (optional)"
+          "cooling_peer_entity": "Paired cooling climate entity — heating write interlock (optional)",
+          "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
+          "additional_heating_entities": "Additional space-heating devices in this shared scope",
+          "additional_cooling_entities": "Additional cooling devices in this shared scope",
+          "cool_comfort_c": "Cooling comfort (°C)",
+          "cool_sleep_c": "Cooling sleep (°C)",
+          "cool_eco_c": "Cooling Eco (°C)",
+          "season_strategy": "Season policy (auto / heating / cooling / year-round)",
+          "heat_below_c": "Outdoor heating preference below (°C)",
+          "cool_above_c": "Outdoor cooling preference above (°C)",
+          "hvac_deadband_c": "Minimum separation between heating and cooling (°C)",
+          "demand_tolerance_c": "Indoor demand tolerance (°C)",
+          "opposite_season_margin_c": "Additional opposite-season tolerance (°C)",
+          "changeover_minutes": "Minimum all-off changeover time (minutes)",
+          "compressor_off_minutes": "Minimum compressor off time (minutes)",
+          "compressor_run_minutes": "Minimum cooling run time (minutes)",
+          "activity_max_age_minutes": "Maximum activity report age (minutes)",
+          "space_heating_off_safe": "I verified that switching these climate entities off stops only space heating, not domestic hot water or required protections",
+          "heat_activity_entity": "Independent heating activity sensor (on = active)",
+          "cool_activity_entity": "Independent cooling activity sensor (on = active)",
+          "profile_device": "Cooling device for optional profile",
+          "profile_preset": "Native preset name (optional)",
+          "profile_fan": "Native fan mode (optional)",
+          "profile_swing": "Native swing mode (optional)",
+          "profile_script": "Existing discrete device-profile script (optional)",
+          "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device",
+          "profile_reapply_script": "Reapply verified idempotent script after target changes"
         }
       }
     },
@@ -71,7 +97,20 @@
       "invalid_monitor": "Choose an existing temperature sensor.",
       "window_sensor_required": "Select both indoor and outdoor temperature sensors for thermal detection.",
       "invalid_outdoor": "Select a separate outdoor temperature sensor.",
-      "same_climate": "The paired cooling entity must differ from the heating entity."
+      "same_climate": "The paired cooling entity must differ from the heating entity.",
+      "invalid_cool_eco": "Cooling Eco must not be lower than cooling Comfort.",
+      "invalid_season_thresholds": "Outdoor seasonal thresholds must be at least 4 °C apart.",
+      "outdoor_required": "Automatic seasonal selection requires an outdoor temperature sensor.",
+      "cooling_required": "Select at least one separate cooling climate entity.",
+      "invalid_scope": "Equipment must be distinct and belong to the selected shared scope.",
+      "activity_required": "Standalone coordinated control requires independent activity confirmation.",
+      "distinct_activity": "Use separate heating and cooling activity sensors.",
+      "space_heat_confirmation": "Confirm safe space-heating-only shutdown before active control.",
+      "invalid_profile_device": "The profile device must be a cooling device in this scope.",
+      "profile_device_required": "Select the cooling device for this profile.",
+      "verify_script": "Verify the script is discrete, safe and limited to the selected device.",
+      "invalid_deadband": "Heating and cooling targets must remain separated, including after protection limits.",
+      "ownership_conflict": "Another active Thermal Rhythm configuration owns a device in this scope."
     }
   }
 }

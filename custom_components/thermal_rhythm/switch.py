@@ -12,19 +12,19 @@ class HeatingControlSwitch(SwitchEntity):
     def __init__(self, entry):
         self.controller = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_heating_control"
-        self._attr_name = f"{entry.title} heating control"
+        self._attr_name = f"{entry.title} " + ("climate control" if self.controller.coordinator else "heating control")
 
     @property
     def is_on(self):
-        return self.controller.guard.armed
+        return self.controller.active_guard.armed
 
     @property
     def extra_state_attributes(self):
-        return {"control_status": self.controller.guard.status}
+        return {"control_status": self.controller.active_guard.status}
 
     async def async_turn_on(self, **kwargs):
         if not self.controller.arm():
-            raise HomeAssistantError("Heating control cannot be armed while the device is not in heat mode, a safety input is invalid, or an evaluation is in progress.")
+            raise HomeAssistantError("Climate control cannot be armed. Review device capabilities, ownership, activity confirmation, safety inputs and current operating mode.")
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):

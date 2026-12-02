@@ -2,7 +2,7 @@
 
 Adaptive climate management for Home Assistant.
 
-**Development preview v0.3.1 — not ready for installation or production use.** No installation is planned before v1.0.
+**Development preview v0.4.0 — not ready for installation or production use.** No installation is planned before v1.0.
 
 Thermal Rhythm aims to extend the functionality of Advanced Heating Control with adaptive daily temperature curves, household presence, protected Eco and Pet Guard, and coordinated heating and cooling. It is designed to work with existing climate entities, including boilers, radiator valves, heat pumps and air conditioners, without replacing manufacturer integrations.
 
@@ -17,7 +17,9 @@ Thermal Rhythm aims to extend the functionality of Advanced Heating Control with
 - Optional smooth daily heating curves with fixed or dynamic wake-up and bedtime helpers.
 - Optional Pet Guard / Protected Eco: bounded setpoints, inward device-step rounding, independent temperature monitoring, low/high/fault binary sensors and optional native HA persistent notifications.
 - Optional outdoor-aware suspected ventilation detection, weather-season diagnostics and a paired cooling-device heating-write interlock.
-- No direct boiler/relay control, cooling actuation or third-party controller adapters yet. Upper protection detects excessive temperature but cannot actively cool in v0.3.
+- Optional cooling-only, combined and reversible shared-scope control with independent cooling curves, outdoor-aware seasonal demand, deadband, confirmed-off changeover and configurable compressor protection.
+- Optional cooling device profiles using native fan/swing/preset actions or a verified discrete existing script. Heating-only control is unchanged.
+- One shared reference temperature per scope; multi-room demand aggregation and external controller adapters remain future work. No direct boiler/relay control.
 
 Before any future test installation, disable other controllers for the same climate entity. Ownership outside Thermal Rhythm cannot be guaranteed or discovered automatically in this version. Never install on production before v1.0.
 
@@ -40,7 +42,7 @@ Run the pure decision-engine tests with Python:
 python -m unittest discover -s tests -v
 ```
 
-See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [heating control](docs/HEATING.md) and [adaptive rhythm and protection](docs/RHYTHM.md), and [environment and HVAC coordination](docs/ENVIRONMENT.md).
+See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [heating control](docs/HEATING.md) and [adaptive rhythm and protection](docs/RHYTHM.md), and [environment and HVAC coordination](docs/ENVIRONMENT.md) and [cooling and shared scope](docs/COORDINATION.md).
 
 ## Safety
 
