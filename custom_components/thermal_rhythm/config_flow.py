@@ -25,7 +25,7 @@ def _reference_schema(default):
 def _entities(domains, multiple=False):
     return selector.EntitySelector(selector.EntitySelectorConfig(domain=domains, multiple=multiple))
 
-def _options_schema(values):
+def _options_schema(values,hass=None):
     fields = {
         vol.Required(CONF_REFERENCE_C, default=values[CONF_REFERENCE_C]): _temperature(),
         vol.Required("eco_temperature_c", default=values["eco_temperature_c"]): _temperature(),
@@ -37,6 +37,19 @@ def _options_schema(values):
         vol.Optional("presence_entities", default=values["presence_entities"]): _entities(["person", "device_tracker"], True),
         vol.Optional("window_entities", default=values["window_entities"]): _entities("binary_sensor", True),
     }
+    names=set(values["incident_mobile_services"])
+    if hass is not None:
+        names.update(k for k in hass.services.async_services().get("notify",{}) if k.startswith("mobile_app_"))
+    fields[vol.Optional("incident_mobile_services",default=values["incident_mobile_services"])]=selector.SelectSelector(selector.SelectSelectorConfig(options=sorted(names),multiple=True))
+    fields[vol.Optional("incident_telegram_entities",default=values["incident_telegram_entities"])]=_entities("notify",True)
+    for key in ("incident_mobile_minimum","incident_telegram_minimum"):
+        fields[vol.Required(key,default=values[key])]=vol.In(["off","critical","warning","advisory"])
+    for key in ("incident_quiet","incident_recovery","incident_digest"):
+        fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
+    for key in ("incident_quiet_start","incident_quiet_end"):
+        fields[vol.Required(key,default=values[key])]=selector.TimeSelector()
+    for key in ("incident_breach_seconds","incident_sensor_seconds","incident_recovery_seconds"):
+        fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=1800))
     fields[vol.Optional("fan_entities",default=values["fan_entities"])]=_entities("fan",True)
     fields[vol.Required("fan_mode",default=values["fan_mode"])]=vol.In(["off","comfort","follow","balance"])
     for key in ("fan_verified","fan_allow_empty","fan_quiet_enabled"):
@@ -106,6 +119,7 @@ def _options_schema(values):
     return vol.Schema(fields)
 
 SETTINGS_GROUPS = {
+    "notifications": ["incident_mobile_services","incident_telegram_entities","incident_mobile_minimum","incident_telegram_minimum","incident_quiet","incident_quiet_start","incident_quiet_end","incident_recovery","incident_digest","incident_breach_seconds","incident_sensor_seconds","incident_recovery_seconds"],
     "equipment": [
         "control_mode",
         "equipment_mode",
@@ -295,8 +309,8 @@ SETTINGS_GROUPS = {
     ]
 }
 
-def _section_schema(values,section):
-    fields=_options_schema(values).schema
+def _section_schema(values,section,hass=None):
+    fields=_options_schema(values,hass).schema
     keys=SETTINGS_GROUPS[section]
     return vol.Schema({key:validator for key,validator in fields.items() if key.schema in keys})
 
@@ -437,6 +451,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_advanced(self,user_input=None):
         return await self.async_step_settings(user_input,section="advanced")
+
+    async def async_step_notifications(self,user_input=None):
+        return await self.async_step_settings(user_input,section="notifications")
 
     async def async_step_settings(self, user_input=None, *, section=None):
         entry = self.config_entry
@@ -645,6 +662,15 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     errors["manual_override_verified"]="manual_verification"
                 if user_input["control_mode"]=="compatibility" or user_input["calibration_mode"]!="off" or user_input["valve_control"] or user_input["maintenance_native"]:
                     errors["manual_override_enabled"]="manual_incompatible"
+            from homeassistant.helpers import entity_registry as er
+            mobile=user_input.get("incident_mobile_services",[])
+            telegram=user_input.get("incident_telegram_entities",[])
+            if len(mobile)>10 or any(not k.startswith("mobile_app_") or not self.hass.services.has_service("notify",k) for k in mobile):
+                errors["incident_mobile_services"]="invalid_mobile_targets"
+            if telegram:
+                registry=er.async_get(self.hass)
+                if len(telegram)>10 or any((e:=registry.async_get(k)) is None or e.platform!="telegram_bot" for k in telegram):
+                    errors["incident_telegram_entities"]="invalid_telegram_targets"
             if entry.options.get("migration_review") and user_input["control_mode"]!="observe" and not user_input["migration_review_confirmed"]:
                 errors["migration_review_confirmed"]="migration_review_required"
             if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
@@ -653,5 +679,5 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
         if section and (not errors or all(k in SETTINGS_GROUPS[section] or k=="base" for k in errors)):
-            return self.async_show_form(step_id=section,data_schema=_section_schema(values,section),errors=errors)
-        return self.async_show_form(step_id="settings", data_schema=_options_schema(values), errors=errors)
+            return self.async_show_form(step_id=section,data_schema=_section_schema(values,section,self.hass),errors=errors)
+        return self.async_show_form(step_id="settings", data_schema=_options_schema(values,self.hass), errors=errors)

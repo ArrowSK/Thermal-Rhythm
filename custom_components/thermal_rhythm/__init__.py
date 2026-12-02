@@ -26,11 +26,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .master import KEY
     entry.async_on_unload(hass.data[KEY].add(controller))
     entry.async_on_unload(controller.stop)
-    platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
+    platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
     if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
         platforms.append(Platform.SWITCH)
-        if controller.options["manual_override_enabled"] or (controller.coordinator and controller.health.backups and controller.options["failover_policy"]=="manual"):
-            platforms.append(Platform.BUTTON)
+
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     controller.start()
@@ -44,9 +43,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .const import MODE_STANDALONE
     controller = entry.runtime_data
     controller.disarm()
-    platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
+    platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
     if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
         platforms.append(Platform.SWITCH)
-        if controller.options["manual_override_enabled"] or (controller.coordinator and controller.health.backups and controller.options["failover_policy"]=="manual"):
-            platforms.append(Platform.BUTTON)
+
     return await hass.config_entries.async_unload_platforms(entry, platforms)

@@ -3,7 +3,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    entities=[ReferenceTemperatureSensor(entry), EquipmentHealthSensor(entry)]
+    entities=[ReferenceTemperatureSensor(entry), EquipmentHealthSensor(entry), IncidentSensor(entry)]
     if entry.runtime_data.coordinator:
         entities.append(HVACDecisionSensor(entry))
         if entry.runtime_data.options["equipment_mode"]!="cooling":
@@ -109,3 +109,17 @@ class EquipmentHealthSensor(SensorEntity):
     @callback
     def _changed(self):
         self.async_write_ha_state()
+
+class IncidentSensor(EquipmentHealthSensor):
+    def __init__(self,entry):
+        super().__init__(entry)
+        self._attr_unique_id=f"{entry.entry_id}_incident"
+        self._attr_name=f"{entry.title} climate incident"
+
+    @property
+    def native_value(self):
+        return self.controller.incidents.incident.severity
+
+    @property
+    def extra_state_attributes(self):
+        return self.controller.incidents.details()

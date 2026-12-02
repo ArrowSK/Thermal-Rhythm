@@ -5,7 +5,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 async def async_setup_entry(hass,entry,async_add_entities):
     controller=entry.runtime_data
-    entities=[]
+    entities=[IncidentAction(entry,"ack"),IncidentAction(entry,"snooze")]
     if controller.coordinator and controller.options["failover_policy"]=="manual":
         entities.extend(BackupApproval(entry,role) for role in ("heat","cool") if controller.options.get("backup_"+role+"_entity"))
     if controller.options["manual_override_enabled"]:
@@ -35,3 +35,15 @@ class ResumeAdaptive(ButtonEntity):
         if self.controller.closed:
             raise HomeAssistantError("Zone unavailable")
         await self.controller.manual.resume()
+
+class IncidentAction(ButtonEntity):
+    def __init__(self,entry,action):
+        self.controller=entry.runtime_data
+        self.action=action
+        self._attr_unique_id=f"{entry.entry_id}_incident_{action}"
+        self._attr_name=f"{entry.title} "+("acknowledge climate incident" if action=="ack" else "snooze climate incident")
+
+    async def async_press(self):
+        if self.controller.closed:
+            raise HomeAssistantError("Zone unavailable")
+        await self.controller.incidents.action(self.action)

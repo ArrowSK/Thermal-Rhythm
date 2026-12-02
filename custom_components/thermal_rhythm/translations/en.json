@@ -59,7 +59,8 @@
           "climate": "Climate coordination & device profiles",
           "resilience": "Equipment resilience",
           "circulation": "Air circulation",
-          "advanced": "Advanced thermostat settings"
+          "advanced": "Advanced thermostat settings",
+          "notifications": "Intelligent notifications"
         }
       },
       "settings": {
@@ -236,7 +237,19 @@
           "manual_override_return_minutes": "Gradual return duration (minutes; 0 = immediate)",
           "manual_override_reset_time": "Nightly reset local time",
           "manual_override_cancel_away": "Cancel temporary hold when everyone leaves",
-          "season_gate_mode": "Season gate (legacy helper / automatic — ignore optional legacy Winter Mode helper)"
+          "season_gate_mode": "Season gate (legacy helper / automatic — ignore optional legacy Winter Mode helper)",
+          "incident_mobile_services": "Companion App notification devices",
+          "incident_telegram_entities": "Existing Telegram notify entities",
+          "incident_mobile_minimum": "Companion minimum severity (off / critical / warning / advisory)",
+          "incident_telegram_minimum": "Telegram minimum severity",
+          "incident_quiet": "Defer noncritical alerts during quiet hours",
+          "incident_quiet_start": "Quiet hours start",
+          "incident_quiet_end": "Quiet hours end",
+          "incident_recovery": "Send recovery after a reported incident",
+          "incident_digest": "Optional daily summary at 08:00",
+          "incident_breach_seconds": "Protected temperature breach confirmation (seconds)",
+          "incident_sensor_seconds": "Missing protection sensor confirmation (seconds)",
+          "incident_recovery_seconds": "Stable recovery confirmation (seconds)"
         }
       },
       "import_ahc": {
@@ -478,6 +491,24 @@
           "maintenance_time": "Maintenance reminder time",
           "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)"
         }
+      },
+      "notifications": {
+        "title": "Intelligent notifications",
+        "description": "Select existing local HA destinations. No push by default. Critical alerts bypass quiet hours. Notification delivery is not guaranteed.",
+        "data": {
+          "incident_mobile_services": "Companion App notification devices",
+          "incident_telegram_entities": "Existing Telegram notify entities",
+          "incident_mobile_minimum": "Companion minimum severity (off / critical / warning / advisory)",
+          "incident_telegram_minimum": "Telegram minimum severity",
+          "incident_quiet": "Defer noncritical alerts during quiet hours",
+          "incident_quiet_start": "Quiet hours start",
+          "incident_quiet_end": "Quiet hours end",
+          "incident_recovery": "Send recovery after a reported incident",
+          "incident_digest": "Optional daily summary at 08:00",
+          "incident_breach_seconds": "Protected temperature breach confirmation (seconds)",
+          "incident_sensor_seconds": "Missing protection sensor confirmation (seconds)",
+          "incident_recovery_seconds": "Stable recovery confirmation (seconds)"
+        }
       }
     },
     "error": {
@@ -531,7 +562,9 @@
       "fan_sensor_required": "Select a distinct temperature sensor for balancing.",
       "fan_hysteresis_invalid": "Hysteresis must be smaller than the balancing threshold.",
       "manual_verification": "Verify reliable thermostat setpoint feedback and exclusive control before accepting manual changes.",
-      "manual_incompatible": "Manual override currently requires Standalone or Observe settings without calibration, native valve or native exercise control."
+      "manual_incompatible": "Manual override currently requires Standalone or Observe settings without calibration, native valve or native exercise control.",
+      "invalid_mobile_targets": "Select up to ten existing Companion App notification services.",
+      "invalid_telegram_targets": "Select up to ten existing Telegram Bot notify entities."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot."

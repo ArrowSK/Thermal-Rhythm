@@ -21,6 +21,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     def make(self, mode="observe", **options):
         states = {"climate.test": climate()}
         hass = SimpleNamespace(
+            data={"thermal_rhythm_master":SimpleNamespace(enabled=True)},
             config=SimpleNamespace(units=SimpleNamespace(temperature_unit=UnitOfTemperature.CELSIUS)),
             states=SimpleNamespace(get=states.get),
             services=SimpleNamespace(async_call=AsyncMock()),
@@ -29,6 +30,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                                 options={"control_mode":mode, **options})
         controller = ZoneController(hass, entry)
         controller.request = MagicMock()
+        controller.incidents.submit = MagicMock()
         return controller, states, hass.services.async_call
 
     async def test_observe_never_writes(self):

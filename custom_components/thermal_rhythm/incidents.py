@@ -1,0 +1,147 @@
+"""Persistent incident lifecycle and notification scheduling; no HA imports."""
+from dataclasses import dataclass,field,asdict
+from math import isfinite
+
+RANK={"normal":0,"advisory":1,"warning":2,"critical":3}
+INTERVALS={"advisory":0,"warning":3600,"critical":900}
+
+@dataclass
+class Incident:
+    id:str=""
+    severity:str="normal"
+    reason:str="normal"
+    opened:float=0
+    candidate_since:float|None=None
+    candidate:str=""
+    clear_since:float|None=None
+    acknowledged:int=0
+    snooze_until:float=0
+    deliveries:dict=field(default_factory=dict)
+    recovery:bool=False
+
+    def update(self,now,severity,reason,delay=0,recovery_delay=300):
+        if severity not in RANK:
+            raise ValueError("invalid severity")
+        if severity=="normal":
+            self.candidate=""
+            self.candidate_since=None
+            if self.severity=="normal":
+                return
+            if self.clear_since is None:
+                self.clear_since=now
+            if now-self.clear_since>=recovery_delay:
+                self.severity="normal"
+                self.reason="resolved"
+                self.recovery=True
+            return
+        self.clear_since=None
+        if self.recovery:
+            # Close the previous episode before opening a fresh one.
+            self.reset()
+        if self.candidate!=severity:
+            self.candidate=severity
+            self.candidate_since=now
+        if RANK[severity]>RANK[self.severity] and now-self.candidate_since<delay:
+            return
+        if self.severity=="normal":
+            if now-self.candidate_since<delay:
+                return
+            self.id=str(int(now*1000))
+            self.opened=now
+            self.deliveries={}
+            self.acknowledged=0
+            self.snooze_until=0
+        self.severity=severity
+        self.reason=reason
+
+    def reset(self):
+        self.__dict__.update(Incident().__dict__)
+
+    def acknowledge(self):
+        if self.severity!="normal":
+            self.acknowledged=max(self.acknowledged,RANK[self.severity])
+
+    def snooze(self,now):
+        if self.severity!="normal":
+            self.acknowledge()
+            self.snooze_until=now+3600
+
+    def due(self,key,now,minimum,quiet,notify_recovery):
+        previous=self.deliveries.get(key,{})
+        if self.recovery:
+            return "recovery" if notify_recovery and previous.get("rank",0)>0 and not previous.get("recovery") else None
+        rank=RANK[self.severity]
+        if rank<RANK.get(minimum,4) or rank==0:
+            return None
+        if quiet and rank<3:
+            return None
+        if rank>previous.get("rank",0):
+            return "alert"
+        if self.acknowledged>=rank or (self.snooze_until>now and rank<3):
+            return None
+        if rank==1:
+            return None
+        count=previous.get("count",1)
+        delay=3600 if rank==2 else 900 if count==1 else 2700 if count==2 else 7200
+        if now-previous.get("last",0)>=delay:
+            return "reminder"
+        return None
+
+    def record(self,key,now,kind):
+        old=self.deliveries.get(key,{})
+        if kind=="recovery":
+            self.deliveries[key]={**old,"recovery":True}
+            return
+        rank=RANK[self.severity]
+        self.deliveries[key]={"rank":max(rank,old.get("rank",0)),"last":now,
+            "count":old.get("count",0)+1 if old.get("rank")==rank else 1,
+            "recovery":False}
+
+    def dump(self):
+        return asdict(self)
+
+    @classmethod
+    def load(cls,value):
+        if not isinstance(value,dict):
+            return cls()
+        try:
+            obj=cls(**value)
+            if obj.severity not in RANK or not isinstance(obj.reason,str) or not isinstance(obj.id,str):
+                raise ValueError()
+            for n in (obj.opened,obj.snooze_until,obj.clear_since,obj.candidate_since):
+                if n is not None and (not isinstance(n,(int,float)) or not isfinite(n) or n<0):
+                    raise ValueError()
+            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool:
+                raise ValueError()
+            if not isinstance(obj.deliveries,dict) or len(obj.deliveries)>100:
+                raise ValueError()
+            for key,record in obj.deliveries.items():
+                if not isinstance(key,str) or not isinstance(record,dict) or type(record.get("rank")) is not int or not 0<=record["rank"]<=3 or type(record.get("count")) is not int or record["count"]<1 or not isinstance(record.get("last"),(int,float)) or not isfinite(record["last"]) or type(record.get("recovery")) is not bool:
+                    raise ValueError()
+            return obj
+        except (ValueError,TypeError):
+            return cls()
+
+def assess(attrs,monitor,options):
+    """Collapse related faults into one zone incident; protection beats routine faults."""
+    reason=attrs.get("resilience_reason","normal")
+    health=attrs.get("resilience_severity","normal")
+    status=monitor.status
+    if options["pet_guard"] and status in ("too_cold","too_hot"):
+        value=monitor.temperature_c
+        boundary=options["protected_min_c"] if status=="too_cold" else options["protected_max_c"]
+        return "critical",status,0 if value is not None and abs(value-boundary)>=2 else options["incident_breach_seconds"]
+    if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"]):
+        return "warning","temperature_monitor_unavailable",options["incident_sensor_seconds"]
+    details=attrs.get("equipment_health",{})
+    if any(v.get("reason")=="lockout" for v in details.values()):
+        return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0
+    if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
+        return "critical",reason,0
+    if health in ("critical","emergency"):
+        return "critical",reason,0
+    if health=="warning":
+        return "warning",reason,0
+    if health=="information" or attrs.get("ventilation_suspected"):
+        return "advisory",reason if health=="information" else "suspected_ventilation",0
+    return "normal","normal",0
