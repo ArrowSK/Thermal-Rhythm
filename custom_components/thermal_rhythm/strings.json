@@ -287,7 +287,57 @@
           "maintenance_verified": "Needed only for automatic valve exercise. Verify the selected button is documented and self-terminating and cannot trigger the boiler or bypass protection.",
           "fan_verified": "Needed only for automatic circulation fans. Use ordinary circulation fans with reliable explicit on/off and unattended safety; never use a fan heater.",
           "manual_override_verified": "Needed only for detecting manual thermostat changes as temporary holds. Confirm that changes are reported reliably and competing automatic writers are excluded.",
-          "shared_heat_verified": "Needed only for shared-boiler demand control. Confirm independent room regulation, safe boiler demand and hydraulic protections."
+          "shared_heat_verified": "Needed only for shared-boiler demand control. Confirm independent room regulation, safe boiler demand and hydraulic protections.",
+          "control_mode": "Monitor only makes recommendations without commanding equipment. Direct control requires explicit arming. Compatibility sends targets to an independently verified controller.",
+          "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
+          "additional_heating_entities": "Only select additional heating devices managed in the same zone. Leave empty for a single boiler.",
+          "additional_cooling_entities": "Select cooling devices that belong to this same zone. Their own temperature steps and safety checks apply.",
+          "room_temperature_entity": "Independent room temperature measurement used for monitoring and protection. Required for coordinated heating and cooling.",
+          "outdoor_temperature_entity": "Used for weather-aware season and activation decisions. Required by automatic season settings.",
+          "cooling_peer_entity": "Optional independent cooling peer used as a heating interlock. Select only when it represents the actual paired equipment.",
+          "heat_activity_entity": "Independent sensor confirming whether heating is physically active; a requested mode alone is not proof.",
+          "cool_activity_entity": "Independent sensor confirming whether cooling is physically active; an assumed infrared state is not proof.",
+          "reference_temperature_c": "Preferred heating target during comfort periods, before schedules, device limits and protection adjustments.",
+          "eco_temperature_c": "Reduced heating target used in Eco or away periods. It must not exceed the heating comfort target.",
+          "sleep_temperature_c": "Heating target during sleep when the smooth daily rhythm is enabled.",
+          "cool_comfort_c": "Preferred cooling target during comfort periods. Keep sufficient separation from the heating target.",
+          "cool_sleep_c": "Cooling target during sleep when the smooth daily rhythm is enabled.",
+          "cool_eco_c": "Cooling target used in Eco or away periods; typically warmer than comfort.",
+          "rhythm_enabled": "Gradually transitions between comfort and sleep instead of the simple daily comfort period. Preview the curve before saving.",
+          "daily_schedule": "Use the configured comfort start and end times. The smooth daily rhythm replaces this simple period when enabled.",
+          "manual_override_enabled": "Allows verified thermostat changes to become temporary holds; configure the hold expiry and verify detection before use.",
+          "presence_entities": "Choose people or trackers used to tell whether the household is home. Leave empty if presence should not affect this zone.",
+          "room_presence_entities": "Optional room sensors used for room-specific presence behaviour; they do not replace household presence.",
+          "party_entities": "Optional switches or timers that request a temporary comfort or party profile.",
+          "force_eco_entities": "Optional switches that request the Eco profile. Protected temperature limits still apply.",
+          "off_when_away": "Requests no normal climate demand when everyone is away. Protection takes precedence and appliances are not guaranteed to turn off.",
+          "pet_guard": "Limits automatic targets and monitors temperature against the protected range. It cannot guarantee that the room reaches or remains within that range.",
+          "protected_min_c": "Lower protected temperature used by the configured protection and monitoring features.",
+          "protected_max_c": "Upper protected temperature used by the configured protection and monitoring features.",
+          "sensor_max_age_minutes": "Readings older than this are treated as stale rather than trusted for protection.",
+          "window_entities": "Optional open-window sensors used for ventilation behaviour. Choose the sensors relevant to this zone.",
+          "window_open_action": "Choose the response to an open window. Verified shutdown needs suitable equipment and does not replace independent protection.",
+          "season_entity": "Optional existing heating-season helper. Its effect depends on the season control setting; leave empty if unused.",
+          "season_gate_mode": "Choose whether to use the optional heating-season helper. This is separate from the weather-based season policy.",
+          "season_strategy": "Controls which heating or cooling modes may be considered. Auto uses outdoor temperature; explicit seasons avoid automatic switching.",
+          "hvac_deadband_c": "Minimum gap between heating and cooling targets. This helps prevent competing demands.",
+          "changeover_minutes": "Minimum all-off waiting time when changing between heating and cooling; physical shutdown confirmation is also required.",
+          "compressor_off_minutes": "Minimum time cooling remains off before another start. Keep the manufacturer’s protections in place.",
+          "compressor_run_minutes": "Minimum cooling run time used by the coordination logic, subject to safety and shutdown conditions.",
+          "activation_policy": "Optional extra room or outdoor temperature thresholds for coordinated operation. Normal demand is the default.",
+          "failover_policy": "Notify-only does not start backup equipment. Active backup policies need the configured independent safety and approval checks.",
+          "backup_heat_entity": "Optional backup heating climate device. Selecting it alone does not authorise starting it.",
+          "backup_cool_entity": "Optional backup cooling climate device. Selecting it alone does not authorise starting it.",
+          "fan_entities": "Optional ordinary circulation fans only. Do not select heaters or devices without reliable explicit on/off control.",
+          "fan_mode": "Off disables automatic circulation. Other modes require configured and verified circulation-only fans.",
+          "calibration_mode": "Optional thermostat calibration. Leave off unless the selected device and method are understood and verified.",
+          "valve_control": "Experimental direct native valve requests. Leave off unless the actuator and independent fallback have been verified.",
+          "maintenance_native": "Optional native valve exercise. It requires a verified manufacturer-supported, self-terminating button.",
+          "incident_mobile_services": "Choose existing Home Assistant Companion App notification services. No destination is selected by default.",
+          "incident_telegram_entities": "Choose existing Telegram notification entities to receive enabled incident notifications.",
+          "incident_quiet": "Defers noncritical alerts during the configured hours. Critical alerts bypass quiet hours.",
+          "incident_recovery": "Sends a recovery message after a previously reported incident resolves.",
+          "incident_digest": "Sends an optional daily summary at 08:00; ordinary operation is otherwise silent."
         }
       },
       "import_ahc": {
@@ -304,7 +354,7 @@
       },
       "review_import": {
         "title": "Review import",
-        "description": "Mapped: {mapped}\n\nRequires review: {review}\n\nImport remains Observe only.",
+        "description": "Proposed settings and values: {mapped}\n\nNeeds your review: {review}\n\nNo changes are applied until you confirm. The original automation stays in place. Thermal Rhythm remains in monitoring mode.",
         "data": {
           "confirm": "Apply mapped settings in Observe Mode"
         }
@@ -318,7 +368,7 @@
       },
       "equipment": {
         "title": "Equipment & operating mode",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Choose the equipment and who controls it. Most homes can remain in Monitor only while checking the setup. Verification switches are relevant only to the advanced features they describe. Saving reloads the zone.",
         "data": {
           "control_mode": "Control mode",
           "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
@@ -350,12 +400,21 @@
           "compatibility_verified": "Needed only when another controller is the sole equipment writer. Verify that it consumes the dedicated target in every relevant mode and enforces protection itself.",
           "migration_review_confirmed": "Needed before leaving Observe after importing. Review every unmapped setting and dependency; an import does not establish full behavioural parity.",
           "dependency_review_confirmed": "Needed before automatic control. Review automations, scripts and external controllers that may write to the same equipment; disable conflicts only after a deliberate migration.",
-          "shared_heat_verified": "Needed only for shared-boiler demand control. Confirm independent room regulation, safe boiler demand and hydraulic protections."
+          "shared_heat_verified": "Needed only for shared-boiler demand control. Confirm independent room regulation, safe boiler demand and hydraulic protections.",
+          "control_mode": "Monitor only makes recommendations without commanding equipment. Direct control requires explicit arming. Compatibility sends targets to an independently verified controller.",
+          "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
+          "additional_heating_entities": "Only select additional heating devices managed in the same zone. Leave empty for a single boiler.",
+          "additional_cooling_entities": "Select cooling devices that belong to this same zone. Their own temperature steps and safety checks apply.",
+          "room_temperature_entity": "Independent room temperature measurement used for monitoring and protection. Required for coordinated heating and cooling.",
+          "outdoor_temperature_entity": "Used for weather-aware season and activation decisions. Required by automatic season settings.",
+          "cooling_peer_entity": "Optional independent cooling peer used as a heating interlock. Select only when it represents the actual paired equipment.",
+          "heat_activity_entity": "Independent sensor confirming whether heating is physically active; a requested mode alone is not proof.",
+          "cool_activity_entity": "Independent sensor confirming whether cooling is physically active; an assumed infrared state is not proof."
         }
       },
       "comfort": {
         "title": "Comfort & daily rhythm",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Choose comfort, sleep and away temperatures and decide whether to use a schedule. Manual holds are optional. Saving reloads the zone.",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -387,12 +446,21 @@
           "manual_override_cancel_away": "Cancel temporary hold when everyone leaves"
         },
         "data_description": {
-          "manual_override_verified": "Needed only for detecting manual thermostat changes as temporary holds. Confirm that changes are reported reliably and competing automatic writers are excluded."
+          "manual_override_verified": "Needed only for detecting manual thermostat changes as temporary holds. Confirm that changes are reported reliably and competing automatic writers are excluded.",
+          "reference_temperature_c": "Preferred heating target during comfort periods, before schedules, device limits and protection adjustments.",
+          "eco_temperature_c": "Reduced heating target used in Eco or away periods. It must not exceed the heating comfort target.",
+          "sleep_temperature_c": "Heating target during sleep when the smooth daily rhythm is enabled.",
+          "cool_comfort_c": "Preferred cooling target during comfort periods. Keep sufficient separation from the heating target.",
+          "cool_sleep_c": "Cooling target during sleep when the smooth daily rhythm is enabled.",
+          "cool_eco_c": "Cooling target used in Eco or away periods; typically warmer than comfort.",
+          "rhythm_enabled": "Gradually transitions between comfort and sleep instead of the simple daily comfort period. Preview the curve before saving.",
+          "daily_schedule": "Use the configured comfort start and end times. The smooth daily rhythm replaces this simple period when enabled.",
+          "manual_override_enabled": "Allows verified thermostat changes to become temporary holds; configure the hold expiry and verify detection before use."
         }
       },
       "household": {
         "title": "Household & presence",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Choose how people, room presence and optional guest or party signals affect comfort. Leave unused features empty. Saving reloads the zone.",
         "data": {
           "presence_entities": "Household presence",
           "room_presence_entities": "Room presence sensors",
@@ -417,11 +485,18 @@
           "away_room_offset": "Apply offset during room absence",
           "away_room_ignore_people": "Allow room-away offset even when nobody is home",
           "off_when_away": "Stop automatic demand when everyone is away (protection takes precedence)"
+        },
+        "data_description": {
+          "presence_entities": "Choose people or trackers used to tell whether the household is home. Leave empty if presence should not affect this zone.",
+          "room_presence_entities": "Optional room sensors used for room-specific presence behaviour; they do not replace household presence.",
+          "party_entities": "Optional switches or timers that request a temporary comfort or party profile.",
+          "force_eco_entities": "Optional switches that request the Eco profile. Protected temperature limits still apply.",
+          "off_when_away": "Requests no normal climate demand when everyone is away. Protection takes precedence and appliances are not guaranteed to turn off."
         }
       },
       "protection": {
         "title": "Protection & ventilation",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Configure protected temperatures, temperature monitoring and optional window behaviour. Protection limits targets but cannot guarantee the actual room temperature. Saving reloads the zone.",
         "data": {
           "pet_guard": "Pet Guard — enforce protected setpoint range",
           "protected_min_c": "Protected minimum (°C)",
@@ -445,11 +520,20 @@
           "season_invert": "Invert seasonal enable signal",
           "window_open_action": "Open-window behaviour (default / reduced target / verified shutdown)",
           "window_setback_c": "Fixed open-window heating target (0 = use Eco)"
+        },
+        "data_description": {
+          "pet_guard": "Limits automatic targets and monitors temperature against the protected range. It cannot guarantee that the room reaches or remains within that range.",
+          "protected_min_c": "Lower protected temperature used by the configured protection and monitoring features.",
+          "protected_max_c": "Upper protected temperature used by the configured protection and monitoring features.",
+          "sensor_max_age_minutes": "Readings older than this are treated as stale rather than trusted for protection.",
+          "window_entities": "Optional open-window sensors used for ventilation behaviour. Choose the sensors relevant to this zone.",
+          "window_open_action": "Choose the response to an open window. Verified shutdown needs suitable equipment and does not replace independent protection.",
+          "season_entity": "Optional existing heating-season helper. Its effect depends on the season control setting; leave empty if unused."
         }
       },
       "climate": {
         "title": "Climate coordination & device profiles",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Configure when heating and cooling are considered and how changeovers are protected. Device profiles and extra thresholds are optional. Saving reloads the zone.",
         "data": {
           "season_strategy": "Season policy (auto / heating / cooling / year-round)",
           "heat_below_c": "Outdoor heating preference below (°C)",
@@ -477,12 +561,19 @@
           "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season"
         },
         "data_description": {
-          "profile_script_verified": "Needed only for a custom air-conditioner profile script. It must not change power, heating/cooling mode or target; test it against the selected device first."
+          "profile_script_verified": "Needed only for a custom air-conditioner profile script. It must not change power, heating/cooling mode or target; test it against the selected device first.",
+          "season_gate_mode": "Choose whether to use the optional heating-season helper. This is separate from the weather-based season policy.",
+          "season_strategy": "Controls which heating or cooling modes may be considered. Auto uses outdoor temperature; explicit seasons avoid automatic switching.",
+          "hvac_deadband_c": "Minimum gap between heating and cooling targets. This helps prevent competing demands.",
+          "changeover_minutes": "Minimum all-off waiting time when changing between heating and cooling; physical shutdown confirmation is also required.",
+          "compressor_off_minutes": "Minimum time cooling remains off before another start. Keep the manufacturer’s protections in place.",
+          "compressor_run_minutes": "Minimum cooling run time used by the coordination logic, subject to safety and shutdown conditions.",
+          "activation_policy": "Optional extra room or outdoor temperature thresholds for coordinated operation. Normal demand is the default."
         }
       },
       "resilience": {
         "title": "Equipment resilience",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Configure optional backup equipment, independent fault signals and recovery checks. Notify-only is the default; selecting a backup does not authorise its use. Saving reloads the zone.",
         "data": {
           "failover_policy": "Backup policy (notify only / manual approval / automatic)",
           "backup_heat_entity": "Secondary heating climate entity",
@@ -510,12 +601,15 @@
         "data_description": {
           "backup_heat_approved": "Needed only for automatic or approved backup heating. Confirm that the fixed or manufacturer-approved equipment is suitable for unattended use. Do not select for portable heaters.",
           "backup_cool_approved": "Needed only when backup cooling may run unattended. Check the manufacturer instructions and safety features first.",
-          "transfer_interlock_verified": "Needed for controlled backup transfer. Confirm that independent hardware prevents unsafe simultaneous operation, even if software fails."
+          "transfer_interlock_verified": "Needed for controlled backup transfer. Confirm that independent hardware prevents unsafe simultaneous operation, even if software fails.",
+          "failover_policy": "Notify-only does not start backup equipment. Active backup policies need the configured independent safety and approval checks.",
+          "backup_heat_entity": "Optional backup heating climate device. Selecting it alone does not authorise starting it.",
+          "backup_cool_entity": "Optional backup cooling climate device. Selecting it alone does not authorise starting it."
         }
       },
       "circulation": {
         "title": "Air circulation",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Optional ordinary circulation fans can follow climate activity or help balance temperatures. Leave this off when no suitable fan is configured. Saving reloads the zone.",
         "data": {
           "fan_entities": "Existing circulation-only fan entities",
           "fan_mode": "Air circulation mode",
@@ -531,12 +625,14 @@
           "fan_secondary_sensor": "Second independent temperature sensor"
         },
         "data_description": {
-          "fan_verified": "Needed only for automatic circulation fans. Use ordinary circulation fans with reliable explicit on/off and unattended safety; never use a fan heater."
+          "fan_verified": "Needed only for automatic circulation fans. Use ordinary circulation fans with reliable explicit on/off and unattended safety; never use a fan heater.",
+          "fan_entities": "Optional ordinary circulation fans only. Do not select heaters or devices without reliable explicit on/off control.",
+          "fan_mode": "Off disables automatic circulation. Other modes require configured and verified circulation-only fans."
         }
       },
       "advanced": {
         "title": "Advanced thermostat settings",
-        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "description": "Optional specialist thermostat calibration, valve control and maintenance. Most homes can leave these disabled. Saving reloads the zone.",
         "data": {
           "dynamic_fallback": "Use configured static/fallback temperature if dynamic input is unavailable",
           "comfort_temperature_entity": "Dynamic heating Comfort temperature",
@@ -572,7 +668,10 @@
         "data_description": {
           "calibration_verified": "Needed only for native thermostat calibration. Verify the device, units, sign, resulting temperature and its built-in safety before using it.",
           "valve_verified": "Needed only for direct valve percentage control. Confirm the actuator supports it, retains local protections and has an independent communication-failure fallback.",
-          "maintenance_verified": "Needed only for automatic valve exercise. Verify the selected button is documented and self-terminating and cannot trigger the boiler or bypass protection."
+          "maintenance_verified": "Needed only for automatic valve exercise. Verify the selected button is documented and self-terminating and cannot trigger the boiler or bypass protection.",
+          "calibration_mode": "Optional thermostat calibration. Leave off unless the selected device and method are understood and verified.",
+          "valve_control": "Experimental direct native valve requests. Leave off unless the actuator and independent fallback have been verified.",
+          "maintenance_native": "Optional native valve exercise. It requires a verified manufacturer-supported, self-terminating button."
         }
       },
       "notifications": {
@@ -596,6 +695,13 @@
           "incident_recipient_warning": "Recipients: Balanced (warnings and critical)",
           "incident_recipient_advisory": "Recipients: Detailed (all incidents)",
           "incident_group_related": "Combine matching noncritical alerts and daily summaries across rooms"
+        },
+        "data_description": {
+          "incident_mobile_services": "Choose existing Home Assistant Companion App notification services. No destination is selected by default.",
+          "incident_telegram_entities": "Choose existing Telegram notification entities to receive enabled incident notifications.",
+          "incident_quiet": "Defers noncritical alerts during the configured hours. Critical alerts bypass quiet hours.",
+          "incident_recovery": "Sends a recovery message after a previously reported incident resolves.",
+          "incident_digest": "Sends an optional daily summary at 08:00; ordinary operation is otherwise silent."
         }
       },
       "quick_setup": {
@@ -615,14 +721,17 @@
           "primary_step_c": "Main thermostat temperature step (°C)"
         },
         "data_description": {
-          "equipment_mode": "Choose combined if a boiler heats and a separate air conditioner cools.",
-          "additional_cooling_entities": "For combined systems, select the air conditioner you actually use.",
-          "room_temperature_entity": "Choose an independent room temperature sensor.",
-          "outdoor_temperature_entity": "Used for weather-aware settings; leave empty if not needed.",
-          "reference_temperature_c": "Your preferred heating comfort temperature.",
-          "cool_comfort_c": "Your preferred cooling comfort temperature.",
-          "pet_guard": "Keeps automatic targets within your chosen limits; it does not guarantee room temperature.",
-          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control."
+          "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
+          "additional_cooling_entities": "Select cooling devices that belong to this same zone. Their own temperature steps and safety checks apply.",
+          "room_temperature_entity": "Independent room temperature measurement used for monitoring and protection. Required for coordinated heating and cooling.",
+          "outdoor_temperature_entity": "Used for weather-aware season and activation decisions. Required by automatic season settings.",
+          "reference_temperature_c": "Preferred heating target during comfort periods, before schedules, device limits and protection adjustments.",
+          "cool_comfort_c": "Preferred cooling target during comfort periods. Keep sufficient separation from the heating target.",
+          "pet_guard": "Limits automatic targets and monitors temperature against the protected range. It cannot guarantee that the room reaches or remains within that range.",
+          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
+          "presence_entities": "Choose people or trackers used to tell whether the household is home. Leave empty if presence should not affect this zone.",
+          "protected_min_c": "Lower protected temperature used by the configured protection and monitoring features.",
+          "protected_max_c": "Upper protected temperature used by the configured protection and monitoring features."
         }
       },
       "more_options": {

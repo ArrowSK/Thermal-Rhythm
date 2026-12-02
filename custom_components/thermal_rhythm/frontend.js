@@ -61,7 +61,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v093.js";
+   const resource="/thermal_rhythm/frontend-v095.js";
    const resources=await this._hass.callWS({type:"lovelace/resources"});
    if(!resources.some(r=>r.url===resource))
     await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
@@ -120,6 +120,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const root=this.shadowRoot;const expanded=new Set(Array.from(root.querySelectorAll("details[open]")).map(d=>d.querySelector("summary")?.textContent));root.replaceChildren();const css=E("style",style);root.append(css);
   const main=E("main");root.append(main);main.append(E("h1","Climate settings"),E("p","Review your climate setup and schedule.","muted"));
   main.append(explanation("How does Thermal Rhythm work?","Thermal Rhythm follows your selected temperature schedule and can account for presence and pet protection. In monitoring mode it makes recommendations but does not control your appliances. The main switch pauses automatic control; it does not switch off the boiler or air conditioner."));
+  main.append(explanation("Why do some settings ask for verification?","These confirmations apply only to the advanced feature beside them, such as backup equipment, direct valve control or a shared boiler. They record that you checked the equipment and its safeguards; they do not perform the check for you. Leave them off when you do not use that feature or cannot verify it. Open All integration settings to configure the feature."));
   if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{this.draft=null;this.refresh()};actions.append(refresh);
   const config=E("a","All integration settings");config.href="/config/integrations/integration/thermal_rhythm";actions.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);

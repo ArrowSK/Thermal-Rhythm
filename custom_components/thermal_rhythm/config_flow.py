@@ -472,7 +472,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         path = self.hass.config.path(AUTOMATION_CONFIG_PATH)
         try:
             configs = await self.hass.async_add_executor_job(load_yaml, path)
-        except (OSError, HomeAssistantError) as err:
+        except (OSError, UnicodeError, HomeAssistantError) as err:
             raise ValueError("Automation configuration could not be read") from err
         if not isinstance(configs, list):
             raise ValueError("Automation configuration is not editable")
@@ -527,8 +527,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             return self.async_create_entry(title="",data=result)
         return self.async_show_form(step_id="review_import",data_schema=vol.Schema({
             vol.Required("confirm",default=False):selector.BooleanSelector()}),
-            description_placeholders={"mapped":"; ".join(preview.mapped) or "None",
-                "review":"; ".join(preview.review) or "None"})
+            description_placeholders={"mapped":"; ".join(
+                key.replace("_", " ").capitalize()+": "+(", ".join(map(str,value)) if isinstance(value,list) else str(value))
+                for key,value in preview.options.items() if key != "control_mode") or "None",
+                "review":"; ".join(item.replace("_", " ") for item in preview.review) or "None"})
 
     async def async_step_rollback_import(self,user_input=None):
         snapshot=self.config_entry.options.get("_import_rollback")

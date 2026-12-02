@@ -94,7 +94,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v093.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v095.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -436,6 +436,7 @@ async def test_selected_ahc_import_and_stale_source(hass:HomeAssistant):
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":automation.entity_id})
     assert flow["step_id"]=="review_import",flow
+    assert "Reference temperature c: 23" in flow["description_placeholders"]["mapped"]
     assert dict(e.options)==before
     await hass.async_add_executor_job(path.write_text,original.replace('static: 23','static: 24'))
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
@@ -453,4 +454,16 @@ async def test_selected_ahc_import_and_stale_source(hass:HomeAssistant):
     assert e.options["control_mode"]=="observe"
     assert not e.runtime_data.active_guard.armed
     assert await hass.async_add_executor_job(path.read_text)==original
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_import_needs_exactly_one_source(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{})
+    assert flow["errors"]["base"]=="select_import_source",flow
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":"automation.test","ahc_json":"{}"})
+    assert flow["errors"]["base"]=="select_import_source",flow
     assert await hass.config_entries.async_unload(e.entry_id)
