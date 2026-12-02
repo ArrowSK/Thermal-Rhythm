@@ -2,6 +2,7 @@
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.const import Platform
@@ -97,17 +98,29 @@ async def test_two_independent_observers(hass:HomeAssistant):
     source(hass,"climate.second")
     a=entry(hass)
     b=entry(hass,"climate.second")
+    # First integration setup loads all pre-existing config entries.
     await setup_zone(hass,a)
-    await setup_zone(hass,b)
+    assert a.state is ConfigEntryState.LOADED
+    assert b.state is ConfigEntryState.LOADED
     master=hass.data["thermal_rhythm_master"]
     assert len(master.zones)==2
-    assert a.runtime_data.source!=b.runtime_data.source
+    assert a.runtime_data.source=="climate.test"
+    assert b.runtime_data.source=="climate.second"
+    assert a.runtime_data is not b.runtime_data
+    assert a.runtime_data in master.zones and b.runtime_data in master.zones
+    target_a=entity(hass,a,"sensor","recommended_temperature")
+    target_b=entity(hass,b,"sensor","recommended_temperature")
+    assert target_a and target_b and target_a!=target_b
+    assert float(hass.states.get(target_a).state)==22
+    assert float(hass.states.get(target_b).state)==22
     await master.set_enabled(False)
     await hass.async_block_till_done()
     assert not a.runtime_data.arm()
     assert not b.runtime_data.arm()
     assert await hass.config_entries.async_unload(a.entry_id)
     assert len(master.zones)==1
+    assert b.state is ConfigEntryState.LOADED
+    assert b.runtime_data in master.zones
     assert await hass.config_entries.async_unload(b.entry_id)
     assert not master.zones
 
