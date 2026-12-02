@@ -18,3 +18,7 @@ Use the everyday guides for basic operation. These documents describe implementa
 | Security and release gates | [Security and privacy](SECURITY_PRIVACY.md), [Release acceptance](RELEASE_ACCEPTANCE.md) |
 
 For the v0.9 follow-up, see [Shared heating and demand](SHARED_HEATING.md) and [Code review](CODE_REVIEW.md).
+
+## Optional activation thresholds (v0.9)
+
+In Climate settings select normal demand (default), outdoor threshold, room threshold, or both. This is separate from the smoothed seasonal preference. For heating, temperature must be below the threshold; cooling requires above. Active demand has the configured tolerance as hysteresis. Thresholds restrict existing demand only and do not initiate an appliance. Protected/frost demand takes precedence over known ordinary restrictions. Missing room evidence or required outdoor evidence invalidates control. Explicit indoor-only weather fallback is available only in Heating, Cooling or Year-round strategy, with valid independent room data; automatic weather-based seasons cannot use this fallback. Shared-boiler scopes cannot use a single reference room as an independent activation threshold. Existing ordinary setpoint-only heating and Compatibility do not support this mode. See [AHC inventory](AHC_PARITY.md).

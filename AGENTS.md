@@ -21,7 +21,7 @@ All integration paths below are relative to custom_components/thermal_rhythm/:
 - HA lifecycle and arbitration: __init__.py, controller.py, coordinated.py, policy_inputs.py, master.py. Preserve the authoritative ownership and permission gates; do not create an alternate actuator path.
 - Equipment/feature adapters: compatibility.py, health.py, failover.py, trv_adapter.py, fan_adapter.py, manual_adapter.py, incident_adapter.py. Isolate hardware-specific behaviour behind verified capabilities and explicit opt-in.
 - Configuration and migration: const.py, config_flow.py, migration.py, dependency_audit.py, manifest.json, strings.json, translations/. Maintain compatibility and native HA validation.
-- Native interfaces: sensor.py, binary_sensor.py, switch.py, button.py, dashboard.py, panel.py, frontend.js. UI consumes existing authoritative state; do not duplicate or bypass climate policy in JavaScript.
+- Native interfaces: sensor.py, binary_sensor.py, switch.py, button.py, number.py, dashboard.py, panel.py, frontend.js. UI consumes existing authoritative state; do not duplicate or bypass climate policy in JavaScript.
 
 Use the actual current implementation if this map changes; update the map only when an approved architectural change makes it obsolete.
 
@@ -90,3 +90,5 @@ A test suite using fake devices or mocked states is not physical validation. HA 
 For each change, report the baseline and resulting commit, what changed and why, what was intentionally preserved, verified test outcomes, open failures or limitations, and rollback/next acceptance step. Disclose assumptions and decisions made without explicit guidance. Do not say "complete", "safe", "compatible" or "production-ready" beyond the verified evidence.
 
 When uncertain: prefer a small reversible change, preserve existing working behaviour, and surface the uncertainty.
+
+The v0.9 extensions follow the same boundaries: activation.py and shared_heat.py are pure demand-policy helpers; number.py delegates to manual_adapter.py; notification_preferences.py and notification_batch.py are notification-only. Never add climate dispatch to these UI or notification paths.

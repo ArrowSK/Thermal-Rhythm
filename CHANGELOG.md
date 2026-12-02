@@ -2,6 +2,11 @@
 
 ## 0.9.0 — Release-candidate development (unreleased)
 
+- Add native guarded temporary heating/cooling target requests through existing hold policy and coordinator, with HA permissions and no direct equipment writes.
+- Add individual notification preferences and opt-in same-destination grouping of related noncritical alerts and daily summaries; critical alerts bypass grouping.
+- Add optional AHC-style independent indoor/outdoor activation thresholds with explicit indoor-only weather fallback and protection priority.
+- Strengthen the production hygiene guard and add regression tests; preserve existing defaults, dashboard customizations and native integrations.
+
 - Correct heating/cooling health trends for scoped primary and backup identifiers; keep confirmed physical conflicts critical even during a temperature breach.
 - Prevent stale configuration instances from sending new automatic commands during reload and reject stale AHC import reviews.
 - Extend simulated pause, storage and control regression tests and real HA import/rollback, permission, dashboard and persistence tests.

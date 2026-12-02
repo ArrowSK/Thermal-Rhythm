@@ -31,3 +31,7 @@ Do not publish if any unresolved issue can undermine safe equipment operation. D
 ## Candidate checklist
 
 Use [RELEASE_CANDIDATE.md](RELEASE_CANDIDATE.md) for the isolated validation and proposed first-install/rollback procedure. No software test substitutes for physical-device acceptance. Do not equate v0.9 development with release approval.
+
+## Functional follow-up
+
+Baseline [248720d](https://github.com/ArrowSK/Thermal-Rhythm/commit/248720d89c00d0bc2c5f755d63aa4a260e5e9193) passed all five jobs ([CI](https://github.com/ArrowSK/Thermal-Rhythm/actions/runs/46928565507)). Follow-up commits add guarded coordinated target requests, destination preferences, optional notification grouping and activation thresholds. See [code review](CODE_REVIEW.md), [manual override](MANUAL_OVERRIDE.md) and [notifications](DASHBOARD_NOTIFICATIONS.md). Verify the exact final commit before acceptance. Remaining AHC differences are recorded in [the inventory](AHC_PARITY.md); external helper synchronization, arbitrary imported actions and unsafe/unverified equipment paths are not silently enabled. Actual physical device, installed AHC and household acceptance remain required.

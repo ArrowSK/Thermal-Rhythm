@@ -85,3 +85,7 @@ Feature freeze: fix verified defects, preserve working behaviour and expand acce
 ## v0.9 follow-up — remaining functional gaps and engineering review
 
 Shared-boiler demand implemented for a verified single-source heating-only topology with read-only local room thermostats. Additional guarded heating demand, away shutdown, fixed window setback, startup grace and independent calibration enable are opt-in. The production hygiene guard is enforced in CI; see [code review](CODE_REVIEW.md) and [AHC inventory](AHC_PARITY.md). Existing engine and single-writer safety contract remain. Residual parity and physical acceptance remain open; no production installation or release tag.
+
+## v0.9 functional completion follow-up
+
+Guarded native temporary-target requests for verified coordinated heating/cooling, per-recipient notification preferences, opt-in related noncritical alert grouping and optional indoor/outdoor activation thresholds are implemented. The original controller, manufacturer integrations and existing configuration remain intact. Critical alerts bypass grouping. Protected and frost demand take precedence over known ordinary threshold restrictions; missing evidence still fails closed, except explicitly configured indoor-only weather fallback in an explicit season. Intentional AHC differences and unsupported physical topologies remain documented. No production installation or release tag.
