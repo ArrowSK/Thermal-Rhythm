@@ -76,7 +76,18 @@ class Incident:
             self.peak_severity=severity
 
     def reset(self):
-        self.__dict__.update(Incident().__dict__)
+        self.id=""
+        self.severity=self.reason="normal"
+        self.opened=0
+        self.candidate_since=self.clear_since=None
+        self.candidate=self.candidate_reason=""
+        self.acknowledged=0
+        self.snooze_until=0
+        self.deliveries={}
+        self.recovery=False
+        self.revision=0
+        self.peak_severity=self.last_reason="normal"
+        self.critical_reasons=[]
 
     def acknowledge(self):
         if self.severity!="normal":
@@ -137,7 +148,7 @@ class Incident:
             if not isinstance(obj.deliveries,dict) or len(obj.deliveries)>100:
                 raise ValueError()
             for key,record in obj.deliveries.items():
-                if not isinstance(key,str) or not isinstance(record,dict) or type(record.get("rank")) is not int or not 0<=record["rank"]<=3 or type(record.get("count")) is not int or record["count"]<1 or not isinstance(record.get("last"),(int,float)) or not isfinite(record["last"]) or type(record.get("recovery")) is not bool:
+                if not isinstance(key,str) or not isinstance(record,dict) or type(record.get("rank")) is not int or not 0<=record["rank"]<=3 or type(record.get("count")) is not int or record["count"]<1 or not isinstance(record.get("last"),(int,float)) or not isfinite(record["last"]) or type(record.get("recovery")) is not bool or type(record.get("revision",0)) is not int or not 0<=record.get("revision",0)<=obj.revision:
                     raise ValueError()
             return obj
         except (ValueError,TypeError):
@@ -154,6 +165,15 @@ def assess(attrs,monitor,options):
         value=monitor.temperature_c
         boundary=options["protected_min_c"] if status=="too_cold" else options["protected_max_c"]
         return ("critical" if options["pet_guard"] else "warning"),status,0 if value is not None and abs(value-boundary)>=2 else options["incident_breach_seconds"]
+    rooms=attrs.get("shared_heat_rooms",{})
+    if options["pet_guard"] and rooms:
+        values=[r.get("temperature_c") for r in rooms.values() if isinstance(r,dict)]
+        if any(isinstance(v,(int,float)) and v>options["protected_max_c"] for v in values):
+            return "critical","shared_room_too_hot",0
+        if any(isinstance(v,(int,float)) and v<options["protected_min_c"] for v in values):
+            return "critical","shared_room_too_cold",options["incident_breach_seconds"]
+    if attrs.get("hvac_decision_reason") in ("shared_room_inputs_unknown","shared_room_configuration_invalid"):
+        return "warning","shared_room_monitor_unavailable",options["incident_sensor_seconds"]
     details=attrs.get("equipment_health",{})
     if any(v.get("reason")=="lockout" for v in details.values()):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0

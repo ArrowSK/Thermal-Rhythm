@@ -24,6 +24,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             data={"thermal_rhythm_master":SimpleNamespace(enabled=True)},
             config=SimpleNamespace(units=SimpleNamespace(temperature_unit=UnitOfTemperature.CELSIUS)),
             states=SimpleNamespace(get=states.get),
+            config_entries=SimpleNamespace(async_entries=lambda _: []),
             services=SimpleNamespace(async_call=AsyncMock()),
         )
         entry = SimpleNamespace(entry_id="test_entry", title="Test", data={"climate_entity":"climate.test", CONF_REFERENCE_C:22},
@@ -1130,3 +1131,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertFalse(c.active_guard.armed)
         self.assertEqual(call.await_count,1)
+
+    async def test_missing_ownership_registry_fails_closed(self):
+        c,states,call=self.make("standalone")
+        del c.hass.config_entries
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()

@@ -86,3 +86,14 @@ class IncidentTests(unittest.TestCase):
         self.assertEqual(assess({"resilience_reason":"physical_activity_conflict"},
             SimpleNamespace(status="too_cold",temperature_c=19),{**DEFAULTS,"pet_guard":True}),
             ("critical","physical_activity_conflict",0))
+
+    def test_corrupt_delivery_revision_does_not_break_incident_engine(self):
+        i=Incident()
+        i.update(0,"warning","fault")
+        i.record("m",0,"alert")
+        data=i.dump()
+        data["deliveries"]["m"]["revision"]="corrupt"
+        restored=Incident.load(data)
+        self.assertEqual(restored.severity,"normal")
+        restored.update(1,"critical","fault")
+        self.assertEqual(restored.due("m",1,"warning",False,True),"alert")

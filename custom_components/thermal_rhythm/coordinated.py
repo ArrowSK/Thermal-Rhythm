@@ -40,7 +40,7 @@ def conflicts(hass,entry,options):
     """Block overlapping Thermal Rhythm active ownership even across loaded entries."""
     registry=getattr(hass,"config_entries",None)
     if registry is None:
-        return False  # isolated pure adapter test double
+        return True  # ownership cannot be established
     try:
         mine=_claims(options)
         for other in registry.async_entries(DOMAIN):
@@ -51,7 +51,7 @@ def conflicts(hass,entry,options):
                 continue
             if mine & _claims(theirs):
                 return True
-    except (ValueError,TypeError):
+    except (AttributeError,RuntimeError,ValueError,TypeError):
         return True
     return False
 
@@ -249,8 +249,13 @@ class CoordinatedScope:
             upper=upper if o["pet_guard"] else None,
             ventilating=plan.reason in ("window_open","suspected_ventilation"),
             heat_enabled=heat_enabled,cool_enabled=cool_enabled) if valid else HVACAdvice("idle","invalid_scope_inputs")
-        if self.o["shared_heat_room_entities"] and valid and heat_enabled:
-            advice,valid=self._shared_demand(plan,monitor,heat,season,lower,upper)
+        if self.o["shared_heat_room_entities"]:
+            # Refresh all room evidence even when a season or policy blocks heating.
+            shared_advice,shared_valid=self._shared_demand(plan,monitor,heat,season,lower,upper)
+            if valid and heat_enabled:
+                advice,valid=shared_advice,shared_valid
+            elif not shared_valid:
+                valid=False
         return advice,heat_targets,cool_targets,valid
 
     def eligible(self):

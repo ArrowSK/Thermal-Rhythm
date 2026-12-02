@@ -46,19 +46,29 @@ def live_dependencies(hass,targets):
             scopes[entity].extend(("label",label) for label in labels)
     except (AttributeError,TypeError,KeyError,ImportError):
         missing.append("registry_scopes")
-    for domain,prefix in (("automation","automations"),("script","scripts")):
-        try:
-            from importlib import import_module
-            module=import_module("homeassistant.components."+domain)
-            for entity in targets:
-                for kind,value in scopes[entity]:
-                    fn=getattr(module,prefix+"_with_"+kind,None)
-                    if fn is None:
-                        missing.append(domain+"_"+kind)
-                        continue
-                    for ref in fn(hass,value):
+    # Explicit HA 2026.11 public reference functions; no dynamic name guessing.
+    indexes={}
+    try:
+        from homeassistant.components.automation import (
+            automations_with_entity,automations_with_device,automations_with_area,automations_with_label)
+        indexes["automation"]={"entity":automations_with_entity,"device":automations_with_device,
+            "area":automations_with_area,"label":automations_with_label}
+    except ImportError:
+        missing.append("automation")
+    try:
+        from homeassistant.components.script import (
+            scripts_with_entity,scripts_with_device,scripts_with_area,scripts_with_label)
+        indexes["script"]={"entity":scripts_with_entity,"device":scripts_with_device,
+            "area":scripts_with_area,"label":scripts_with_label}
+    except ImportError:
+        missing.append("script")
+    for domain,functions in indexes.items():
+        for entity in targets:
+            for kind,value in scopes[entity]:
+                try:
+                    for ref in functions[kind](hass,value):
                         found.add((entity,str(ref)))
-        except (ImportError,AttributeError,TypeError,RuntimeError,KeyError):
-            missing.append(domain)
+                except (AttributeError,TypeError,RuntimeError,KeyError):
+                    missing.append(domain+"_"+kind)
     return {"references":[{"entity_id":e,"consumer":r} for e,r in sorted(found)],
             "unavailable_indexes":sorted(set(missing)),"complete":False}
