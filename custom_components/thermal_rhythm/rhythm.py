@@ -31,7 +31,7 @@ def _clock(day, default: time, override: Anchor | None) -> time:
 def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                   bed: time, rise_minutes: int, fall_minutes: int,
                   wake_override: Anchor | None = None,
-                  bed_override: Anchor | None = None) -> float | None:
+                  bed_override: Anchor | None = None, *, cooling: bool = False) -> float | None:
     """Reach comfort at wake and sleep at bedtime, using smoothstep ramps.
 
     Calendar anchors use local wall time, so DST gaps/folds follow HA local time.
@@ -39,7 +39,7 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
     Reject overlapping or non-alternating anchors rather than invent a curve.
     """
     c, s = finite_number(comfort), finite_number(sleep)
-    if c is None or s is None or not 5 <= s <= c <= 40:
+    if c is None or s is None or not (5 <= s <= 40 and 5 <= c <= 40 and (cooling or s <= c)):
         return None
     if not 0 <= rise_minutes <= 360 or not 0 <= fall_minutes <= 360:
         return None

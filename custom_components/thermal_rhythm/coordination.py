@@ -1,0 +1,247 @@
+"""Pure shared HVAC demand and break-before-make command planner."""
+from dataclasses import dataclass, field
+from .engine import finite_number
+from .environment import HVACAdvice
+from .heating import same
+
+ROLES = ("heat","cool")
+
+def scope_devices(options):
+    """One declared thermal scope, not an independent controller per device."""
+    source = options.get("climate_entity")
+    mode = options.get("equipment_mode","heating")
+    if mode == "reversible":
+        return {source: frozenset(ROLES)}
+    if mode == "cooling":
+        return {x:frozenset(("cool",)) for x in [source,*options.get("additional_cooling_entities",[])] if x}
+    heat = {x:frozenset(("heat",)) for x in [source,*options.get("additional_heating_entities",[])] if x}
+    if mode == "combined":
+        for x in options.get("additional_cooling_entities",[]):
+            if x in heat:
+                raise ValueError("duplicate equipment roles")
+            heat[x] = frozenset(("cool",))
+    return heat
+
+def demand(indoor, heat, cool, season, previous="idle", *, deadband=2.0,
+           tolerance=0.3, margin=0.5, lower=None, upper=None,
+           ventilating=False, heat_enabled=True, cool_enabled=True):
+    """Stateful demand; season is a preference, explicit restriction is a gate."""
+    indoor, heat, cool, deadband, tolerance, margin = map(finite_number,
+        (indoor,heat,cool,deadband,tolerance,margin))
+    if indoor is None or None in (deadband,tolerance,margin) or deadband < 0 or tolerance < 0 or margin < 0:
+        return HVACAdvice("idle","invalid_demand")
+    if season not in ("winter","summer","transition"):
+        return HVACAdvice("idle","season_unknown")
+    if (heat_enabled and heat is None) or (cool_enabled and cool is None):
+        return HVACAdvice("idle","invalid_target")
+    if heat_enabled and cool_enabled and cool-heat < deadband-1e-8:
+        return HVACAdvice("idle","invalid_comfort_band")
+    if lower is not None or upper is not None:
+        lower,upper=map(finite_number,(lower,upper))
+        if lower is None or upper is None or lower >= upper:
+            return HVACAdvice("idle","invalid_protection")
+        if indoor < lower:
+            return HVACAdvice("heat" if heat_enabled else "idle","protected_low" if heat_enabled else "protection_unserved_low")
+        if indoor > upper:
+            return HVACAdvice("cool" if cool_enabled else "idle","protected_high" if cool_enabled else "protection_unserved_high")
+    if ventilating:
+        return HVACAdvice("idle","ventilation")
+    heat_margin=tolerance+(margin if season=="summer" else 0)
+    cool_margin=tolerance+(margin if season=="winter" else 0)
+    if heat_enabled and indoor < heat-(0 if previous=="heat" else heat_margin):
+        return HVACAdvice("heat","indoor_heat_demand")
+    if cool_enabled and indoor > cool+(0 if previous=="cool" else cool_margin):
+        return HVACAdvice("cool","indoor_cool_demand")
+    return HVACAdvice("idle","comfort_band")
+
+@dataclass(frozen=True)
+class Equipment:
+    mode: str
+    target: float | None
+    action: str | None = None
+
+@dataclass(frozen=True)
+class Command:
+    entity: str
+    mode: str
+    target: float | None = None
+
+@dataclass
+class Changeover:
+    """One command in flight; never start opposite equipment on assumed shutdown."""
+    armed: bool = False
+    status: str = "disarmed"
+    baseline: dict = field(default_factory=dict)
+    pending: Command | None = None
+    sent: float | None = None
+    quiet_since: float | None = None
+    active_role: str | None = None
+    last_start: float | None = None
+    last_stop: dict = field(default_factory=dict)
+    desired_role: str = "idle"
+
+    def stop(self, reason="disarmed"):
+        self.armed=False
+        self.status=reason
+        self.pending=None
+        self.quiet_since=None
+        self.active_role=None
+        self.desired_role="idle"
+
+    @staticmethod
+    def _valid(states, roles):
+        if set(states)!=set(roles) or not states:
+            return False
+        for key,state in states.items():
+            if state.mode not in ("off",*roles[key]):
+                return False
+            if state.mode != "off" and finite_number(state.target) is None:
+                return False
+            if state.action in ("heating","cooling") and state.mode != {"heating":"heat","cooling":"cool"}[state.action]:
+                return False
+            if state.action in ("drying","fan"):
+                return False
+        return True
+
+    def arm(self,states,roles,now):
+        if self.armed or not self._valid(states,roles):
+            return False
+        active={s.mode for s in states.values() if s.mode!="off"}
+        if len(active)>1:
+            self.stop("existing_hvac_conflict")
+            return False
+        self.baseline=dict(states)
+        self.pending=None
+        self.sent=None
+        self.last_stop={}
+        self.quiet_since=None
+        self.active_role=next(iter(active),None)
+        self.last_start=now if active else None
+        self.desired_role=self.active_role or "idle"
+        self.armed=True
+        self.status="armed"
+        return True
+
+    @staticmethod
+    def _same_state(a,b):
+        return a.mode==b.mode and (a.mode=="off" or same(a.target,b.target))
+
+    def _inspect(self,states,roles,now):
+        if not self.armed:
+            return False
+        if not self._valid(states,roles):
+            self.stop("equipment_state_unknown_or_conflicting")
+            return False
+        if len({s.mode for s in states.values() if s.mode!="off"})>1:
+            self.stop("external_hvac_conflict")
+            return False
+        for key,state in states.items():
+            if self.pending and key==self.pending.entity:
+                continue
+            if not self._same_state(state,self.baseline[key]):
+                self.stop("external_change")
+                return False
+        if self.pending:
+            cmd=self.pending
+            observed=states[cmd.entity]
+            old=self.baseline[cmd.entity]
+            if now-self.sent>=90:
+                self.stop("ack_timeout")
+                return False
+            if observed.mode==cmd.mode and (cmd.mode=="off" or same(observed.target,cmd.target)):
+                self.baseline=dict(states)
+                self.pending=None
+                self.status="acknowledged"
+                return True
+            if observed.mode not in (old.mode,cmd.mode) or (observed.mode!="off" and not same(observed.target,old.target) and not same(observed.target,cmd.target)):
+                self.stop("external_change")
+                return False
+            self.status="awaiting_ack"
+            return False
+        return True
+
+    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False):
+        """proof maps role -> (active flag, report monotonic time) or missing.
+        A fresh independent off report plus off HVAC mode is needed before starting.
+        """
+        if not self._inspect(states,roles,now):
+            return None
+        available_roles=set().union(*roles.values())
+        if desired not in ("idle",*available_roles):
+            self.stop("invalid_desired_mode")
+            return None
+        if any(role not in proof or proof[role][0] not in (True,False) for role in available_roles):
+            self.stop("activity_confirmation_unavailable")
+            return None
+        active={s.mode for s in states.values() if s.mode!="off"}
+        if any(proof[r][0] for r in available_roles if r not in active):
+            # During legitimate shutdown wait for independent off; never start.
+            if not active and self.last_stop:
+                self.quiet_since=None
+                self.status="waiting_physical_shutdown"
+                return None
+            self.stop("physical_activity_conflict")
+            return None
+        self.desired_role=desired
+        if desired!="idle" and any(finite_number(targets.get(k)) is None for k,rs in roles.items() if desired in rs):
+            self.stop("unsupported_target")
+            return None
+        current=next(iter(active),None)
+        if current and current!=desired:
+            self.quiet_since=None
+            if not urgent and current=="cool" and self.last_start is not None and now-self.last_start<min_run:
+                self.status="minimum_run"
+                return None
+            if self.sent is not None and now-self.sent<30:
+                self.status="rate_limited"
+                return None
+            key=next(k for k,s in states.items() if s.mode==current)
+            self.last_stop[current]=now
+            self.pending=Command(key,"off")
+            self.sent=now
+            self.status="stopping_"+current
+            return self.pending
+        if not current:
+            self.active_role=None
+            if any(proof[r][0] or proof[r][1]<self.last_stop.get(r,float("-inf")) for r in available_roles):
+                self.quiet_since=None
+                self.status="waiting_physical_shutdown"
+                return None
+            if self.quiet_since is None:
+                self.quiet_since=now
+            if desired=="idle":
+                self.status="idle"
+                return None
+            if now-self.quiet_since<max(dwell,compressor if desired=="cool" else 0):
+                self.status="changeover_wait"
+                return None
+        else:
+            if any(proof[r][0] for r in available_roles if r!=current):
+                self.stop("physical_activity_conflict")
+                return None
+            if self.active_role!=current:
+                self.active_role=current
+                self.last_start=now
+        if self.sent is not None and now-self.sent<60:
+            self.status="rate_limited"
+            return None
+        if desired=="idle":
+            self.status="idle"
+            return None
+        for key,rs in roles.items():
+            if desired not in rs:
+                continue
+            observed=states[key]
+            if observed.mode!=desired or not same(observed.target,targets[key]):
+                if observed.mode=="off" and current and self.quiet_since is None:
+                    # Do not start another device unless this session passed all-off dwell.
+                    self.stop("group_start_requires_quiet_period")
+                    return None
+                self.pending=Command(key,desired,targets[key])
+                self.sent=now
+                if observed.mode=="off":
+                    self.last_start=now
+                self.status="starting_"+desired if observed.mode=="off" else "updating_"+desired
+                return self.pending
+        self.status="maintaining_"+desired
+        return None
