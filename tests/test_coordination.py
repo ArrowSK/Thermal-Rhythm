@@ -1,0 +1,94 @@
+"""Shared mode arbiter and strict changeover invariants."""
+import unittest
+from custom_components.thermal_rhythm.coordination import Changeover, Equipment, demand, scope_devices
+
+ROLES={"climate.heat":frozenset(("heat",)),"climate.cool":frozenset(("cool",))}
+H,C="climate.heat","climate.cool"
+def state(h="off",c="off",ht=22,ct=25):
+    return {H:Equipment(h,ht),C:Equipment(c,ct)}
+def proof(now,h=False,c=False):
+    return {"heat":(h,now),"cool":(c,now)}
+TARGETS={H:22,C:25}
+
+class DemandTests(unittest.TestCase):
+    def test_season_bias_and_hysteresis(self):
+        self.assertEqual(demand(21.5,22,25,"summer").mode,"idle")
+        self.assertEqual(demand(21.5,22,25,"winter").mode,"heat")
+        self.assertEqual(demand(21.9,22,25,"winter","heat").mode,"heat")
+        self.assertEqual(demand(22,22,25,"winter","heat").mode,"idle")
+        self.assertEqual(demand(25.1,22,25,"summer","cool").mode,"cool")
+        self.assertEqual(demand(27,22,25,"winter").mode,"cool")
+    def test_protection_and_ventilation(self):
+        self.assertEqual(demand(18,22,25,"summer",lower=19.5,upper=27,ventilating=True).mode,"heat")
+        self.assertEqual(demand(28,22,25,"winter",lower=19.5,upper=27,ventilating=True).mode,"cool")
+        self.assertEqual(demand(24,22,25,"summer",ventilating=True).mode,"idle")
+        self.assertEqual(demand(18,22,25,"summer",lower=19.5,upper=27,heat_enabled=False).reason,"protection_unserved_low")
+    def test_band_and_single_mode(self):
+        self.assertEqual(demand(20,22,23,"winter").reason,"invalid_comfort_band")
+        self.assertEqual(demand(27,None,25,"summer",heat_enabled=False).mode,"cool")
+        self.assertEqual(demand(27,22,25,"unknown").mode,"idle")
+    def test_roles(self):
+        self.assertEqual(scope_devices({"climate_entity":H,"equipment_mode":"combined","additional_cooling_entities":[C]}),ROLES)
+        with self.assertRaises(ValueError):
+            scope_devices({"climate_entity":H,"equipment_mode":"combined","additional_cooling_entities":[H]})
+
+class ChangeoverTests(unittest.TestCase):
+    def test_observe_never_commands(self):
+        m=Changeover()
+        self.assertIsNone(m.step(state(),ROLES,proof(0),"cool",TARGETS,0))
+    def test_initial_off_dwell(self):
+        m=Changeover(); self.assertTrue(m.arm(state(),ROLES,0))
+        self.assertIsNone(m.step(state(),ROLES,proof(0),"cool",TARGETS,0))
+        self.assertIsNone(m.step(state(),ROLES,proof(299),"cool",TARGETS,299))
+        cmd=m.step(state(),ROLES,proof(300),"cool",TARGETS,300)
+        self.assertEqual((cmd.entity,cmd.mode,cmd.target),(C,"cool",25))
+        self.assertIsNone(m.step(state(),ROLES,proof(330),"cool",TARGETS,330))
+    def test_break_before_make(self):
+        m=Changeover(); m.arm(state(h="heat"),ROLES,0)
+        cmd=m.step(state(h="heat"),ROLES,proof(0,h=True),"cool",TARGETS,0)
+        self.assertEqual((cmd.entity,cmd.mode),(H,"off"))
+        self.assertIsNone(m.step(state(),ROLES,proof(30,h=True),"cool",TARGETS,30))
+        self.assertEqual(m.status,"waiting_physical_shutdown")
+        self.assertIsNone(m.step(state(),ROLES,proof(-1),"cool",TARGETS,60))
+        self.assertIsNone(m.step(state(),ROLES,proof(90),"cool",TARGETS,90))
+        self.assertIsNone(m.step(state(),ROLES,proof(389),"cool",TARGETS,389))
+        cmd=m.step(state(),ROLES,proof(390),"cool",TARGETS,390)
+        self.assertEqual((cmd.entity,cmd.mode),(C,"cool"))
+    def test_unknown_proof_and_conflict(self):
+        m=Changeover(); m.arm(state(),ROLES,0)
+        self.assertIsNone(m.step(state(),ROLES,{"heat":(False,0)},"cool",TARGETS,0))
+        self.assertFalse(m.armed)
+        self.assertFalse(m.arm(state(h="heat",c="cool"),ROLES,0))
+    def test_unacknowledged_stop_no_retry(self):
+        m=Changeover(); m.arm(state(h="heat"),ROLES,0)
+        self.assertEqual(m.step(state(h="heat"),ROLES,proof(0,h=True),"cool",TARGETS,0).mode,"off")
+        self.assertIsNone(m.step(state(h="heat"),ROLES,proof(90,h=True),"cool",TARGETS,90))
+        self.assertEqual(m.status,"ack_timeout")
+    def test_external_change(self):
+        m=Changeover(); m.arm(state(h="heat"),ROLES,0)
+        self.assertIsNone(m.step(state(h="heat",ht=23),ROLES,proof(1,h=True),"cool",TARGETS,1))
+        self.assertFalse(m.armed)
+    def test_cooling_minimum_run(self):
+        m=Changeover(); m.arm(state(c="cool"),ROLES,0)
+        self.assertIsNone(m.step(state(c="cool"),ROLES,proof(10,c=True),"idle",TARGETS,10))
+        self.assertEqual(m.status,"minimum_run")
+        self.assertEqual(m.step(state(c="cool"),ROLES,proof(180,c=True),"idle",TARGETS,180).mode,"off")
+    def test_reversible(self):
+        roles={H:frozenset(("heat","cool"))}
+        m=Changeover(); m.arm({H:Equipment("heat",22)},roles,0)
+        self.assertEqual(m.step({H:Equipment("heat",22)},roles,proof(0,h=True),"cool",{H:25},0).mode,"off")
+        self.assertIsNone(m.step({H:Equipment("off",22)},roles,proof(30),"cool",{H:25},30))
+        cmd=m.step({H:Equipment("off",22)},roles,proof(330),"cool",{H:25},330)
+        self.assertEqual((cmd.entity,cmd.mode),(H,"cool"))
+    def test_multi_device_no_overlap(self):
+        roles={**ROLES,"climate.cool2":frozenset(("cool",))}
+        states={**state(),"climate.cool2":Equipment("off",25)}
+        targets={**TARGETS,"climate.cool2":25}
+        m=Changeover(); m.arm(states,roles,0)
+        m.step(states,roles,proof(0),"cool",targets,0)
+        cmd=m.step(states,roles,proof(300),"cool",targets,300)
+        self.assertEqual(cmd.entity,C)
+        states[C]=Equipment("cool",25)
+        self.assertIsNone(m.step(states,roles,proof(330,c=True),"cool",targets,330))
+        cmd=m.step(states,roles,proof(360,c=True),"cool",targets,360)
+        self.assertEqual(cmd.entity,"climate.cool2")

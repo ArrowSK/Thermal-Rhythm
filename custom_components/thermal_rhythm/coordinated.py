@@ -14,7 +14,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
 from .coordination import Changeover, Equipment, demand, scope_devices
 from .engine import finite_number
-from .heating import Policy
+from .heating import same
 from .rhythm import parse_anchor, protected_target, smooth_target
 
 _LOGGER=logging.getLogger(__name__)
@@ -149,6 +149,13 @@ class CoordinatedScope:
     def eligible(self):
         if conflicts(self.hass,self.zone.entry,self.o):
             return False
+        roles=set().union(*self.roles.values())
+        if roles=={"heat","cool"} and self.o.get("heat_activity_entity")==self.o.get("cool_activity_entity"):
+            return False
+        if self.o.get("cooling_peer_entity") and "cool" not in self.roles.get(self.o["cooling_peer_entity"],()):
+            return False
+        if self.o.get("profile_script") and (not self.o["profile_script_verified"] or not self.o.get("profile_device")):
+            return False
         if any("heat" in rs for rs in self.roles.values()) and not self.o["space_heating_off_safe"]:
             return False
         for entity,rs in self.roles.items():
@@ -168,7 +175,11 @@ class CoordinatedScope:
         _,_,_,valid=self.calculate(plan,monitor)
         if not valid or not self.eligible() or set(self.proof(now))!=set().union(*self.roles.values()):
             return False
-        result=self.machine.arm(self.states(),self.roles,now)
+        states=self.states()
+        active={s.mode for s in states.values() if s.mode!="off"}
+        if any(value[0] for role,value in self.proof(now).items() if role not in active):
+            return False
+        result=self.machine.arm(states,self.roles,now)
         if result:
             self.profile_progress.clear()
             self.profile_pending=None
@@ -213,6 +224,8 @@ class CoordinatedScope:
                 return
             else:
                 return
+        if not same(finite_number(state.attributes.get("temperature")),targets[entity]):
+            return
         for attr,key,choices,feature,service in (
             ("fan_mode","profile_fan","fan_modes",ClimateEntityFeature.FAN_MODE,"set_fan_mode"),
             ("swing_mode","profile_swing","swing_modes",ClimateEntityFeature.SWING_MODE,"set_swing_mode"),
@@ -270,7 +283,7 @@ class CoordinatedScope:
                     command=self.machine.step(self.states(),self.roles,self.proof(now),advice.mode,targets,now,
                         dwell=self.o["changeover_minutes"]*60,compressor=self.o["compressor_off_minutes"]*60,
                         min_run=self.o["compressor_run_minutes"]*60,
-                        urgent=advice.reason in ("protected_low","protected_high","ventilation"))
+                        urgent=advice.reason in ("protected_low","protected_high"))
                     if command:
                         if command.mode=="off":
                             await self._call("climate","set_hvac_mode",{"entity_id":command.entity,"hvac_mode":"off"})

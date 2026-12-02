@@ -238,3 +238,87 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["reason"],"suspected_ventilation")
         self.assertEqual(c.value,19.5)
         call.assert_not_awaited()
+
+    def coordinated_scope(self, mode="standalone", **options):
+        c,states,call=self.make(mode,equipment_mode="combined",season_strategy="year_round",
+            additional_cooling_entities=["climate.ac"],room_temperature_entity="sensor.room",
+            heat_activity_entity="binary_sensor.heat_active",cool_activity_entity="binary_sensor.cool_active",
+            space_heating_off_safe=True,**options)
+        def unit(mode,target):
+            s=climate(target,mode)
+            s.attributes["hvac_modes"]=["off","heat","cool"]
+            return s
+        states["climate.test"]=unit("off",22)
+        states["climate.ac"]=unit("off",25)
+        states["sensor.room"]=self.room("28")
+        states["binary_sensor.heat_active"]=SimpleNamespace(state="off",last_reported=datetime.now(timezone.utc))
+        states["binary_sensor.cool_active"]=SimpleNamespace(state="off",last_reported=datetime.now(timezone.utc))
+        return c,states,call,unit
+
+    async def test_coordinated_observe(self):
+        c,states,call,_=self.coordinated_scope("observe")
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
+        self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],25)
+        call.assert_not_awaited()
+
+    async def test_coordinated_start_and_manual_conflict(self):
+        c,states,call,unit=self.coordinated_scope()
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+        call.assert_not_awaited()
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=300):
+            await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.ac","temperature":25,"hvac_mode":"cool"},blocking=True)
+        states["climate.ac"]=unit("cool",25)
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=330):
+            await c._evaluate()
+        states["climate.test"]=unit("heat",22)
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=360):
+            await c._evaluate()
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(call.await_count,1)
+
+    async def test_scope_refuses_missing_physical_proof(self):
+        c,states,call,_=self.coordinated_scope()
+        states.pop("binary_sensor.cool_active")
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+
+    async def test_scope_protected_deadband(self):
+        c,states,call,_=self.coordinated_scope(pet_guard=True,protected_min_c=23,protected_max_c=24)
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        self.assertFalse(c.attrs["scope_valid"])
+        call.assert_not_awaited()
+
+    async def test_native_preset_and_discrete_script_once(self):
+        c,states,call,unit=self.coordinated_scope(profile_device="climate.ac",profile_preset="eco",
+            profile_script="script.smart_saver",profile_script_verified=True)
+        states["climate.ac"]=unit("cool",25)
+        states["climate.ac"].attributes.update({"supported_features":ClimateEntityFeature.TARGET_TEMPERATURE|ClimateEntityFeature.PRESET_MODE,"preset_modes":["eco"],"preset_mode":"none"})
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+        call.assert_awaited_once_with("climate","set_preset_mode",{"entity_id":"climate.ac","preset_mode":"eco"},blocking=True)
+        states["climate.ac"].attributes["preset_mode"]="eco"
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=30):
+            await c._evaluate()
+        self.assertEqual(call.await_count,2)
+        self.assertEqual(call.await_args.args,("script","smart_saver",{}))
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=60):
+            await c._evaluate()
+        self.assertEqual(call.await_count,2)
+
+    async def test_duplicate_scope_ownership(self):
+        c,states,call,_=self.coordinated_scope()
+        c.hass.config_entries=SimpleNamespace(async_entries=lambda _: [
+            SimpleNamespace(entry_id="another",data={"climate_entity":"climate.ac"},options={"control_mode":"standalone"})
+        ])
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
