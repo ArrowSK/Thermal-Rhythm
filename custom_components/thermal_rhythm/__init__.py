@@ -6,6 +6,11 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+async def async_setup(hass,config):
+    from .panel import async_setup_panel
+    await async_setup_panel(hass)
+    return True
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.const import Platform
     from .controller import ZoneController

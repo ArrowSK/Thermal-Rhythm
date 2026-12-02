@@ -1,0 +1,91 @@
+"""Local admin-only panel API. No device services exposed here."""
+from pathlib import Path
+import probatio as vol
+from homeassistant.components import websocket_api,frontend
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.panel_custom import async_register_panel
+from homeassistant.util import dt as dt_util
+from .const import DOMAIN
+from .curve_editor import preview_curve,validate_curve
+
+PATH="/thermal_rhythm/frontend-v060.js"
+
+def _zone(hass,entry_id):
+    entry=hass.config_entries.async_get_entry(entry_id)
+    if entry is None or entry.domain!=DOMAIN or not getattr(entry,"runtime_data",None):
+        return None
+    return entry.runtime_data
+
+@websocket_api.websocket_command({"type":"thermal_rhythm/zones"})
+@websocket_api.require_admin
+def zones(hass,connection,msg):
+    result=[]
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        z=_zone(hass,entry.entry_id)
+        if z is None or z.closed:
+            continue
+        a=z.attrs
+        result.append({"id":entry.entry_id,"title":entry.title,"source":z.source,
+            "mode":z.options["equipment_mode"],"control_mode":z.options["control_mode"],
+            "target":z.value,"unit":str(z.unit),"armed":z.active_guard.armed,
+            "indoor":z.monitor.temperature_c,"outdoor":z.outdoor_c,
+            "reason":a.get("reason"),"status":a.get("control_status"),
+            "health":a.get("resilience_severity"),"health_reason":a.get("resilience_reason"),
+            "season":a.get("weather_season_preference"),"fan_status":a.get("fan_status",{}),
+            "fan_reason":a.get("fan_reason"),"migration_review":z.options.get("migration_review",[]),
+            "dependencies":a.get("dependency_audit",{}),
+            "requested_hvac_mode":a.get("requested_hvac_mode"),
+            "pet_guard":z.options["pet_guard"],"protected_min":z.options["protected_min_c"],
+            "protected_max":z.options["protected_max_c"],"dynamic_inputs":any(z.options.get(k) for k in
+                ("wake_entity","bed_entity","comfort_temperature_entity","eco_temperature_entity","schedule_entity","schedule_entities","weekly_adjustments"))})
+    connection.send_result(msg["id"],result)
+
+@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict})
+@websocket_api.require_admin
+def curve(hass,connection,msg):
+    z=_zone(hass,msg["entry_id"])
+    if z is None or z.closed:
+        connection.send_error(msg["id"],"not_found","Zone unavailable")
+        return
+    try:
+        result=preview_curve(z.options,msg.get("patch",{}),dt_util.now().date())
+    except (ValueError,TypeError,KeyError) as err:
+        connection.send_error(msg["id"],"invalid_curve",str(err))
+        return
+    connection.send_result(msg["id"],result)
+
+@websocket_api.websocket_command({"type":"thermal_rhythm/save_curve",vol.Required("entry_id"):str,
+    vol.Required("patch"):dict,vol.Required("original"):dict})
+@websocket_api.require_admin
+def save_curve(hass,connection,msg):
+    z=_zone(hass,msg["entry_id"])
+    if z is None or z.closed:
+        connection.send_error(msg["id"],"not_found","Zone unavailable")
+        return
+    # Observe-only editing avoids reloading while equipment/fan commands are in flight.
+    if z.options["control_mode"]!="observe" or z.active_guard.armed or z.circulation.armed:
+        connection.send_error(msg["id"],"observe_required","Switch to Observe Mode before editing")
+        return
+    try:
+        current=validate_curve(z.options,{})
+        if msg["original"]!=current:
+            connection.send_error(msg["id"],"stale","Settings changed; reload the editor")
+            return
+        patch=validate_curve(z.options,msg["patch"])
+    except (ValueError,TypeError,KeyError) as err:
+        connection.send_error(msg["id"],"invalid_curve",str(err))
+        return
+    hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":"observe"})
+    connection.send_result(msg["id"],{"saved":True})
+
+async def async_setup_panel(hass):
+    marker=hass.data.setdefault(DOMAIN+"_panel",{})
+    if not marker.get("registered"):
+        await hass.http.async_register_static_paths([StaticPathConfig(PATH,str(Path(__file__).parent/"frontend.js"),False)])
+        for handler in (zones,curve,save_curve):
+            websocket_api.async_register_command(hass,handler)
+        marker["registered"]=True
+    if not frontend.async_panel_exists(hass,DOMAIN):
+        await async_register_panel(hass,frontend_url_path=DOMAIN,webcomponent_name="thermal-rhythm-panel",
+            sidebar_title="Thermal Rhythm",sidebar_icon="mdi:thermometer-auto",
+            module_url=PATH,require_admin=True,embed_iframe=False,trust_external=False)
