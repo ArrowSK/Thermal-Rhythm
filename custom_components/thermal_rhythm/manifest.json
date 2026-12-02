@@ -12,13 +12,16 @@
   "dependencies": [
     "frontend",
     "http",
+    "lovelace",
+    "notify",
     "panel_custom",
     "persistent_notification",
+    "switch",
     "websocket_api"
   ],
   "documentation": "https://github.com/ArrowSK/Thermal-Rhythm",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/ArrowSK/Thermal-Rhythm/issues",
-  "version": "0.6.1"
+  "version": "0.6.2"
 }

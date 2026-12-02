@@ -20,7 +20,7 @@ class BackupApproval(ButtonEntity):
         self._attr_name=f"{entry.title} approve backup {role}"
 
     async def async_press(self):
-        if self.controller.closed or not self.controller.coordinator.failover.approve(self.role,monotonic()):
+        if self.controller.closed or not self.controller.master_enabled or not self.controller.coordinator.failover.approve(self.role,monotonic()):
             raise HomeAssistantError("Backup approval requires a confirmed current primary fault and manual failover policy.")
         self.controller.request()
 

@@ -17,6 +17,8 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OP
 from .engine import finite_number
 from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
+from .master import enabled as master_enabled
+from .incident_adapter import IncidentAdapter
 from .manual_adapter import ManualControl
 from .fan_adapter import Circulation
 from .trv_adapter import TRVAdapter
@@ -68,6 +70,7 @@ class ZoneController:
         self.circulation = Circulation(self)
         self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
         self.manual = ManualControl(self)
+        self.incidents = IncidentAdapter(self)
 
     @callback
     def start(self):
@@ -87,6 +90,7 @@ class ZoneController:
     @callback
     def stop(self):
         self.closed = True
+        self.incidents.stop()
         self.circulation.stop()
         self.guard.stop("unloaded")
         self.trv.stop()
@@ -331,8 +335,24 @@ class ZoneController:
     def active_guard(self):
         return self.bridge.guard if self.bridge else self.coordinator.machine if self.coordinator else self.guard
 
+    @property
+    def master_enabled(self):
+        return master_enabled(self.hass)
+
+    @callback
+    def pause_master(self):
+        self.active_guard.stop("master_paused")
+        self.trv.stop()
+        self.circulation.stop()
+        if self.coordinator:
+            self.coordinator.failover.authorization.clear()
+        self.manual.hold.clear("master_paused")
+        self.request()
+
     @callback
     def arm(self):
+        if not self.master_enabled:
+            return False
         state = self.hass.states.get(self.source)
         self._environment(state)
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
@@ -403,6 +423,10 @@ class ZoneController:
                 await self._evaluate()
 
     async def _evaluate(self):
+        if not self.master_enabled:
+            self.active_guard.stop("master_paused")
+            self.trv.stop()
+            self.circulation.stop()
         state = self.hass.states.get(self.source)
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
@@ -452,7 +476,7 @@ class ZoneController:
                 self.guard.stop(plan.reason if not plan.permits_write else decision.reason)
             elif await self.trv.evaluate(state,self.monitor,plan,decision,now,True):
                 pass
-            elif self.guard.ready(decision.target, observed, now):
+            elif self.master_enabled and self.guard.ready(decision.target, observed, now):
                 # No await between the current-state check and service dispatch.
                 try:
                     async with asyncio.timeout(30):
@@ -519,15 +543,8 @@ class ZoneController:
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
             "resilience_severity":severity,"resilience_reason":reason})
-        try:
-            self._notify_resilience(severity,reason)
-        except Exception:
-            _LOGGER.exception("Thermal Rhythm could not publish an equipment health notification")
-        try:
-            self._notify()
-        except Exception:
-            # Notification failures must not interrupt the control or sensor lifecycle.
-            _LOGGER.exception("Thermal Rhythm could not publish a temperature notification")
+        self.attrs["master_enabled"]=self.master_enabled
+        self.incidents.submit(self.attrs,self.monitor)
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:
             self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())

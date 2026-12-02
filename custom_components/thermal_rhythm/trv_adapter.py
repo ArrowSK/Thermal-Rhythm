@@ -162,7 +162,7 @@ class TRVAdapter:
             return False
         if self.z.guard.sent_at is not None and now-self.z.guard.sent_at<60:
             return False
-        if self.guard.ready(target,observed,now):
+        if self.z.master_enabled and self.guard.ready(target,observed,now):
             self.last_attempt,self.last_report=now,report
             try:
                 async with asyncio.timeout(30):
@@ -206,7 +206,7 @@ class TRVAdapter:
             return False
         self.last_maintenance=key
         self.maintenance_quiet_until=quiet_until
-        if not self.z.guard.armed or self.z.closed:
+        if not self.z.master_enabled or not self.z.guard.armed or self.z.closed:
             self.maintenance_status="cancelled_before_dispatch"
             return True
         # Recheck the live safety policy after the asynchronous storage write.

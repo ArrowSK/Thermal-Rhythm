@@ -7,6 +7,8 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 async def async_setup(hass,config):
+    from .master import async_setup_master
+    await async_setup_master(hass)
     from .panel import async_setup_panel
     await async_setup_panel(hass)
     return True
@@ -20,6 +22,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = controller
     await controller.trv.async_load()
     await controller.manual.load()
+    await controller.incidents.load()
+    from .master import KEY
+    entry.async_on_unload(hass.data[KEY].add(controller))
     entry.async_on_unload(controller.stop)
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
     if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
