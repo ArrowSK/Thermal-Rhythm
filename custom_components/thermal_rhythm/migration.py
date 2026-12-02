@@ -456,11 +456,24 @@ def _convert(value,kind,fahrenheit):
             raise ValueError("invalid offset")
     return round(n,4)
 
+def _unique_pairs(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key]=value
+    return result
+
+def _reject_json_constant(value):
+    raise ValueError("nonfinite JSON constant")
+
 def _load(text):
     try:
-        return json.loads(text)
-    except (ValueError,RecursionError):
+        return json.loads(text,object_pairs_hook=_unique_pairs,parse_constant=_reject_json_constant)
+    except json.JSONDecodeError:
         pass
+    except RecursionError as err:
+        raise ValueError("JSON nesting too deep") from err
     # Home Assistant includes PyYAML. Reject tags, aliases and anchors.
     try:
         import yaml

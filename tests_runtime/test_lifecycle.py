@@ -131,6 +131,8 @@ async def test_read_only_user_cannot_create_or_edit_configuration(hass:HomeAssis
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
     for msg in ({"type":"thermal_rhythm/dashboard_spec"},
                 {"type":"thermal_rhythm/zones"},
+                {"type":"thermal_rhythm/curve","entry_id":e.entry_id},
+                {"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":{},"patch":{}},
                 {"type":"thermal_rhythm/test_notifications","entry_id":e.entry_id},
                 {"type":"thermal_rhythm/resume_adaptive","entry_id":e.entry_id},
                 {"type":"lovelace/dashboards/create","url_path":"unauthorized-climate","title":"Unauthorized"}):
@@ -138,4 +140,43 @@ async def test_read_only_user_cannot_create_or_edit_configuration(hass:HomeAssis
         result=await client.receive_json()
         assert not result["success"],result
         assert result["error"]["code"]=="unauthorized",result
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_curve_editor_rejects_invalid_writes_and_stale_edits(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    async def request(message):
+        await client.send_json_auto_id(message)
+        return await client.receive_json()
+    result=await request({"type":"thermal_rhythm/curve","entry_id":e.entry_id})
+    assert result["success"],result
+    original=result["result"]["settings"]
+    before=dict(e.options)
+    for patch in ({"control_mode":"standalone"},{"reference_temperature_c":100},
+                  {"weekly_adjustments":[{"time":"00:00","action":"switch.turn_on"}]}):
+        result=await request({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":original,"patch":patch})
+        assert not result["success"],result
+        assert result["error"]["code"]=="invalid_curve"
+        assert dict(e.options)==before
+    result=await request({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":{**original,"reference_temperature_c":21},"patch":{"reference_temperature_c":23}})
+    assert not result["success"]
+    assert result["error"]["code"]=="stale"
+    assert dict(e.options)==before
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_curve_editor_cannot_write_standalone_settings(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass,mode="standalone")
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    before=dict(e.options)
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":{},"patch":{"reference_temperature_c":23}})
+    result=await client.receive_json()
+    assert not result["success"]
+    assert result["error"]["code"]=="observe_required"
+    assert dict(e.options)==before
+    assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)

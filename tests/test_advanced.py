@@ -73,3 +73,17 @@ class AdvancedTests(unittest.TestCase):
         for value in ("[]",'{"use_blueprint":{"path":"other.yaml"}}'):
             with self.assertRaises(ValueError):
                 preview_import(value,"climate.test")
+
+    def test_import_rejects_ambiguous_json_and_unsafe_yaml(self):
+        for raw in (
+            '{"input_temperature_comfort_static":21,"input_temperature_comfort_static":24}',
+            '{"use_blueprint":{"path":"advanced_heating_control.yaml","input":{"input_fahrenheit":true,"input_fahrenheit":false}}}',
+            '{"input_temperature_comfort_static":NaN}',
+            '{"input_temperature_eco_static":Infinity}',
+            "input_temperature_comfort_static: !!python/object/apply:os.system ['echo not executed']",
+            "input_persons: &people [person.test]\ninput_trvs: *people",
+            "input_temperature_comfort_static: 21\ninput_temperature_comfort_static: 24",
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaises(ValueError):
+                    preview_import(raw,"climate.test")
