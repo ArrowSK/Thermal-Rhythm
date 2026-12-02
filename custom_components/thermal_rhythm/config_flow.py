@@ -31,7 +31,7 @@ def _options_schema(values,hass=None):
         vol.Required(CONF_REFERENCE_C, default=values[CONF_REFERENCE_C]): _temperature(),
         vol.Required("eco_temperature_c", default=values["eco_temperature_c"]): _temperature(),
         vol.Required("control_mode", default=values["control_mode"]): selector.SelectSelector(selector.SelectSelectorConfig(options=[
-            {"value":"observe","label":"Monitor only — existing controller remains in charge"},
+            {"value":"observe","label":"Monitoring only — no equipment commands"},
             {"value":"standalone","label":"Thermal Rhythm controls equipment after explicit arming"},
             {"value":"compatibility","label":"Send recommendations to a verified existing controller"}])),
         vol.Required("profile", default=values["profile"]): vol.In(["auto", "comfort", "eco"]),

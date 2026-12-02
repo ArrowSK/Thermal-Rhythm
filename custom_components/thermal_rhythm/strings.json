@@ -368,7 +368,7 @@
       },
       "equipment": {
         "title": "Equipment & operating mode",
-        "description": "Choose the equipment and who controls it. Most homes can remain in Monitor only while checking the setup. Verification switches are relevant only to the advanced features they describe. Saving reloads the zone.",
+        "description": "Choose the equipment and who controls it. Most homes can remain in Monitor only while checking the setup. Verification switches are relevant only to the advanced features they describe. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "control_mode": "Control mode",
           "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
@@ -414,7 +414,7 @@
       },
       "comfort": {
         "title": "Comfort & daily rhythm",
-        "description": "Choose comfort, sleep and away temperatures and decide whether to use a schedule. Manual holds are optional. Saving reloads the zone.",
+        "description": "Choose comfort, sleep and away temperatures and decide whether to use a schedule. Manual holds are optional. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -460,7 +460,7 @@
       },
       "household": {
         "title": "Household & presence",
-        "description": "Choose how people, room presence and optional guest or party signals affect comfort. Leave unused features empty. Saving reloads the zone.",
+        "description": "Choose how people, room presence and optional guest or party signals affect comfort. Leave unused features empty. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "presence_entities": "Household presence",
           "room_presence_entities": "Room presence sensors",
@@ -496,7 +496,7 @@
       },
       "protection": {
         "title": "Protection & ventilation",
-        "description": "Configure protected temperatures, temperature monitoring and optional window behaviour. Protection limits targets but cannot guarantee the actual room temperature. Saving reloads the zone.",
+        "description": "Configure protected temperatures, temperature monitoring and optional window behaviour. Protection limits targets but cannot guarantee the actual room temperature. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "pet_guard": "Pet Guard — enforce protected setpoint range",
           "protected_min_c": "Protected minimum (°C)",
@@ -533,7 +533,7 @@
       },
       "climate": {
         "title": "Climate coordination & device profiles",
-        "description": "Configure when heating and cooling are considered and how changeovers are protected. Device profiles and extra thresholds are optional. Saving reloads the zone.",
+        "description": "Configure when heating and cooling are considered and how changeovers are protected. Device profiles and extra thresholds are optional. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "season_strategy": "Season policy (auto / heating / cooling / year-round)",
           "heat_below_c": "Outdoor heating preference below (°C)",
@@ -573,7 +573,7 @@
       },
       "resilience": {
         "title": "Equipment resilience",
-        "description": "Configure optional backup equipment, independent fault signals and recovery checks. Notify-only is the default; selecting a backup does not authorise its use. Saving reloads the zone.",
+        "description": "Configure optional backup equipment, independent fault signals and recovery checks. Notify-only is the default; selecting a backup does not authorise its use. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "failover_policy": "Backup policy (notify only / manual approval / automatic)",
           "backup_heat_entity": "Secondary heating climate entity",
@@ -609,7 +609,7 @@
       },
       "circulation": {
         "title": "Air circulation",
-        "description": "Optional ordinary circulation fans can follow climate activity or help balance temperatures. Leave this off when no suitable fan is configured. Saving reloads the zone.",
+        "description": "Optional ordinary circulation fans can follow climate activity or help balance temperatures. Leave this off when no suitable fan is configured. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "fan_entities": "Existing circulation-only fan entities",
           "fan_mode": "Air circulation mode",
@@ -632,7 +632,7 @@
       },
       "advanced": {
         "title": "Advanced thermostat settings",
-        "description": "Optional specialist thermostat calibration, valve control and maintenance. Most homes can leave these disabled. Saving reloads the zone.",
+        "description": "Optional specialist thermostat calibration, valve control and maintenance. Most homes can leave these disabled. Saving reloads the zone and may pause automatic control; rearming is required.",
         "data": {
           "dynamic_fallback": "Use configured static/fallback temperature if dynamic input is unavailable",
           "comfort_temperature_entity": "Dynamic heating Comfort temperature",
