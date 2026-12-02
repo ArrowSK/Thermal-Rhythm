@@ -322,7 +322,11 @@
           "shared_heat_room_entities": "Shared boiler: additional room thermostats (read only)",
           "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection",
           "heating_demand_control": "Use verified heating demand to switch heat on and off",
-          "startup_delay_seconds": "Minimum startup grace before arming (seconds)"
+          "startup_delay_seconds": "Minimum startup grace before arming (seconds)",
+          "primary_step_c": "Primary thermostat temperature step (°C)"
+        },
+        "data_description": {
+          "primary_step_c": "Only needed if your primary thermostat does not report its step. Enter its supported increment; 0.5 °C is a common starting point. Check your thermostat before enabling automatic control."
         }
       },
       "comfort": {

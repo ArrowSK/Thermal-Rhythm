@@ -403,17 +403,19 @@ async def test_real_rollback_rejects_stale_confirmation(hass:HomeAssistant):
 
 async def test_user_selected_primary_step_works_in_combined_observe_mode(hass:HomeAssistant):
     hass.states.async_set("climate.test","heat",{"temperature":22,"current_temperature":21,"min_temp":5,"max_temp":30,"supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
-    source(hass,"climate.cooling")
+    hass.states.async_set("climate.cooling","off",{"temperature":25,"current_temperature":22,"min_temp":16,"max_temp":30,"target_temp_step":1,"supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
     hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("sensor.outdoor","5",{"device_class":"temperature","unit_of_measurement":"°C"})
     e=entry(hass)
     await setup_zone(hass,e)
     flow=await hass.config_entries.options.async_init(e.entry_id)
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
-    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"equipment_mode":"combined","additional_cooling_entities":["climate.cooling"],"primary_step_c":0.5,"room_temperature_entity":"sensor.room","reference_temperature_c":22,"cool_comfort_c":25,"presence_entities":[],"pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"equipment_mode":"combined","additional_cooling_entities":["climate.cooling"],"primary_step_c":0.5,"room_temperature_entity":"sensor.room","outdoor_temperature_entity":"sensor.outdoor","reference_temperature_c":22,"cool_comfort_c":25.3,"presence_entities":[],"pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
     assert flow["type"]=="create_entry",flow
     await hass.async_block_till_done()
     assert e.options["primary_step_c"]==0.5
     assert not e.runtime_data.active_guard.armed
     heat=entity(hass,e,"sensor","recommended_temperature")
     assert float(hass.states.get(heat).state)==22
+    assert e.runtime_data.attrs["cooling_targets"]["climate.cooling"]==25
     assert await hass.config_entries.async_unload(e.entry_id)

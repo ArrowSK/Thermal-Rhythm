@@ -156,6 +156,7 @@ SETTINGS_GROUPS = {
     "equipment": [
         "control_mode",
         "equipment_mode",
+        "primary_step_c",
         "additional_heating_entities",
         "shared_heat_room_entities",
         "shared_heat_verified",
