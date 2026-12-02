@@ -61,7 +61,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v092.js";
+   const resource="/thermal_rhythm/frontend-v093.js";
    const resources=await this._hass.callWS({type:"lovelace/resources"});
    if(!resources.some(r=>r.url===resource))
     await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});

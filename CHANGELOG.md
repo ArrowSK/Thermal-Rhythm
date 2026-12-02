@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.3 — Dashboard clarity test release
+
+- Clarify monitoring, season-helper and alert descriptions and provide expandable explanations.
+- Show the appliance setpoint separately from Thermal Rhythm’s recommendation, including a reason when the device does not report its setpoint increment.
+- Expand the generated configuration tab and add configured appliance cards to compatible existing dashboards without removing personal cards.
+- Observe-mode test release: usability and physical equipment behaviour remain unverified.
+
 ## 0.9.2 — Simpler setup test release
 
 - Start with a short essentials form for equipment, sensors, comfort and pet limits; advanced settings remain available under More settings.
