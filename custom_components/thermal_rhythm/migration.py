@@ -478,12 +478,11 @@ def _convert(value,kind,fahrenheit):
     return round(n,4)
 
 def _load(text):
-    try:
-        return strict_json(text)
-    except json.JSONDecodeError:
-        pass
-    except RecursionError as err:
-        raise ValueError("JSON nesting too deep") from err
+    if text.lstrip().startswith(("{","[")):
+        try:
+            return strict_json(text)
+        except json.JSONDecodeError:
+            pass
     # Home Assistant includes PyYAML. Reject tags, aliases and anchors.
     try:
         import yaml
