@@ -96,7 +96,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const main=E("main");root.append(main);main.append(E("h1","Thermal Rhythm"),E("p","Adaptive climate management","muted"));
   if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{this.draft=null;this.refresh()};actions.append(refresh);
-  const config=E("a","Integration settings");config.href="/config/integrations";actions.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
+  const config=E("a","All integration settings");config.href="/config/integrations/integration/thermal_rhythm";actions.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
   const chooser=E("label","Zone");const select=E("select");for(const z of this.zones){const opt=E("option",z.title+" · "+z.mode);opt.value=z.id;opt.selected=z.id===this.selected;select.append(opt)}select.onchange=()=>{this.selected=select.value;this.draft=null;this.error="";this.render()};chooser.append(select);main.append(chooser);
   const z=this.zones.find(v=>v.id===this.selected);if(!z){main.append(E("p","No loaded zones. Add Thermal Rhythm under Settings → Devices & services."));return}
   const summary=E("section",undefined,"card");summary.append(E("h2","Overview"));const grid=E("div",undefined,"grid");

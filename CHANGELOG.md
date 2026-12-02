@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 — Dashboard test release
+
+- Add one household climate card for configured heating and cooling and include the existing administrator controls as a Configuration tab.
+- Preserve existing dashboard cards during the administrator-initiated update and hide the separate sidebar entry after the new configuration tab is verified.
+- Display configured heating and cooling appliances in Equipment. Temperature adjustments use existing guarded requests.
+- This prerelease is intended for Observe-mode testing. Full options still open in Home Assistant integration settings; physical equipment and final browser acceptance remain outstanding.
+
 ## 0.9.0 — Release-candidate development (unreleased)
 
 - Add native guarded temporary heating/cooling target requests through existing hold policy and coordinator, with HA permissions and no direct equipment writes.

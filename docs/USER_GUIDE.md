@@ -1,6 +1,6 @@
 # Living with Thermal Rhythm
 
-This is the guide for people who live in the home, not people who maintain Home Assistant. The described interface is implemented in development; it still needs a real browser and household trial. No production installation before v1.0.
+This is the guide for people who live in the home, not people who maintain Home Assistant. The interface still needs a real browser and household trial. The test prerelease is for Observe-mode evaluation; automatic equipment control has not been accepted.
 
 ## What to open
 
