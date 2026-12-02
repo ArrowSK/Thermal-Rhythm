@@ -171,7 +171,15 @@
           "away_room_offset": "Apply offset during room absence",
           "away_room_ignore_people": "Allow room-away offset even when nobody is home",
           "force_max_entity": "Force elevated heating target input (optional)",
-          "force_max_temperature_c": "Maximum requested heating target (°C), still protected"
+          "force_max_temperature_c": "Maximum requested heating target (°C), still protected",
+          "valve_control": "Enable native valve positioning (experimental, off by default)",
+          "valve_verified": "I verified the native actuator accepts percentage requests, retains local thermostat and safety authority, and has an independent fallback on communication failure",
+          "valve_entity": "Native valve request number entity (%)",
+          "valve_interval_minutes": "Minimum valve command interval (minutes)",
+          "maintenance_native": "Enable scheduled native valve exercise (experimental)",
+          "maintenance_verified": "I verified this button is a documented self-terminating valve exercise, not a reset, and cannot bypass local protection or activate the boiler",
+          "maintenance_button_entity": "Manufacturer-native valve exercise button",
+          "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)"
         }
       },
       "import_ahc": {
@@ -234,7 +242,11 @@
       "invalid_adjustments": "Enter valid declarative weekly rules with local time, days and temperature.",
       "migration_review_required": "Review all migration differences before enabling active control.",
       "calibration_heating_only": "Calibration is limited to heating-only without backups; native calibration is not allowed in Compatibility Mode.",
-      "calibration_verification": "Select and verify the actual native offset entity."
+      "calibration_verification": "Select and verify the actual native offset entity.",
+      "auxiliary_heating_only": "Native valve and exercise control require heating-only without backups or an external controller.",
+      "exclusive_auxiliary": "Use only one native auxiliary control and no concurrent calibration.",
+      "valve_verification": "Select and verify the actual native valve actuator and curve.",
+      "maintenance_verification": "Select and verify a documented native self-terminating exercise button."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot."

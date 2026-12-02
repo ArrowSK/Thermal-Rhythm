@@ -4,6 +4,8 @@ from homeassistant.core import callback
 
 async def async_setup_entry(hass, entry, async_add_entities):
     controller = entry.runtime_data
+    if controller.options["maintenance_enabled"]:
+        async_add_entities([MaintenanceDueSensor(entry)])
     if controller.options["thermal_window_detection"]:
         async_add_entities([VentilationSensor(entry)])
     if controller.options.get("room_temperature_entity") or controller.options["pet_guard"]:
@@ -59,6 +61,29 @@ class VentilationSensor(BinarySensorEntity):
     @property
     def extra_state_attributes(self):
         return {"reason":self.controller.ventilation.reason,"drop_c":self.controller.ventilation.drop_c}
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self.controller.subscribe(self._changed))
+
+    @callback
+    def _changed(self):
+        self.async_write_ha_state()
+
+class MaintenanceDueSensor(BinarySensorEntity):
+    _attr_should_poll=False
+    def __init__(self,entry):
+        self.controller=entry.runtime_data
+        self._attr_unique_id=f"{entry.entry_id}_valve_maintenance_due"
+        self._attr_name=f"{entry.title} valve maintenance due"
+
+    @property
+    def is_on(self):
+        return bool(self.controller.attrs.get("valve_maintenance_due"))
+
+    @property
+    def extra_state_attributes(self):
+        return {"status":self.controller.attrs.get("valve_maintenance_status")}
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

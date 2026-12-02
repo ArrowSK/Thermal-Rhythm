@@ -591,3 +591,41 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertEqual(c.value,26)
         call.assert_not_awaited()
+
+    async def test_native_valve_only_after_temperature_ack(self):
+        c,states,call=self.make("standalone",valve_control=True,valve_verified=True,
+            valve_entity="number.valve",valve_curve="regular",room_temperature_entity="sensor.room",
+            resilience_notifications=False)
+        states["number.valve"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"%","min":0,"max":100,"step":5})
+        states["sensor.room"]=self.room("21")
+        states["climate.test"].attributes["temperature"]=22
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        call.assert_awaited_once_with("number","set_value",{"entity_id":"number.valve","value":35},blocking=True)
+        await c._evaluate()
+        self.assertEqual(call.await_count,1)
+        states["number.valve"].state="35"
+        await c._evaluate()
+        self.assertEqual(call.await_count,1)
+        states["number.valve"].state="20"
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertEqual(call.await_count,1)
+
+    async def test_native_maintenance_requires_storage_and_no_repeat(self):
+        c,states,call=self.make("standalone",maintenance_enabled=True,maintenance_native=True,
+            maintenance_verified=True,maintenance_button_entity="button.exercise",
+            maintenance_weekday=0,maintenance_time="12:00",room_temperature_entity="sensor.room",
+            resilience_notifications=False)
+        states["button.exercise"]=SimpleNamespace(state="2026-11-30T12:00:00+00:00")
+        states["sensor.room"]=self.room("21")
+        states["climate.test"].attributes["temperature"]=22
+        self.assertFalse(c.arm())
+        c.trv.store=SimpleNamespace(async_save=AsyncMock())
+        c.trv.storage_ready=True
+        self.assertTrue(c.arm())
+        with patch("custom_components.thermal_rhythm.trv_adapter.dt_util.now",return_value=datetime(2026,12,7,12,5,tzinfo=timezone.utc)):
+            await c._evaluate()
+            await c._evaluate()
+        c.trv.store.async_save.assert_awaited_once_with({"last_attempt":"2026-W50"})
+        call.assert_awaited_once_with("button","press",{"entity_id":"button.exercise"},blocking=True)

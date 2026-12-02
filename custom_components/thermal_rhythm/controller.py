@@ -420,7 +420,7 @@ class ZoneController:
                 self.guard.stop(self.monitor.status)
             elif not plan.permits_write or decision.target is None:
                 self.guard.stop(plan.reason if not plan.permits_write else decision.reason)
-            elif await self.trv.evaluate(state,self.monitor,plan,now,True):
+            elif await self.trv.evaluate(state,self.monitor,plan,decision,now,True):
                 pass
             elif self.guard.ready(decision.target, observed, now):
                 # No await between the current-state check and service dispatch.

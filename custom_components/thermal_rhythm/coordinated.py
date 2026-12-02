@@ -23,8 +23,9 @@ _LOGGER=logging.getLogger(__name__)
 
 def _claims(options):
     claimed=set(scope_devices(options)) | set(backup_devices(options))
-    if options.get("calibration_entity"):
-        claimed.add(options["calibration_entity"])
+    for key in ("calibration_entity","valve_entity","maintenance_button_entity"):
+        if options.get(key):
+            claimed.add(options[key])
     if options.get("compatibility_target_entity"):
         claimed.add(options["compatibility_target_entity"])
     if options.get("cooling_peer_entity"):

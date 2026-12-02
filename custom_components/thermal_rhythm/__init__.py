@@ -13,6 +13,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     controller = ZoneController(hass, entry)
     entry.runtime_data = controller
+    await controller.trv.async_load()
     entry.async_on_unload(controller.stop)
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
     if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
