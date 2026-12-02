@@ -1,0 +1,133 @@
+"""Guarded equipment selection inside the existing climate coordinator."""
+from .coordination import Changeover
+from .resilience import BackupAuthorization, essential_target, select_backup
+
+class Failover:
+    def __init__(self,scope):
+        self.scope=scope
+        self.health=scope.zone.health
+        self.o=scope.o
+        self.authorization=BackupAuthorization()
+        self.selected=None
+        self.phase="normal"
+        self.waiting_fault=False
+        self.recovery_latched=False
+        self.backup_started=None
+        self.recovery_since=None
+
+    @property
+    def configured(self):
+        return bool(self.health.backups)
+
+    def transfer(self,now):
+        return self.health.value("backup_transfer_entity",now)
+
+    def primary_ready(self,now):
+        return (not self.configured or
+                self.o["transfer_interlock_verified"] and self.transfer(now) is False
+                and self.health.backups_off(now))
+
+    def eligible_backup(self,role,now):
+        entity=self.o.get("backup_"+role+"_entity")
+        if not entity or not self.o["backup_"+role+"_approved"] or not self.o["transfer_interlock_verified"]:
+            return False
+        if not self.o.get("mains_power_entity") or not self.health.power_ready:
+            return False
+        result=self.health.status.get("backup_"+role)
+        if result is None or result.state!="normal":
+            return False
+        return self.scope.capable({entity:frozenset((role,))})
+
+    def requested(self,role,plan,monitor):
+        if not plan.permits_write or monitor.temperature_c is None:
+            return None
+        season,heat,cool=self.scope._season()
+        if season=="unknown" or (role=="heat" and not heat) or (role=="cool" and not cool):
+            return None
+        lo=self.o["protected_min_c"] if self.o["pet_guard"] else 5
+        hi=self.o["protected_max_c"] if self.o["pet_guard"] else 40
+        requested=plan.target_c if role=="heat" else self.scope._cool_target(plan)
+        target=essential_target(role,requested,self.o["backup_"+role+"_target_c"],lo,hi)
+        if target is None:
+            return None
+        indoor=monitor.temperature_c
+        # Ventilation suspends ordinary demand, but not a breached protection limit.
+        if plan.reason in ("window_open","suspected_ventilation"):
+            if not self.o["pet_guard"] or not (indoor<lo if role=="heat" else indoor>hi):
+                return None
+        threshold=0.0 if self.o["pet_guard"] and (indoor<lo if role=="heat" else indoor>hi) else self.o["demand_tolerance_c"]
+        return target if (indoor<target-threshold if role=="heat" else indoor>target+threshold) else None
+
+    def choose(self,plan,monitor,now,session_armed):
+        failed=[r for r in ("heat","cool") if self.health.failed(r)]
+        candidates=[r for r in failed if self.requested(r,plan,monitor) is not None]
+        if len(candidates)>1:
+            self.phase="backup_ineligible"
+            return None
+        if not failed:
+            self.phase="normal"
+            return None
+        if not candidates:
+            self.phase="failed_no_demand"
+            return None
+        role=candidates[0]
+        self.phase=select_backup(role,self.health.status["primary_"+role],
+            policy=self.o["failover_policy"],
+            authorized=self.authorization.allowed(now,role,self.o["failover_policy"]),
+            eligible=self.eligible_backup(role,now) and not self.scope.ownership_conflict(),
+            transfer=self.transfer(now),primary_off=self.health.primary_off(now),
+            backup_off=self.health.backups_off(now) and self.scope.backups_reported_off(),
+            power_ready=self.health.power_ready,plan_valid=plan.permits_write,
+            demand_present=True,session_armed=session_armed)
+        return role if self.phase=="backup_ready" else None
+
+    def activate(self,role,now):
+        """Switch selection, not equipment. Existing changeover still enforces dwell."""
+        if self.scope.machine.pending or self.scope.profile_pending:
+            return False
+        self.selected=role
+        self.backup_started=now
+        self.recovery_latched=False
+        self.recovery_since=None
+        self.scope.reset_profile()
+        self.scope.machine.stop("transfer")
+        if not self.scope.machine.arm(self.scope.states(),self.scope.roles,now):
+            self.selected=None
+            self.phase="backup_ineligible"
+            return False
+        self.authorization.clear()
+        self.phase="backup_active"
+        return True
+
+    def backup_safe(self,now):
+        role=self.selected
+        status=self.health.status.get("backup_"+role) if role else None
+        return (role is not None and self.o["transfer_interlock_verified"] and self.o["backup_"+role+"_approved"]
+                and self.transfer(now) is True and self.health.primary_off(now)
+                and self.health.power_ready and status is not None and status.state!="failed"
+                and self.scope.backup_other_inactive(role,now)
+                and not self.scope.ownership_conflict())
+
+    def recovery(self,now):
+        if self.recovery_latched:
+            return True
+        signal=self.health.signal("primary_recovery_entity",now)
+        # Recovery is independent verified function evidence, not availability.
+        # All primary devices must also report a safe standby state before failback.
+        good=(signal is not None and signal[0] and self.backup_started is not None
+              and signal[1]>=self.backup_started and self.scope.primary_reported_off()
+              and self.health.primary_off(now)
+              and all(self.health.status[k].state=="normal" for k in self.health.status if k.startswith("primary_")))
+        if not good:
+            self.recovery_since=None
+            return False
+        if self.recovery_since is None:
+            self.recovery_since=now
+        if now-self.recovery_since>=self.o["recovery_observation_minutes"]*60:
+            self.recovery_latched=True
+        return self.recovery_latched
+
+    def approve(self,role,now):
+        return (self.o["control_mode"]=="standalone" and self.o["failover_policy"]=="manual"
+                and self.health.failed(role) and self.o.get("backup_"+role+"_entity")
+                and self.authorization.approve(now,role))

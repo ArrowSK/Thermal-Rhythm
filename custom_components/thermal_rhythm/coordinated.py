@@ -15,12 +15,14 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
 from .coordination import Changeover, Equipment, demand, scope_devices
 from .engine import finite_number
 from .heating import same
+from .resilience import backup_devices, essential_target
+from .failover import Failover
 from .rhythm import parse_anchor, protected_target, smooth_target
 
 _LOGGER=logging.getLogger(__name__)
 
 def _claims(options):
-    claimed=set(scope_devices(options))
+    claimed=set(scope_devices(options)) | set(backup_devices(options))
     if options.get("cooling_peer_entity"):
         claimed.add(options["cooling_peer_entity"])
     return claimed
@@ -50,12 +52,45 @@ class CoordinatedScope:
         self.hass=zone.hass
         self.o=zone.options
         self.machine=Changeover()
-        self.roles=scope_devices(self.o)
+        self.primary_roles=scope_devices(self.o)
+        self.backup_roles=backup_devices(self.o)
+        self.failover=Failover(self)
         self.profile_progress={}
         self.profile_pending=None
         self.profile_sent=None
         self.profile_token=None
         self.profile_status="not_applied"
+
+    @property
+    def roles(self):
+        role=self.failover.selected
+        return {self.o["backup_"+role+"_entity"]:frozenset((role,))} if role else self.primary_roles
+
+    def reset_profile(self):
+        self.profile_progress.clear()
+        self.profile_pending=None
+        self.profile_token=None
+        self.profile_status="not_applied"
+
+    def ownership_conflict(self):
+        return conflicts(self.hass,self.zone.entry,self.o)
+
+    def _reported_off(self,roles):
+        for entity in roles:
+            state=self.hass.states.get(entity)
+            if state is None or state.state!="off" or state.attributes.get("hvac_action") in ("heating","cooling","drying"):
+                return False
+        return True
+
+    def primary_reported_off(self):
+        return self._reported_off(self.primary_roles)
+
+    def backups_reported_off(self):
+        return self._reported_off(self.backup_roles)
+
+    def backup_other_inactive(self,role,now):
+        others={k:v for k,v in self.backup_roles.items() if role not in v}
+        return self._reported_off(others) and self.zone.health.all_inactive(others,"backup_",now)
 
     def states(self):
         result={}
@@ -70,7 +105,8 @@ class CoordinatedScope:
     def proof(self,now):
         result={}
         for role in set().union(*self.roles.values()):
-            entity=self.o.get(role+"_activity_entity")
+            prefix="backup_" if self.failover.selected else ""
+            entity=self.o.get(prefix+role+"_activity_entity")
             state=self.hass.states.get(entity) if entity else None
             if state is None or state.state not in ("on","off"):
                 continue
@@ -128,6 +164,10 @@ class CoordinatedScope:
         upper=o["protected_max_c"] if o["pet_guard"] else 40
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
+        if self.failover.selected=="heat":
+            h=essential_target("heat",h,o["backup_heat_target_c"],lower,upper)
+        elif self.failover.selected=="cool":
+            c=essential_target("cool",c,o["backup_cool_target_c"],lower,upper)
         heat_targets={}
         cool_targets={}
         # Round inside protection bounds first, then check actual equipment grid separation.
@@ -153,18 +193,21 @@ class CoordinatedScope:
         return advice,heat_targets,cool_targets,valid
 
     def eligible(self):
-        if conflicts(self.hass,self.zone.entry,self.o):
+        if self.ownership_conflict():
             return False
         roles=set().union(*self.roles.values())
         if roles=={"heat","cool"} and self.o.get("heat_activity_entity")==self.o.get("cool_activity_entity"):
             return False
-        if self.o.get("cooling_peer_entity") and "cool" not in self.roles.get(self.o["cooling_peer_entity"],()):
+        if self.o.get("cooling_peer_entity") and "cool" not in self.primary_roles.get(self.o["cooling_peer_entity"],()):
             return False
         if self.o.get("profile_script") and (not self.o["profile_script_verified"] or not self.o.get("profile_device")):
             return False
         if any("heat" in rs for rs in self.roles.values()) and not self.o["space_heating_off_safe"]:
             return False
-        for entity,rs in self.roles.items():
+        return self.capable(self.roles)
+
+    def capable(self,roles):
+        for entity,rs in roles.items():
             state=self.hass.states.get(entity)
             attrs=state.attributes if state else {}
             if not {"off",*rs}.issubset(set(attrs.get("hvac_modes") or [])):
@@ -178,6 +221,20 @@ class CoordinatedScope:
 
     def arm(self,plan,monitor):
         now=monotonic()
+        if self.machine.armed:
+            return False
+        self.zone.health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now)
+        self.failover.selected=None
+        if not self.zone.health.power_ready:
+            return False
+        if self.failover.configured:
+            if self.failover.transfer(now) is True:
+                role=self.failover.choose(plan,monitor,now,True)
+                return bool(role and self.failover.activate(role,now))
+            if not self.failover.primary_ready(now):
+                return False
+        if any(self.zone.health.failed(role) for role in set().union(*self.primary_roles.values())):
+            return False
         _,_,_,valid=self.calculate(plan,monitor)
         if not valid or not self.eligible() or set(self.proof(now))!=set().union(*self.roles.values()):
             return False
@@ -189,9 +246,10 @@ class CoordinatedScope:
             return False
         result=self.machine.arm(states,self.roles,now)
         if result:
-            self.profile_progress.clear()
-            self.profile_pending=None
-            self.profile_token=None
+            self.reset_profile()
+            self.failover.waiting_fault=False
+            self.failover.recovery_latched=False
+            self.failover.phase="normal"
         return result
 
     async def _call(self,domain,service,data):
@@ -208,7 +266,7 @@ class CoordinatedScope:
         """Capability-checked native settings and explicitly verified discrete script."""
         o=self.o
         entity=o.get("profile_device")
-        if not entity or advice.mode!="cool" or entity not in targets:
+        if self.failover.selected or not entity or advice.mode!="cool" or entity not in targets:
             self.profile_token=None
             self.profile_progress.clear()
             self.profile_pending=None
@@ -265,15 +323,68 @@ class CoordinatedScope:
         self.profile_status="applied" if not script else "script_sent_unverified"
 
     async def evaluate(self,plan,monitor):
-        advice,heat,cool,valid=self.calculate(plan,monitor)
         now=monotonic()
+        health=self.zone.health
+        health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now)
+        fail=self.failover
+        suspended=False
+        if fail.selected:
+            if not fail.backup_safe(now):
+                self.machine.stop("backup_safety_evidence_lost")
+                fail.phase="transfer_lost" if fail.transfer(now) is not True or not health.primary_off(now) else "backup_failed"
+                suspended=True
+            elif fail.phase=="recovery_ready":
+                suspended=True
+            elif self.machine.armed:
+                fail.phase="recovery_verification" if fail.recovery(now) else "backup_active"
+            else:
+                fail.phase="manual_intervention"
+                suspended=True
+        elif not health.power_ready:
+            fail.phase=health.power_status
+            suspended=True
+            if self.machine.pending or self.profile_pending:
+                self.machine.stop("power_interrupted_command")
+            self.machine.quiet_since=None
+        elif any(health.failed(role) for role in set().union(*self.primary_roles.values())):
+            fail.waiting_fault=True
+            role=fail.choose(plan,monitor,now,self.machine.armed)
+            if self.machine.pending or self.profile_pending:
+                self.machine.stop("fault_during_pending_command")
+                fail.phase="manual_intervention"
+                suspended=True
+            elif role and self.machine.armed and fail.activate(role,now):
+                suspended=False
+            else:
+                suspended=True
+                self.machine.quiet_since=None
+                if self.o["failover_policy"]=="notify" or not fail.configured:
+                    self.machine.stop("primary_fault")
+        elif fail.waiting_fault:
+            self.machine.stop("primary_recovered_rearm_required")
+            fail.phase="manual_intervention"
+            suspended=True
+        elif fail.configured and not fail.primary_ready(now):
+            self.machine.stop("transfer_not_primary_safe")
+            fail.phase="waiting_for_confirmation"
+            suspended=True
+        else:
+            fail.phase="normal"
+        if self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict()):
+            self.machine.stop("scope_suspended")
+            suspended=True
+        advice,heat,cool,valid=self.calculate(plan,monitor)
+        if fail.selected and fail.recovery_latched:
+            from .environment import HVACAdvice
+            advice=HVACAdvice("idle","verified_primary_recovery")
+        
         selected=self.hass.states.get(self.o["profile_device"]) if self.o.get("profile_device") else None
         if selected is None or selected.state!="cool":
             self.profile_token=None
             self.profile_pending=None
             self.profile_progress.clear()
         targets=heat if advice.mode=="heat" else cool if advice.mode=="cool" else {}
-        if self.machine.armed:
+        if self.machine.armed and not suspended:
             if self.o["control_mode"]!=MODE_STANDALONE or not valid or not self.eligible():
                 self.machine.stop("scope_suspended")
             else:
@@ -309,8 +420,12 @@ class CoordinatedScope:
                             await self._call("climate","set_temperature",data)
                     elif self.machine.armed and self.machine.status=="maintaining_cool":
                         await self._profile(advice,targets,now)
+        if fail.selected and fail.recovery_latched and self.machine.armed and self.machine.status=="idle" and self.machine.quiet_since is not None and now-self.machine.quiet_since>=self.o["changeover_minutes"]*60:
+            self.machine.stop("primary_recovery_ready_rearm_required")
+            fail.phase="recovery_ready"
         return {"requested_hvac_mode":advice.mode,"hvac_decision_reason":advice.reason,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
             "profile_status":self.profile_status,"equipment_mode":self.o["equipment_mode"],
             "scope_equipment":list(self.roles),"control_status":self.machine.status,
+            "failover_phase":fail.phase,"selected_backup":fail.selected,
             "armed":self.machine.armed}

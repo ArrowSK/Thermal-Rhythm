@@ -16,6 +16,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OPTIONAL_ENTITIES
 from .engine import finite_number
 from .coordinated import CoordinatedScope, conflicts
+from .health import EquipmentHealth
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
@@ -49,14 +50,16 @@ class ZoneController:
         self.outdoor_season = OutdoorSeason()
         self.outdoor_c = None
         self.weather_preference = "unknown"
-        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" else None
+        self.health = EquipmentHealth(self)
+        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
 
     @callback
     def start(self):
         entities = {self.source, *self.options["presence_entities"], *self.options["window_entities"]}
         entities.update(self.options[k] for k in OPTIONAL_ENTITIES if self.options.get(k))
         if self.coordinator:
-            entities.update(self.coordinator.roles)
+            entities.update(self.coordinator.primary_roles)
+            entities.update(self.coordinator.backup_roles)
         self.unsub = [
             async_track_state_change_event(self.hass, list(entities), self.request),
             async_track_time_interval(self.hass, self.request, timedelta(seconds=30)),
@@ -234,6 +237,23 @@ class ZoneController:
                 f"Temperature monitoring: {status.replace('_', ' ')}.{detail} Check the independent sensor and equipment.",
                 title="Thermal Rhythm — temperature alert", notification_id=notification_id)
 
+    def _notify_resilience(self,severity,reason):
+        if not self.options["resilience_notifications"]:
+            return
+        key=(severity,reason)
+        previous=self.health.last_notification
+        if previous==key:
+            return
+        self.health.last_notification=key
+        nid=f"thermal_rhythm_health_{self.entry.entry_id}"
+        if severity=="normal":
+            if previous is not None and previous[0]!="normal":
+                persistent_notification.async_dismiss(self.hass,nid)
+            return
+        persistent_notification.async_create(self.hass,
+            f"{severity.upper()}: {reason.replace('_',' ')}. Check equipment, independent activity and room temperature; remote control is not proof of safe operation.",
+            title="Thermal Rhythm — equipment health",notification_id=nid)
+
     @property
     def active_guard(self):
         return self.coordinator.machine if self.coordinator else self.guard
@@ -256,6 +276,9 @@ class ZoneController:
                 or self._recommendation(state, plan).target is None
                 or self.task is not None and not self.task.done()):
             return False
+        self.health.update(plan,self._monitor())
+        if not self.health.power_ready or self.health.failed("heat"):
+            return False
         result = self.guard.arm(finite_number(state.attributes.get("temperature")))
         self.request()
         return result
@@ -263,6 +286,8 @@ class ZoneController:
     @callback
     def disarm(self):
         self.active_guard.stop()
+        if self.coordinator:
+            self.coordinator.failover.authorization.clear()
         self.request()
 
     async def _run(self):
@@ -282,8 +307,12 @@ class ZoneController:
         decision = self._recommendation(state, plan)
         self.value = decision.target
         now = monotonic()
+        if not self.coordinator:
+            self.health.update(plan,self.monitor,now=now)
         if not self.coordinator and self.guard.armed:
-            if conflicts(self.hass,self.entry,self.options):
+            if not self.health.power_ready or self.health.failed("heat"):
+                self.guard.stop("equipment_health_suspended")
+            elif conflicts(self.hass,self.entry,self.options):
                 self.guard.stop("equipment_ownership_conflict")
             elif not self._eligible(state) or self.options["control_mode"] != MODE_STANDALONE:
                 self.guard.stop("not_in_heat_mode")
@@ -336,6 +365,14 @@ class ZoneController:
             self.attrs.update(scoped)
             mode=self.options["equipment_mode"]
             self.value=(scoped["cooling_targets"] if mode=="cooling" else scoped["heating_targets"]).get(self.source)
+        phase=self.attrs.get("failover_phase","normal")
+        severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
+        self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
+            "resilience_severity":severity,"resilience_reason":reason})
+        try:
+            self._notify_resilience(severity,reason)
+        except Exception:
+            _LOGGER.exception("Thermal Rhythm could not publish an equipment health notification")
         try:
             self._notify()
         except Exception:
