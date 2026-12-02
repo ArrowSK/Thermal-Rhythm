@@ -421,6 +421,12 @@ class ZoneController:
                 and self.manual.accept(state,"heat",observed,plan,self.monitor)):
             self.guard.baseline=observed
             self.guard.status="manual_override"
+        elif (self.manual.enabled and not self.coordinator and self.guard.armed and self.guard.pending is None
+                and self._eligible(state) and self.options["pet_guard"] and observed is not None
+                and not same(observed,self.guard.baseline)
+                and not self.options["protected_min_c"]<=self.manual.celsius(observed)<=self.options["protected_max_c"]):
+            self.guard.stop("manual_protection_conflict")
+            self.manual.hold.clear("manual_protection_conflict")
         if not self.coordinator and self.guard.armed and self.manual.hold.role=="heat":
             target=self.manual.target("heat",plan.target_c,plan,self.monitor)
             if not same(target,plan.target_c):

@@ -10,6 +10,7 @@ Each milestone must pass its own tests before advancing. No production installat
 - [ ] v0.5 — Version-pinned AHC parity matrix and remaining functionality: proximity, guest/party/force modes, calibration, responsive mode, valve positioning/maintenance, frost protection, custom actions; adapters, migration and rollback.
 - [ ] v0.5.1 — Advanced equipment control: calibration, bounded valve requests, native exercise, protected Force Max, external controller adapters and dependency review.
 - [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility; optional Air Circulation module and configuration.
+- [ ] v0.6.1 — Smart Manual Override & Automatic Seasons: verified setpoint recognition, expiry, persistence, release, legacy Winter Mode option and safe arbitration.
 - [ ] v0.7 — Integration tests against HA, device simulation, failure handling, multi-zone coordination, compatibility and update/migration tests.
 - [ ] v0.8 — Documentation, security, localization, performance, release validation, review.
 - [ ] v0.9 — Isolated release-candidate testing and regression/rollback acceptance; no production installation.
@@ -59,3 +60,7 @@ Generic/native calibration, bounded Force Max, separate away offsets, native val
 ## v0.6 implementation and outstanding gates
 
 Guided setup, section-based settings, local admin zone overview, validated visual base-curve editor, packaged read-only Lovelace card and optional circulation fans have development implementations. See UI_CIRCULATION.md. Custom curve points, full browser/HA runtime validation, localization, per-device fan profiles and multi-room aggregation remain open. No production installation.
+
+## v0.6.1 release gates
+
+Opt-in manual hold implementation and seasonal gate selection; see MANUAL_OVERRIDE.md. Actual wall thermostat propagation, competing writers, HA restart and native seasonal behavior require runtime/device acceptance. No production installation.

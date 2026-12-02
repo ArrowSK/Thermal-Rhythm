@@ -138,7 +138,7 @@ class ManualControl:
     def update(self,plan,monitor):
         if self.hold.role is None:
             return
-        if self.o["manual_override_cancel_away"] and self.z.inputs.household_home is False:
+        if self.o["manual_override_cancel_away"] and self.z.inputs.household_home is False and self.hold.until is not None:
             self.hold.clear("cancelled_away")
         elif not self.enabled:
             self.hold.clear("disabled")
@@ -150,8 +150,10 @@ class ManualControl:
     def target(self,role,base,plan,monitor):
         return self.hold.apply(role,base,dt_util.utcnow().timestamp(),self.permitted(plan,monitor))
 
-    def resume(self):
-        self.hold.clear("resumed")
+    async def resume(self):
+        async with self.z.lock:
+            self.hold.clear("resumed")
+            await self.save()
         self.z.request()
 
     def details(self):

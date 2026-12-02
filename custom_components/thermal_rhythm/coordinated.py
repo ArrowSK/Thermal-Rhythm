@@ -191,6 +191,19 @@ class CoordinatedScope:
             return TemperatureConverter.convert(value,self.zone.unit,UnitOfTemperature.CELSIUS)
         heat=max(map(celsius,heat_targets.values())) if heat_targets and None not in heat_targets.values() else None
         cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
+        # A temporary manual target may move the opposite comfort boundary,
+        # but never outside protection or across the rounded deadband.
+        manual=self.zone.manual
+        if (self.machine.armed and not self.failover.selected and heat_enabled and cool_enabled
+                and manual.hold.status in ("holding","returning") and manual.permitted(plan,monitor)):
+            if manual.hold.role=="heat" and heat is not None and cool is not None:
+                cool_targets={e:self._target(e,c,max(lower,heat+o["hvac_deadband_c"]),upper)
+                    .target for e,rs in self.roles.items() if "cool" in rs}
+                cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
+            elif manual.hold.role=="cool" and cool is not None and heat is not None:
+                heat_targets={e:self._target(e,h,lower,min(upper,cool-o["hvac_deadband_c"]))
+                    .target for e,rs in self.roles.items() if "heat" in rs}
+                heat=max(map(celsius,heat_targets.values())) if heat_targets and None not in heat_targets.values() else None
         valid=(plan.permits_write and monitor.temperature_c is not None and season!="unknown"
                and (not heat_enabled or heat is not None) and (not cool_enabled or cool is not None)
                and (not (heat_enabled and cool_enabled) or cool-heat>=o["hvac_deadband_c"]-1e-8))
@@ -361,6 +374,7 @@ class CoordinatedScope:
         _,_,_,valid=self.calculate(plan,monitor)
         if not valid:
             manual.hold.clear("manual_band_conflict")
+            m.stop("manual_band_conflict")
             return
         m.baseline=dict(states)
         m.status="manual_override"
@@ -433,7 +447,7 @@ class CoordinatedScope:
         if self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict() or self.o["control_mode"]!=MODE_STANDALONE):
             self.machine.stop("scope_suspended")
             suspended=True
-        if fail.selected:
+        if fail.selected and self.zone.manual.hold.role:
             self.zone.manual.hold.clear("cancelled_failover")
         if not suspended and fail.phase=="normal":
             self._accept_manual(plan,monitor,now)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — Smart manual override and seasons (unreleased)
+
+- Add opt-in temporary manual setpoint recognition, six expiry policies, gradual return and optional departure cancellation.
+- Preserve unconfirmed-command, ownership, HVAC-mode and safety conflict disarming; never silently rearm.
+- Add persisted hold metadata, native resume button, panel status and resume action.
+- Add explicit automatic/legacy seasonal gate selection and suspended strategy; heating-only remains native setpoint control.
+- Coordinate accepted primary heat/cool holds with the rounded comfort deadband; no backup transfer override.
+
 ## 0.6.0 — Native UX and air circulation (unreleased)
 
 - Add guided Observe-only setup and focused settings sections, preserving the full advanced form.

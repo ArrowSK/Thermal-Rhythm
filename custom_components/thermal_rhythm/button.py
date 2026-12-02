@@ -34,4 +34,4 @@ class ResumeAdaptive(ButtonEntity):
     async def async_press(self):
         if self.controller.closed:
             raise HomeAssistantError("Zone unavailable")
-        self.controller.manual.resume()
+        await self.controller.manual.resume()

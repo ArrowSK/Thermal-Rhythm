@@ -715,3 +715,132 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(grouped),all_keys)
         self.assertEqual(len(grouped),len(set(grouped)))
         self.assertEqual({key.schema for key in _section_schema(values,"circulation").schema},set(SETTINGS_GROUPS["circulation"]))
+
+    def manual_scope(self,**options):
+        config=dict(manual_override_enabled=True,manual_override_verified=True,
+            manual_override_policy="duration",manual_override_minutes=180,
+            resilience_notifications=False)
+        config.update(options)
+        return self.make("standalone",**config)
+
+    async def test_wall_thermostat_hold_then_expiry(self):
+        c,states,call=self.manual_scope(manual_override_return_minutes=0)
+        states["climate.test"]=climate(22)
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        states["climate.test"]=climate(24)
+        await c._evaluate()
+        self.assertTrue(c.guard.armed)
+        self.assertEqual(c.value,24)
+        self.assertEqual(c.attrs["manual_override_status"],"holding")
+        self.assertEqual(c.attrs["adaptive_reference_c"],22)
+        call.assert_not_awaited()
+        c.manual.hold.until=datetime.now(timezone.utc).timestamp()-1
+        await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":22},blocking=True)
+
+    async def test_override_away_immediate_eco(self):
+        c,states,call=self.manual_scope(presence_entities=["person.test"])
+        states["person.test"]=SimpleNamespace(state="home")
+        states["climate.test"]=climate(22)
+        self.assertTrue(c.arm())
+        states["climate.test"]=climate(24)
+        await c._evaluate()
+        states["person.test"].state="not_home"
+        await c._evaluate()
+        self.assertIsNone(c.manual.hold.role)
+        self.assertEqual(c.value,19)
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":19},blocking=True)
+
+    async def test_manual_not_adopted_during_pending_command(self):
+        c,states,call=self.manual_scope()
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        states["climate.test"]=climate(24)
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertIsNone(c.manual.hold.role)
+        self.assertEqual(call.await_count,1)
+
+    async def test_indirect_automation_and_explicit_off_disarm(self):
+        c,states,call=self.manual_scope()
+        states["climate.test"]=climate(22)
+        self.assertTrue(c.arm())
+        states["climate.test"]=climate(24)
+        states["climate.test"].context=SimpleNamespace(parent_id="automation")
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertIsNone(c.manual.hold.role)
+        call.assert_not_awaited()
+        c,states,call=self.manual_scope()
+        self.assertTrue(c.arm())
+        states["climate.test"]=climate(24,"off")
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        call.assert_not_awaited()
+
+    async def test_manual_protection_rejects_out_of_range(self):
+        c,states,call=self.manual_scope(pet_guard=True,room_temperature_entity="sensor.room",protected_max_c=26)
+        states["sensor.room"]=self.room("21")
+        states["climate.test"]=climate(22)
+        self.assertTrue(c.arm())
+        states["climate.test"]=climate(28)
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertEqual(c.guard.status,"manual_protection_conflict")
+        call.assert_not_awaited()
+
+    async def test_manual_persistence_rearm_matching_only(self):
+        c,states,call=self.manual_scope()
+        states["climate.test"]=climate(22)
+        c.manual.store=SimpleNamespace(async_save=AsyncMock())
+        self.assertTrue(c.arm())
+        states["climate.test"]=climate(24)
+        await c._evaluate()
+        record=c.manual.store.async_save.await_args.args[0]
+        new,states2,call2=self.manual_scope()
+        self.assertTrue(new.manual.hold.restore(record["hold"],datetime.now(timezone.utc).timestamp()))
+        new.manual.entity=record["entity"]
+        states2["climate.test"]=climate(24)
+        await new._evaluate()
+        self.assertFalse(new.guard.armed)
+        call2.assert_not_awaited()
+        self.assertTrue(new.arm())
+        await new._evaluate()
+        self.assertEqual(new.value,24)
+        call2.assert_not_awaited()
+        await new.manual.resume()
+        await new._evaluate()
+        self.assertEqual(new.value,22)
+        call2.assert_awaited_once()
+
+    async def test_automatic_season_ignores_legacy_gate_only_when_selected(self):
+        c,states,call=self.make("standalone",season_entity="input_boolean.winter",
+            season_gate_mode="automatic",resilience_notifications=False)
+        states["input_boolean.winter"]=SimpleNamespace(state="off")
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        self.assertEqual(c.value,22)
+        call.assert_awaited_once()
+        c,states,call=self.make("standalone",season_entity="input_boolean.winter",
+            season_gate_mode="legacy",resilience_notifications=False)
+        states["input_boolean.winter"]=SimpleNamespace(state="off")
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+
+    async def test_coordinated_manual_preserves_deadband(self):
+        c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,
+            manual_override_verified=True,resilience_notifications=False)
+        states["sensor.room"]=self.room("21")
+        states["climate.test"]=unit("heat",22)
+        self.assertTrue(c.arm())
+        states["climate.test"]=unit("heat",24)
+        await c._evaluate()
+        self.assertTrue(c.active_guard.armed)
+        self.assertEqual(c.attrs["manual_override_role"],"heat")
+        self.assertEqual(c.attrs["heating_targets"]["climate.test"],24)
+        self.assertGreaterEqual(c.attrs["cooling_targets"]["climate.ac"],26)
+        call.assert_not_awaited()

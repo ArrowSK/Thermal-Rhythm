@@ -90,12 +90,13 @@ def save_curve(hass,connection,msg):
 
 @websocket_api.websocket_command({"type":"thermal_rhythm/resume_adaptive",vol.Required("entry_id"):str})
 @websocket_api.require_admin
-def resume_adaptive(hass,connection,msg):
+@websocket_api.async_response
+async def resume_adaptive(hass,connection,msg):
     z=_zone(hass,msg["entry_id"])
     if z is None or z.closed:
         connection.send_error(msg["id"],"not_found","Zone unavailable")
         return
-    z.manual.resume()
+    await z.manual.resume()
     connection.send_result(msg["id"],{"cancelled":True})
 
 async def async_setup_panel(hass):
