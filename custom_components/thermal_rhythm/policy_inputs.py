@@ -33,6 +33,16 @@ class PolicyInputs:
             return None
         return TemperatureConverter.convert(value,unit,UnitOfTemperature.CELSIUS)
 
+    def comfort_eco(self):
+        c=self.temperature("comfort_temperature_entity",self.o["reference_temperature_c"])
+        e=self.temperature("eco_temperature_entity",self.o["eco_temperature_c"])
+        if self.o["dynamic_fallback"]:
+            if c is None:
+                c=self.temperature("comfort_fallback_entity",self.o["reference_temperature_c"])
+            if e is None:
+                e=self.temperature("eco_fallback_entity",self.o["eco_temperature_c"])
+        return c,e
+
     def schedule(self):
         ids=self.o["schedule_entities"]
         if not ids:
@@ -57,7 +67,7 @@ class PolicyInputs:
             people.append(self.proximity.update(near,now,o["proximity_seconds"],0))
         home=self.presence.update(aggregate(people),now,o["presence_on_seconds"],o["presence_off_seconds"]) if people else True
         if o["room_presence_entities"]:
-            room=self.room.update(aggregate([self.boolean(e) for e in o["room_presence_entities"]]),now,o["presence_on_seconds"],o["presence_off_seconds"])
+            room=self.room.update(aggregate([self.boolean(e) for e in o["room_presence_entities"]]),now,o["room_on_seconds"],o["room_off_seconds"])
             if o.get("room_presence_schedule"):
                 gate=self.boolean(o["room_presence_schedule"])
                 room=room if gate is True else False if gate is False else None

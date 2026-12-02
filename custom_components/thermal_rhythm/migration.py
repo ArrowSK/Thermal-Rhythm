@@ -452,13 +452,39 @@ def _convert(value,kind,fahrenheit):
             raise ValueError("invalid offset")
     return round(n,4)
 
+def _load(text):
+    try:
+        return json.loads(text)
+    except (ValueError,RecursionError):
+        pass
+    # Home Assistant includes PyYAML. Reject tags, aliases and anchors.
+    try:
+        import yaml
+        from yaml.tokens import AliasToken, AnchorToken, TagToken
+    except ImportError as err:
+        raise ValueError("invalid JSON; YAML parser unavailable") from err
+    try:
+        if any(isinstance(token,(AliasToken,AnchorToken,TagToken)) for token in yaml.scan(text)):
+            raise ValueError("YAML aliases, anchors and tags are not supported")
+        class UniqueLoader(yaml.SafeLoader):
+            pass
+        def mapping(loader,node):
+            result={}
+            for key_node,value_node in node.value:
+                key=loader.construct_object(key_node)
+                if not isinstance(key,str) or key in result:
+                    raise ValueError("invalid or duplicate key")
+                result[key]=loader.construct_object(value_node)
+            return result
+        UniqueLoader.add_constructor("tag:yaml.org,2002:map",mapping)
+        return yaml.load(text,Loader=UniqueLoader)
+    except (yaml.YAMLError,TypeError,RecursionError) as err:
+        raise ValueError("invalid YAML") from err
+
 def preview_import(text,source):
     if not isinstance(text,str) or len(text)>100000:
         raise ValueError("invalid import size")
-    try:
-        raw=json.loads(text)
-    except (ValueError,RecursionError) as err:
-        raise ValueError("invalid JSON") from err
+    raw=_load(text)
     if not isinstance(raw,dict):
         raise ValueError("expected object")
     if "use_blueprint" in raw:

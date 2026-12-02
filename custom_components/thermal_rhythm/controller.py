@@ -19,7 +19,7 @@ from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
 from .compatibility import HelperBridge
 from .policy_inputs import PolicyInputs
-from .advanced import bounded_adjustment
+from .advanced import bounded_adjustment, adjusted_temperatures
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
@@ -135,8 +135,10 @@ class ZoneController:
             windows += ("on",)
         now=monotonic()
         home,windows,party,force_eco=self.inputs.evaluate(now,windows)
-        comfort=self.inputs.temperature("comfort_temperature_entity",o[CONF_REFERENCE_C])
-        eco=self.inputs.temperature("eco_temperature_entity",o["eco_temperature_c"])
+        comfort,eco=self.inputs.comfort_eco()
+        comfort,eco=adjusted_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
+        if o.get("custom_enable_entity") and self.inputs.boolean(o["custom_enable_entity"]) is not True:
+            return Policy(None,"custom_condition_blocked",False)
         if comfort is None or eco is None or party is None or force_eco is None:
             return Policy(None,"advanced_input_unknown",False)
         season=self._state(o.get("season_entity"),"on")
@@ -301,6 +303,8 @@ class ZoneController:
         state = self.hass.states.get(self.source)
         self._environment(state)
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
+        if self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
+            return False
         if self.bridge:
             if self.closed or self.coordinator or self.task is not None and not self.task.done():
                 return False
@@ -340,6 +344,7 @@ class ZoneController:
 
     def _bridge_allowed(self,plan,monitor):
         return (self.options["control_mode"]=="compatibility" and self.coordinator is None
+                and (not self.options.get("migration_review") or self.options["migration_review_confirmed"])
                 and plan.permits_write and self._monitor_allows_write(monitor) and self._peer_clear()
                 and self.health.power_ready and not self.health.failed("heat")
                 and not conflicts(self.hass,self.entry,self.options))
@@ -365,6 +370,8 @@ class ZoneController:
             self.health.update(plan,self.monitor,now=now)
         if self.bridge:
             await self.bridge.evaluate(decision,now,self._bridge_allowed(plan,self.monitor))
+        if self.active_guard.armed and self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
+            self.active_guard.stop("migration_review_required")
         if not self.bridge and not self.coordinator and self.guard.armed:
             if not self.health.power_ready or self.health.failed("heat"):
                 self.guard.stop("equipment_health_suspended")

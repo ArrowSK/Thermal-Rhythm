@@ -66,10 +66,53 @@ def proximity_home(distance,direction,threshold):
 def bounded_adjustment(target,actual,offset,threshold,role="heat"):
     """Optional responsive setpoint adjustment; never a direct valve command."""
     values=list(map(finite_number,(target,actual,offset,threshold)))
-    if None in values or offset<0 or threshold<=0 or role not in ("heat","cool"):
+    if None in values or role not in ("heat","cool"):
         return None
     target,actual,offset,threshold=values
+    if offset<0 or threshold<=0:
+        return None
     delta=(target-actual)*(1 if role=="heat" else -1)
     if delta>=threshold:
         return target+offset*(1 if role=="heat" else -1)
     return target
+
+def parse_adjustments(value):
+    """Restricted declarative weekly rules; no templates or arbitrary actions."""
+    import json
+    from datetime import time
+    if isinstance(value,str):
+        if len(value)>20000:
+            raise ValueError("adjustments too large")
+        value=json.loads(value or "[]")
+    if not isinstance(value,list) or len(value)>100:
+        raise ValueError("invalid rules")
+    result=[]
+    for rule in value:
+        if not isinstance(rule,dict) or set(rule)-{"days","time","comfort","eco"}:
+            raise ValueError("invalid rule")
+        days=rule.get("days",list(range(7)))
+        if not isinstance(days,list) or not days or any(type(d) is not int or not 0<=d<=6 for d in days):
+            raise ValueError("invalid weekdays")
+        clock=time.fromisoformat(rule["time"])
+        if clock.tzinfo is not None or not any(k in rule for k in ("comfort","eco")):
+            raise ValueError("invalid rule time or target")
+        output={"days":sorted(set(days)),"time":clock.isoformat()}
+        for key in ("comfort","eco"):
+            if key in rule:
+                n=finite_number(rule[key])
+                if n is None or not 5<=n<=40:
+                    raise ValueError("invalid rule temperature")
+                output[key]=n
+        result.append(output)
+    return result
+
+def adjusted_temperatures(now,comfort,eco,rules):
+    """Rules apply from their local start time until midnight. Last matching rule wins."""
+    from datetime import time
+    for rule in sorted(rules,key=lambda r:r["time"]):
+        if now.weekday() in rule["days"] and now.time()>=time.fromisoformat(rule["time"]):
+            comfort=rule.get("comfort",comfort)
+            eco=rule.get("eco",eco)
+    if comfort is None or eco is None or not 5<=eco<=comfort<=40:
+        return None,None
+    return comfort,eco

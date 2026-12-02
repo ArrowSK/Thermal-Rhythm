@@ -23,7 +23,11 @@ class HelperBridge:
 
     def target(self,decision):
         state=self.state()
-        if state is None or not self.zone.options["compatibility_verified"]:
+        o=self.zone.options
+        if state is None or not o["compatibility_verified"] or o.get("compatibility_target_entity") in [o.get(k) for k in
+            ("comfort_temperature_entity","eco_temperature_entity","party_temperature_entity","window_temperature_entity","schedule_selector_entity","comfort_fallback_entity","eco_fallback_entity")]:
+            return None
+        if finite_number(state.state) is None:
             return None
         attrs=state.attributes
         if attrs.get("unit_of_measurement")!=self.zone.unit:

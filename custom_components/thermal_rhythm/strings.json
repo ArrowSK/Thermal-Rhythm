@@ -142,14 +142,22 @@
           "frost_after_hours": "Hours away before frost target (0 = disabled)",
           "responsive_offset_c": "Responsive heating setpoint offset (0 = disabled)",
           "responsive_threshold_c": "Responsive heating deficit threshold (°C)",
-          "season_invert": "Invert seasonal enable signal"
+          "season_invert": "Invert seasonal enable signal",
+          "migration_review_confirmed": "I reviewed the import warnings, unresolved differences and external dependencies",
+          "weekly_adjustments_text": "Weekly adjustments (JSON rules, days 0=Monday to 6=Sunday; time, comfort and/or eco; optional)",
+          "room_on_seconds": "Room presence activation delay (seconds)",
+          "room_off_seconds": "Room absence delay (seconds)",
+          "dynamic_fallback": "Use configured static/fallback temperature if dynamic input is unavailable",
+          "comfort_fallback_entity": "Fallback Comfort temperature source",
+          "eco_fallback_entity": "Fallback Eco temperature source",
+          "custom_enable_entity": "Reviewed external condition (on = enable)"
         }
       },
       "import_ahc": {
         "title": "AHC import preview",
-        "description": "Paste the JSON representation of an AHC automation or its Blueprint input mapping. No existing automation will be edited.",
+        "description": "Paste an AHC automation from the YAML editor or its JSON input mapping. No existing automation will be edited.",
         "data": {
-          "ahc_json": "AHC JSON"
+          "ahc_json": "AHC YAML or JSON"
         }
       },
       "review_import": {
@@ -201,7 +209,9 @@
       "compatibility_heating_only": "The v0.5 helper bridge is heating-only and cannot control backups.",
       "feedback_loop": "The output helper cannot also be a policy input.",
       "proximity_pair_required": "Select both distance and direction sensors.",
-      "invalid_ahc_json": "Enter valid AHC JSON."
+      "invalid_ahc_json": "Enter valid AHC YAML or JSON without aliases, anchors or tags.",
+      "invalid_adjustments": "Enter valid declarative weekly rules with local time, days and temperature.",
+      "migration_review_required": "Review all migration differences before enabling active control."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot."
