@@ -37,7 +37,7 @@ Run the pure decision-engine tests with Python:
 python -m unittest discover -s tests -v
 ```
 
-See [roadmap](docs/ROADMAP.md) and [architecture](docs/ARCHITECTURE.md).
+See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [heating control](docs/HEATING.md).
 
 ## Safety
 

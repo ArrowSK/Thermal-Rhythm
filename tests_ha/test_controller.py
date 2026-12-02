@@ -106,6 +106,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await new._evaluate()
         call.assert_not_awaited()
 
+    async def test_service_timeout(self):
+        c, states, call = self.make("standalone")
+        self.assertTrue(c.arm())
+        call.side_effect = TimeoutError("simulated service timeout")
+        with self.assertLogs("custom_components.thermal_rhythm.controller",level="ERROR"):
+            await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        await c._evaluate()
+        self.assertEqual(call.await_count,1)
+
     def test_options_schema(self):
         schema = _options_schema({**DEFAULTS, CONF_REFERENCE_C:22})
         self.assertIsNotNone(schema)

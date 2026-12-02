@@ -63,3 +63,9 @@ class GuardTests(unittest.TestCase):
         g=CommandGuard(); g.arm(20)
         self.assertFalse(g.ready(20,20,0))
         self.assertIsNone(g.pending)
+
+    def test_late_ack_still_disarms(self):
+        g=CommandGuard(); g.arm(20); g.ready(22,20,0)
+        self.assertFalse(g.inspect(22,91))
+        self.assertFalse(g.armed)
+        self.assertEqual(g.status,"ack_timeout")

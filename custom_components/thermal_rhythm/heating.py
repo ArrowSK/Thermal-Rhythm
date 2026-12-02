@@ -76,13 +76,13 @@ class CommandGuard:
             self.stop("target_unavailable")
             return False
         if self.pending is not None:
+            if self.sent_at is not None and now - self.sent_at >= 90:
+                self.stop("ack_timeout")
+                return False
             if same(observed, self.pending):
                 self.baseline, self.pending, self.status = observed, None, "acknowledged"
             elif not same(observed, self.baseline):
                 self.stop("external_change")
-                return False
-            elif self.sent_at is not None and now - self.sent_at >= 90:
-                self.stop("ack_timeout")
                 return False
             else:
                 self.status = "awaiting_ack"

@@ -146,8 +146,9 @@ class ZoneController:
             elif self.guard.ready(decision.target, observed, now):
                 # No await between the current-state check and service dispatch.
                 try:
-                    await self.hass.services.async_call("climate", "set_temperature",
-                        {"entity_id": self.source, "temperature": decision.target}, blocking=True)
+                    async with asyncio.timeout(30):
+                        await self.hass.services.async_call("climate", "set_temperature",
+                            {"entity_id": self.source, "temperature": decision.target}, blocking=True)
                 except asyncio.CancelledError:
                     raise
                 except Exception:
