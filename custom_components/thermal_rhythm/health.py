@@ -40,7 +40,7 @@ class EquipmentHealth:
     def all_inactive(self,roles,prefix,now):
         return all(self.value(prefix+role+"_activity_entity",now) is False for role in set().union(*roles.values())) if roles else True
 
-    def update(self,plan,monitor,cooling_target=None,now=None):
+    def update(self,plan,monitor,cooling_target=None,now=None,*,shared_demand=None):
         now=monotonic() if now is None else now
         if self.started_at is None:
             self.started_at=now
@@ -61,6 +61,11 @@ class EquipmentHealth:
                 # Only assess delivery with real demand and a valid control policy.
                 demand=bool(plan.permits_write and indoor is not None and target is not None and
                     (indoor<target-0.3 if role=="heat" else indoor>target+0.3))
+                # A warm boiler-reference room does not negate colder-room demand.
+                # Do not use the single reference room to infer a shared-zone recovery trend.
+                shared=shared_demand is not None and group=="primary" and role=="heat"
+                if shared:
+                    demand=shared_demand
                 key=prefix+role+"_activity_entity"
                 activity=self.value(key,now)
                 faultkey=prefix+role+"_fault_entity"
@@ -68,7 +73,7 @@ class EquipmentHealth:
                 result=self.tracker.update(group+"_"+role,now,available=available,fault=fault,
                     fault_required=bool(self.o.get(faultkey)),activity=activity,
                     activity_required=bool(self.o.get(key)),demand=demand,commanded=commanded,
-                    indoor=indoor,report=report,grace=self.o["fault_grace_minutes"]*60,
+                    indoor=None if shared else indoor,report=None if shared else report,grace=self.o["fault_grace_minutes"]*60,
                     start_timeout=self.o["failed_start_minutes"]*60,
                     trend_timeout=self.o["recovery_observation_minutes"]*60,suppress=suppressed)
                 self.status[group+"_"+role]=result

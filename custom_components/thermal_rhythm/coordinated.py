@@ -164,34 +164,45 @@ class CoordinatedScope:
             attrs.get("min_temp"),attrs.get("max_temp"),attrs.get("target_temp_step"),
             lower=cv(lower),upper=cv(upper),available=state is not None and state.state not in ("unknown","unavailable"))
 
-    def _shared_demand(self,plan,monitor,target,season,lower,upper):
-        """Read room thermostat state, never issue a command to a room thermostat."""
-        from .environment import HVACAdvice
+    def _read_shared_rooms(self):
+        """Refresh every room even if automatic heating is suspended."""
         self.shared_rooms={}
-        if not shared_heat_compatible(self.o):
-            return HVACAdvice("idle","shared_room_configuration_invalid"),False
-        if monitor.temperature_c is None or target is None:
-            return HVACAdvice("idle","shared_room_inputs_unknown"),False
-        rooms=[Room(monitor.temperature_c,target,True)]
         now=dt_util.utcnow()
         for entity in self.o["shared_heat_room_entities"]:
             state=self.hass.states.get(entity)
+            details={"temperature_c":None,"target_c":None,"enabled":False,"status":"unavailable"}
+            self.shared_rooms[entity]=details
             if state is None or state.state not in ("heat","off"):
-                return HVACAdvice("idle","shared_room_inputs_unknown"),False
+                continue
             stamp=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
             if stamp is None or not 0<=(now-stamp).total_seconds()<=self.o["sensor_max_age_minutes"]*60:
-                return HVACAdvice("idle","shared_room_inputs_unknown"),False
+                details["status"]="stale"
+                continue
             actual=finite_number(state.attributes.get("current_temperature"))
             wanted=finite_number(state.attributes.get("temperature"))
-            if actual is None or state.state=="heat" and wanted is None:
-                return HVACAdvice("idle","shared_room_inputs_unknown"),False
             convert=lambda v:TemperatureConverter.convert(v,self.zone.unit,UnitOfTemperature.CELSIUS)
-            actual=convert(actual)
+            actual=convert(actual) if actual is not None else None
             wanted=convert(wanted) if wanted is not None else None
-            if not -30<=actual<=60 or wanted is not None and not 5<=wanted<=40:
-                return HVACAdvice("idle","shared_room_inputs_unknown"),False
-            self.shared_rooms[entity]={"temperature_c":actual,"target_c":wanted,"enabled":state.state=="heat"}
-            rooms.append(Room(actual,wanted,state.state=="heat"))
+            if actual is None or not -30<=actual<=60 or wanted is not None and not 5<=wanted<=40:
+                details["status"]="invalid_temperature"
+                continue
+            details.update(temperature_c=actual,target_c=wanted,enabled=state.state=="heat")
+            if state.state=="heat" and wanted is None or state.attributes.get("hvac_action") in ("cooling","drying"):
+                details["status"]="invalid_demand"
+                continue
+            details["status"]="normal"
+        return all(r["status"]=="normal" for r in self.shared_rooms.values())
+
+    def _shared_demand(self,plan,monitor,target,season,lower,upper):
+        """Read room thermostat state, never issue a command to a room thermostat."""
+        from .environment import HVACAdvice
+        readings_ok=self._read_shared_rooms()
+        if not shared_heat_compatible(self.o):
+            return HVACAdvice("idle","shared_room_configuration_invalid"),False
+        if not readings_ok or monitor.temperature_c is None or target is None:
+            return HVACAdvice("idle","shared_room_inputs_unknown"),False
+        rooms=[Room(monitor.temperature_c,target,True)]
+        rooms.extend(Room(r["temperature_c"],r["target_c"],r["enabled"]) for r in self.shared_rooms.values())
         return aggregate_heat(rooms,target,season,self.machine.desired_role,
             tolerance=self.o["demand_tolerance_c"],margin=self.o["opposite_season_margin_c"],
             lower=lower if self.o["pet_guard"] else None,upper=upper if self.o["pet_guard"] else None,
@@ -256,6 +267,8 @@ class CoordinatedScope:
                 advice,valid=shared_advice,shared_valid
             elif not shared_valid:
                 valid=False
+                if any(r["status"]!="normal" for r in self.shared_rooms.values()):
+                    advice=shared_advice
         return advice,heat_targets,cool_targets,valid
 
     def eligible(self):
@@ -427,7 +440,9 @@ class CoordinatedScope:
     async def evaluate(self,plan,monitor):
         now=monotonic()
         health=self.zone.health
-        health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now)
+        shared_result=self.calculate(plan,monitor) if self.o["shared_heat_room_entities"] else None
+        health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now,
+            shared_demand=(shared_result[3] and shared_result[0].mode=="heat") if shared_result is not None else None)
         fail=self.failover
         suspended=False
         if fail.selected:
@@ -496,7 +511,7 @@ class CoordinatedScope:
             self.zone.manual.hold.clear("cancelled_failover")
         if not suspended and fail.phase=="normal":
             self._accept_manual(plan,monitor,now)
-        advice,heat,cool,valid=self.calculate(plan,monitor)
+        advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor)
         if fail.selected and fail.recovery_latched:
             from .environment import HVACAdvice
             advice=HVACAdvice("idle","verified_primary_recovery")

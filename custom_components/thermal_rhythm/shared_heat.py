@@ -13,7 +13,11 @@ class Room:
 def aggregate_heat(rooms, target, season, previous, *, tolerance, margin, lower=None, upper=None, ventilating=False):
     """Common schedule caps local demand; independent local valves remain authoritative."""
     target=finite_number(target)
-    if target is None or not rooms:
+    if lower is not None or upper is not None:
+        lower,upper=finite_number(lower),finite_number(upper)
+        if lower is None or upper is None or lower>=upper:
+            return HVACAdvice("idle","invalid_protection"),False
+    if target is None or not rooms or season not in ("winter","summer","transition"):
         return HVACAdvice("idle","shared_room_inputs_unknown"),False
     if any(finite_number(r.temperature) is None or type(r.enabled) is not bool
            or r.enabled and finite_number(r.target) is None for r in rooms):

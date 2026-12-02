@@ -1138,3 +1138,36 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.arm())
         await c._evaluate()
         call.assert_not_awaited()
+
+    async def test_shared_room_monitor_survives_suspended_policy(self):
+        c,states,call=self.make(shared_heat_room_entities=["climate.room"],
+            shared_heat_verified=True,room_temperature_entity="sensor.room",heat_activity_entity="binary_sensor.heat_active",
+            space_heating_off_safe=True,season_strategy="suspended",pet_guard=True)
+        states["climate.test"]=climate(22,"off")
+        states["sensor.room"]=self.room("22")
+        states["climate.room"]=climate(21)
+        states["climate.room"].attributes["current_temperature"]=28
+        states["climate.room"].last_reported=datetime.now(timezone.utc)
+        await c._evaluate()
+        self.assertEqual(c.attrs["shared_heat_rooms"]["climate.room"]["temperature_c"],28)
+        from custom_components.thermal_rhythm.incidents import assess
+        self.assertEqual(assess(c.attrs,c.monitor,c.options),("critical","shared_room_too_hot",0))
+        call.assert_not_awaited()
+
+    async def test_shared_heat_health_tracks_remote_demand(self):
+        c,states,call=self.make("standalone",shared_heat_room_entities=["climate.room"],
+            shared_heat_verified=True,room_temperature_entity="sensor.room",heat_activity_entity="binary_sensor.heat_active",
+            space_heating_off_safe=True,season_strategy="heating")
+        states["climate.test"]=climate(22)
+        states["climate.test"].attributes["hvac_modes"]=["off","heat"]
+        states["sensor.room"]=self.room("22")
+        states["climate.room"]=climate(21)
+        states["climate.room"].attributes["current_temperature"]=18
+        states["climate.room"].last_reported=datetime.now(timezone.utc)
+        states["binary_sensor.heat_active"]=SimpleNamespace(state="off",last_reported=datetime.now(timezone.utc))
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):
+            await c._evaluate()
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=901):
+            await c._evaluate()
+        self.assertEqual(c.attrs["equipment_health"]["primary_heat"]["reason"],"failed_start")
+        call.assert_not_awaited()

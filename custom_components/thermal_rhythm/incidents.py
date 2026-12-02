@@ -172,7 +172,7 @@ def assess(attrs,monitor,options):
             return "critical","shared_room_too_hot",0
         if any(isinstance(v,(int,float)) and v<options["protected_min_c"] for v in values):
             return "critical","shared_room_too_cold",options["incident_breach_seconds"]
-    if attrs.get("hvac_decision_reason") in ("shared_room_inputs_unknown","shared_room_configuration_invalid"):
+    if any(r.get("status")!="normal" for r in rooms.values()) or attrs.get("hvac_decision_reason") in ("shared_room_inputs_unknown","shared_room_configuration_invalid"):
         return "warning","shared_room_monitor_unavailable",options["incident_sensor_seconds"]
     details=attrs.get("equipment_health",{})
     if any(v.get("reason")=="lockout" for v in details.values()):
