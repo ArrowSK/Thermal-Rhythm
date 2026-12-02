@@ -29,6 +29,15 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(h.update("heat",1800,indoor=17.9,report=1800,**kw).reason,"insufficient_recovery")
         self.assertEqual(h.update("heat",1801,indoor=17.9,report=1800,**kw).state,"suspect")
         self.assertEqual(h.update("heat",1860,indoor=18.3,report=1860,**kw).state,"normal")
+    def test_scoped_health_trend_direction(self):
+        for role,sign in (("primary_heat",1),("backup_heat",1),("primary_cool",-1),("backup_cool",-1)):
+            with self.subTest(role=role):
+                h=HealthTracker()
+                kw=dict(available=True,activity=True,demand=True,commanded=True)
+                h.update(role,0,indoor=22,report=0,**kw)
+                self.assertEqual(h.update(role,1800,indoor=22+sign*.4,report=1800,**kw).state,"normal")
+                self.assertEqual(h.update(role,3600,indoor=22+sign*.1,report=3600,**kw).reason,"insufficient_recovery")
+
     def test_power_restore(self):
         p=PowerGuard()
         self.assertEqual(p.update(0,False,300),"power_off")

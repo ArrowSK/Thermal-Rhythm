@@ -54,7 +54,7 @@ class HealthTracker:
                 self.trend[role]=(now,indoor,report)
                 result=Health("normal","active")
             elif now-old[0]>=trend_timeout and report>old[2]:
-                progress=(indoor-old[1])*(1 if role=="heat" else -1)
+                progress=(indoor-old[1])*(1 if role in ("heat","primary_heat","backup_heat") else -1)
                 result=Health("suspect" if progress<0.2 else "normal","insufficient_recovery" if progress<0.2 else "active",old[0])
                 # Keep the deficient baseline until actual progress or demand ends.
                 if progress>=0.2:

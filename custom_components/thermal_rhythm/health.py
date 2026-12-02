@@ -94,6 +94,11 @@ class EquipmentHealth:
     def severity(self,monitor,phase,armed,guard_status=""):
         bad=[k for k,v in self.status.items() if v.state=="failed"]
         suspect=[k for k,v in self.status.items() if v.state=="suspect" and v.reason!="startup_grace"]
+        # A distinct physical conflict must not be hidden by a temperature alert.
+        if guard_status in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout"):
+            return "critical",guard_status
+        if phase=="transfer_lost":
+            return "critical","transfer_lost"
         if self.o["pet_guard"] and monitor.status in ("too_cold","too_hot"):
             if not armed or phase in ("backup_failed","transfer_lost","backup_ineligible","manual_intervention","notify_only"):
                 return "emergency","protected_temperature_unserved"

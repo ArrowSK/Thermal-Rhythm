@@ -1030,3 +1030,60 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c._evaluate()
         listener.assert_called_once()
         call.assert_not_awaited()
+
+    async def test_conflict_remains_critical_during_pet_breach(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room")
+        states["sensor.room"]=self.room("18")
+        monitor=c._monitor()
+        for status in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout"):
+            self.assertEqual(c.health.severity(monitor,"normal",False,status),("critical",status))
+        self.assertEqual(c.health.severity(monitor,"transfer_lost",False),("critical","transfer_lost"))
+        call.assert_not_awaited()
+
+    async def test_master_storage_failure_fails_closed(self):
+        from homeassistant.exceptions import HomeAssistantError
+        from custom_components.thermal_rhythm.master import Master
+        c,states,call=self.make("standalone")
+        with patch("custom_components.thermal_rhythm.master.Store",return_value=SimpleNamespace(
+            async_load=AsyncMock(return_value={"enabled":True}),async_save=AsyncMock(side_effect=OSError("disk failure")))):
+            manager=Master(c.hass)
+            c.hass.data["thermal_rhythm_master"]=manager
+            await manager.load()
+            manager.add(c)
+            self.assertTrue(c.arm())
+            with self.assertRaises(HomeAssistantError):
+                await manager.set_enabled(False)
+            self.assertFalse(manager.enabled)
+            self.assertFalse(manager.storage_ok)
+            self.assertFalse(c.guard.armed)
+            with self.assertRaises(HomeAssistantError):
+                await manager.set_enabled(True)
+            self.assertFalse(c.arm())
+            await c._evaluate()
+            call.assert_not_awaited()
+
+    async def test_master_pause_during_inflight_temperature_command(self):
+        import asyncio
+        c,states,call=self.make("standalone")
+        dispatched=asyncio.Event()
+        release=asyncio.Event()
+        async def service(*args,**kwargs):
+            dispatched.set()
+            await release.wait()
+        call.side_effect=service
+        self.assertTrue(c.arm())
+        task=asyncio.create_task(c._evaluate())
+        try:
+            await asyncio.wait_for(dispatched.wait(),2)
+            c.hass.data["thermal_rhythm_master"].enabled=False
+            c.pause_master()
+            self.assertFalse(c.guard.armed)
+            release.set()
+            await task
+            states["climate.test"]=climate(22)
+            await c._evaluate()
+            self.assertEqual(call.await_count,1)
+            self.assertFalse(c.guard.armed)
+        finally:
+            release.set()
+            await task
