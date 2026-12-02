@@ -261,7 +261,8 @@
           "incident_recipient_off": "Recipients: no notifications",
           "incident_recipient_critical": "Recipients: Essential (critical only)",
           "incident_recipient_warning": "Recipients: Balanced (warnings and critical)",
-          "incident_recipient_advisory": "Recipients: Detailed (all incidents)"
+          "incident_recipient_advisory": "Recipients: Detailed (all incidents)",
+          "incident_group_related": "Combine matching noncritical alerts and daily summaries across rooms"
         }
       },
       "import_ahc": {
@@ -531,7 +532,8 @@
           "incident_recipient_off": "Recipients: no notifications",
           "incident_recipient_critical": "Recipients: Essential (critical only)",
           "incident_recipient_warning": "Recipients: Balanced (warnings and critical)",
-          "incident_recipient_advisory": "Recipients: Detailed (all incidents)"
+          "incident_recipient_advisory": "Recipients: Detailed (all incidents)",
+          "incident_group_related": "Combine matching noncritical alerts and daily summaries across rooms"
         }
       }
     },

@@ -89,6 +89,7 @@ DEFAULTS = {
     "incident_quiet_end": "07:00:00",
     "incident_recovery": True,
     "incident_digest": False,
+    "incident_group_related": False,
     "incident_breach_seconds": 120,
     "incident_sensor_seconds": 300,
     "incident_recovery_seconds": 300,

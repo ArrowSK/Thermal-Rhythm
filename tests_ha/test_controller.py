@@ -1269,3 +1269,14 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         c.options["incident_recipient_advisory"]=["mobile:mobile_app_two"]
         self.assertEqual(c.incidents.routes(),[])
         call.assert_not_awaited()
+
+    async def test_critical_notifications_never_enter_grouping_queue(self):
+        c,states,call=self.make(incident_mobile_services=["mobile_app_test"],incident_group_related=True)
+        c.hass.services.has_service=lambda d,s: True
+        c.incidents.incident.severity="critical"
+        c.incidents.incident.reason="physical_activity_conflict"
+        with patch("custom_components.thermal_rhythm.incident_adapter.batcher") as grouping:
+            await c.incidents.send("mobile:mobile_app_test","mobile_app_test","alert",c.monitor)
+            grouping.assert_not_called()
+        call.assert_awaited_once()
+        self.assertEqual(c.incidents.delivery_status["mobile:mobile_app_test"],"submitted")

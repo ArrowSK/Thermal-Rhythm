@@ -55,7 +55,7 @@ def _options_schema(values,hass=None):
             selector.SelectSelectorConfig(options=sorted(destinations),multiple=True))
     for key in ("incident_mobile_minimum","incident_telegram_minimum"):
         fields[vol.Required(key,default=values[key])]=vol.In(["off","critical","warning","advisory"])
-    for key in ("incident_quiet","incident_recovery","incident_digest"):
+    for key in ("incident_quiet","incident_recovery","incident_digest","incident_group_related"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     for key in ("incident_quiet_start","incident_quiet_end"):
         fields[vol.Required(key,default=values[key])]=selector.TimeSelector()
@@ -139,7 +139,7 @@ def _options_schema(values,hass=None):
     return vol.Schema(fields)
 
 SETTINGS_GROUPS = {
-    "notifications": ["incident_mobile_services","incident_telegram_entities","incident_mobile_minimum","incident_telegram_minimum","incident_recipient_off","incident_recipient_critical","incident_recipient_warning","incident_recipient_advisory","incident_quiet","incident_quiet_start","incident_quiet_end","incident_recovery","incident_digest","incident_breach_seconds","incident_sensor_seconds","incident_recovery_seconds"],
+    "notifications": ["incident_mobile_services","incident_telegram_entities","incident_mobile_minimum","incident_telegram_minimum","incident_recipient_off","incident_recipient_critical","incident_recipient_warning","incident_recipient_advisory","incident_quiet","incident_quiet_start","incident_quiet_end","incident_recovery","incident_digest","incident_group_related","incident_breach_seconds","incident_sensor_seconds","incident_recovery_seconds"],
     "equipment": [
         "control_mode",
         "equipment_mode",

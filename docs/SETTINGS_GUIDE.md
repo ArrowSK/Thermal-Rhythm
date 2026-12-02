@@ -23,6 +23,7 @@ Recipient preferences override the channel default for selected destinations onl
 | Quiet hours end | 07:00:00 |
 | Send recovery after a reported incident | On |
 | Optional daily summary at 08:00 | Off |
+| Combine matching noncritical alerts and daily summaries across rooms | Off |
 | Protected temperature breach confirmation (seconds) | 120 |
 | Missing protection sensor confirmation (seconds) | 300 |
 | Stable recovery confirmation (seconds) | 300 |

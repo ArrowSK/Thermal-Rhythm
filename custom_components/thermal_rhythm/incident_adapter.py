@@ -9,6 +9,7 @@ from homeassistant.util import dt as dt_util
 from .incidents import Incident,assess,RANK
 from .heating import in_period
 from .notification_preferences import preferences
+from .notification_batch import batcher
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -168,20 +169,40 @@ class IncidentAdapter:
         if kind=="digest":
             title="Thermal Rhythm — daily summary"
             msg=f"{self.z.entry.title}: {i.severity}, {reason}.{temp}"
+        tag="thermal_rhythm_"+self.z.entry.entry_id+("_"+kind if kind in ("digest","test") else "")
+        def valid():
+            return (not self.z.closed and self.z.configuration_current
+                and any(k==key and t==target and minimum!="off" for k,minimum,t in self.routes()))
+        if not valid():
+            self.delivery_status[key]="destination_changed"
+            return
+        async def deliver(title,message,tag):
+            return await self.deliver(key,target,title,message,tag)
+        if self.o["incident_group_related"] and (kind=="digest" or
+                kind in ("alert","reminder") and i.severity in ("advisory","warning")):
+            group=(key,target,kind,"daily" if kind=="digest" else i.severity,
+                   "summary" if kind=="digest" else i.reason)
+            result=await batcher(self.hass).submit(group,self.z.entry.entry_id,title,msg,tag,valid,deliver)
+        else:
+            result=await deliver(title,msg,tag)
+        self.delivery_status[key]=result
+
+    async def deliver(self,key,target,title,msg,tag):
+        """One transport attempt; callers already recorded persistent delivery state."""
         try:
             async with asyncio.timeout(15):
                 if key.startswith("mobile:"):
                     await self.hass.services.async_call("notify",target,{"title":title,"message":msg,
-                        "data":{"tag":"thermal_rhythm_"+self.z.entry.entry_id+("_"+kind if kind in ("digest","test") else ""),
+                        "data":{"tag":tag,
                             "group":"thermal_rhythm","url":"/thermal-rhythm-climate/overview","clickAction":"/thermal-rhythm-climate/overview"}},blocking=True)
                 else:
                     await self.hass.services.async_call("notify","send_message",{"entity_id":target,"title":title,"message":msg},blocking=True)
-            self.delivery_status[key]="submitted"
+            return "submitted"
         except asyncio.CancelledError:
             raise
         except Exception:
-            self.delivery_status[key]="failed_or_uncertain"
             _LOGGER.warning("Thermal Rhythm notification delivery failed or uncertain (%s)",key.split(":")[0])
+            return "failed_or_uncertain"
 
     async def send_batch(self,batch,monitor,attrs=None):
         semaphore=asyncio.Semaphore(5)
