@@ -3,6 +3,7 @@ import json
 import re
 from dataclasses import dataclass
 from .engine import finite_number
+from .input_limits import strict_json,check_structure,MAX_DEPTH,MAX_NODES
 
 UPSTREAM_VERSION = "5.5.10"
 UPSTREAM_COMMIT = "ae5100c30d80825524650cbc80579c63da058ba8"
@@ -476,20 +477,9 @@ def _convert(value,kind,fahrenheit):
             raise ValueError("invalid offset")
     return round(n,4)
 
-def _unique_pairs(pairs):
-    result={}
-    for key,value in pairs:
-        if key in result:
-            raise ValueError("duplicate JSON key")
-        result[key]=value
-    return result
-
-def _reject_json_constant(value):
-    raise ValueError("nonfinite JSON constant")
-
 def _load(text):
     try:
-        return json.loads(text,object_pairs_hook=_unique_pairs,parse_constant=_reject_json_constant)
+        return strict_json(text)
     except json.JSONDecodeError:
         pass
     except RecursionError as err:
@@ -497,12 +487,23 @@ def _load(text):
     # Home Assistant includes PyYAML. Reject tags, aliases and anchors.
     try:
         import yaml
-        from yaml.tokens import AliasToken, AnchorToken, TagToken
+        from yaml.events import AliasEvent, CollectionStartEvent, CollectionEndEvent, NodeEvent, ScalarEvent
     except ImportError as err:
         raise ValueError("invalid JSON; YAML parser unavailable") from err
     try:
-        if any(isinstance(token,(AliasToken,AnchorToken,TagToken)) for token in yaml.scan(text)):
-            raise ValueError("YAML aliases, anchors and tags are not supported")
+        depth=count=0
+        for event in yaml.parse(text,Loader=yaml.SafeLoader):
+            if isinstance(event,AliasEvent) or isinstance(event,NodeEvent) and (event.anchor is not None or getattr(event,"tag",None) is not None):
+                raise ValueError("YAML aliases, anchors and tags are not supported")
+            if isinstance(event,CollectionStartEvent):
+                depth+=1
+                count+=1
+            elif isinstance(event,CollectionEndEvent):
+                depth-=1
+            elif isinstance(event,ScalarEvent):
+                count+=1
+            if depth>MAX_DEPTH or count>MAX_NODES:
+                raise ValueError("configuration structure too complex")
         class UniqueLoader(yaml.SafeLoader):
             pass
         def mapping(loader,node):
@@ -514,7 +515,9 @@ def _load(text):
                 result[key]=loader.construct_object(value_node)
             return result
         UniqueLoader.add_constructor("tag:yaml.org,2002:map",mapping)
-        return yaml.load(text,Loader=UniqueLoader)
+        result=yaml.load(text,Loader=UniqueLoader)
+        check_structure(result)
+        return result
     except (yaml.YAMLError,TypeError,RecursionError) as err:
         raise ValueError("invalid YAML") from err
 
@@ -538,7 +541,8 @@ def preview_import(text,source):
     for key,value in raw.items():
         spec=INVENTORY.get(key)
         if spec is None:
-            review.append(str(key)[:100]+": unknown upstream input")
+            label=key if re.fullmatch(r"[a-zA-Z0-9_]{1,100}",key) else "Unrecognized field"
+            review.append(label+": unknown upstream input")
             continue
         if key=="input_trvs":
             try:

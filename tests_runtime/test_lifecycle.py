@@ -330,3 +330,19 @@ async def test_guarded_native_number_service_and_read_only_permissions(hass:Home
     assert float(hass.states.get(number).state)==26
     assert not commands and not mode_commands
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_real_rollback_rejects_stale_confirmation(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"_import_rollback":{"reference_temperature_c":21}})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"rollback_import"})
+    assert flow["step_id"]=="rollback_import"
+    newer={**e.options,"reference_temperature_c":24}
+    hass.config_entries.async_update_entry(e,options=newer)
+    await hass.async_block_till_done()
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="abort" and flow["reason"]=="import_changed",flow
+    assert dict(e.options)==newer
+    assert await hass.config_entries.async_unload(e.entry_id)

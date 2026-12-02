@@ -1295,3 +1295,14 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["hvac_decision_reason"],"activation_outdoor_unknown")
         self.assertFalse(c.active_guard.armed)
         call.assert_not_awaited()
+
+    async def test_migration_structural_limits_and_untrusted_review_labels(self):
+        from custom_components.thermal_rhythm.migration import preview_import
+        for raw in ("x: "+"["*30+"0"+"]"*30,
+                    "x: "+'['+",".join(["0"]*4097)+']',
+                    "a: &a [1]\\nb: *a","a: !!str 1"):
+            with self.assertRaises(ValueError):
+                preview_import(raw,"climate.test")
+        preview=preview_import('{"<img>":"untrusted","input_temperature_comfort_static":23}',"climate.test")
+        self.assertEqual(preview.options["reference_temperature_c"],23)
+        self.assertNotIn("<img>"," ".join(preview.review))

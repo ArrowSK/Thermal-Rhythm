@@ -468,7 +468,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         if not isinstance(snapshot,dict):
             return self.async_abort(reason="no_import_snapshot")
         if user_input is not None and user_input.get("confirm"):
+            if getattr(self,"_rollback_baseline",None)!=(dict(self.config_entry.data),dict(self.config_entry.options)):
+                return self.async_abort(reason="import_changed")
             return self.async_create_entry(title="",data={**snapshot,"control_mode":"observe"})
+        self._rollback_baseline=(dict(self.config_entry.data),dict(self.config_entry.options))
         return self.async_show_form(step_id="rollback_import",data_schema=vol.Schema({
             vol.Required("confirm",default=False):selector.BooleanSelector()}))
 

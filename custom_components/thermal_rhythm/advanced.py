@@ -78,12 +78,13 @@ def bounded_adjustment(target,actual,offset,threshold,role="heat"):
 
 def parse_adjustments(value):
     """Restricted declarative weekly rules; no templates or arbitrary actions."""
-    import json
+    from .input_limits import strict_json,check_structure
     from datetime import time
     if isinstance(value,str):
         if len(value)>20000:
             raise ValueError("adjustments too large")
-        value=json.loads(value or "[]")
+        value=strict_json(value or "[]")
+    check_structure(value)
     if not isinstance(value,list) or len(value)>100:
         raise ValueError("invalid rules")
     result=[]
@@ -91,7 +92,7 @@ def parse_adjustments(value):
         if not isinstance(rule,dict) or set(rule)-{"days","time","comfort","eco"}:
             raise ValueError("invalid rule")
         days=rule.get("days",list(range(7)))
-        if not isinstance(days,list) or not days or any(type(d) is not int or not 0<=d<=6 for d in days):
+        if not isinstance(days,list) or not 1<=len(days)<=7 or any(type(d) is not int or not 0<=d<=6 for d in days):
             raise ValueError("invalid weekdays")
         clock=time.fromisoformat(rule["time"])
         if clock.tzinfo is not None or not any(k in rule for k in ("comfort","eco")):
