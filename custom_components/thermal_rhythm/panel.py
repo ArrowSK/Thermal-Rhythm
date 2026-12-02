@@ -10,8 +10,8 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .curve_editor import preview_curve,validate_curve
 
-PATH="/thermal_rhythm/frontend-v090ui.js"
-LEGACY_PATHS=("/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js")
+PATH="/thermal_rhythm/frontend-v092.js"
+LEGACY_PATHS=("/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
 
 def _zone(hass,entry_id):
     entry=hass.config_entries.async_get_entry(entry_id)

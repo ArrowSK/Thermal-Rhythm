@@ -56,7 +56,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v090ui.js";
+   const resource="/thermal_rhythm/frontend-v092.js";
    const resources=await this._hass.callWS({type:"lovelace/resources"});
    if(!resources.some(r=>r.url===resource))
     await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
@@ -72,6 +72,9 @@ class ThermalRhythmPanel extends HTMLElement{
     const controls=generated.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card");
     const present=new Set(overview.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card").map(c=>c.status));
     overview.cards.unshift(...controls.filter(c=>!present.has(c.status)));
+    // Replace the previous generated Equipment gear, but preserve other icons.
+    const equipment=current.views.find(v=>v.path==="equipment"&&v.title==="Equipment");
+    if(equipment?.icon==="mdi:cog")equipment.icon="mdi:devices";
     const admin=config.views.find(v=>v.path==="configuration");
     const existingAdmin=current.views.find(v=>v.path==="configuration");
     if(existingAdmin&&!existingAdmin.cards?.some(c=>c.type==="custom:thermal-rhythm-admin-card"))throw Error("A different Configuration view already exists. No dashboard changes were made.");
