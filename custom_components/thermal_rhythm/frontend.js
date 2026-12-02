@@ -4,21 +4,22 @@ const S=(tag,attrs)=>{const e=document.createElementNS("http://www.w3.org/2000/s
 const labels={reference_temperature_c:"Heating comfort",sleep_temperature_c:"Heating sleep",eco_temperature_c:"Heating Eco",cool_comfort_c:"Cooling comfort",cool_sleep_c:"Cooling sleep",cool_eco_c:"Cooling Eco",wake_time:"Wake time",bed_time:"Bedtime",rise_minutes:"Wake ramp (minutes)",fall_minutes:"Sleep ramp (minutes)",rhythm_enabled:"Smooth daily rhythm"};
 const style=`
 :host{display:block;color:var(--primary-text-color);font:inherit}
-main{max-width:1100px;margin:auto;padding:20px;box-sizing:border-box}
-h1{font-size:26px;margin:0 0 6px} h2{font-size:19px;margin:0 0 12px}
+main{max-width:1180px;margin:auto;padding:clamp(16px,3vw,32px);box-sizing:border-box}
+h1{font-size:clamp(28px,3.5vw,36px);letter-spacing:-.03em;line-height:1.15;margin:0 0 6px} h2{font-size:18px;letter-spacing:-.01em;margin:0 0 12px}
 p{line-height:1.5} .muted{color:var(--secondary-text-color);font-size:14px}
-.card{border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color);padding:16px;margin:14px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-.metric{font-size:23px;font-weight:600;margin:5px 0;overflow-wrap:anywhere}
+.card{border:1px solid var(--divider-color);border-radius:18px;background:var(--card-background-color);padding:clamp(16px,2.4vw,24px);margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:18px}
+.metric{font-size:clamp(21px,2.2vw,26px);font-weight:650;line-height:1.2;letter-spacing:-.025em;margin:6px 0;overflow-wrap:anywhere}
 label{display:flex;flex-direction:column;gap:6px;font-size:14px}
 input,select,button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;box-sizing:border-box;min-height:44px}
 input[type=checkbox]{min-height:24px;width:24px}
-button{cursor:pointer} button:disabled{opacity:.5;cursor:default}
+button{cursor:pointer} button:hover:not(:disabled){border-color:var(--primary-color)} button:disabled{opacity:.5;cursor:default}
 .primary{background:var(--primary-color);color:var(--text-primary-color,#fff);border:0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 svg{display:block;width:100%;height:auto;max-height:300px} svg text{fill:currentColor;font-size:11px}
 a{color:var(--primary-color)} pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
 :focus-visible{outline:2px solid var(--primary-color);outline-offset:3px}
+@media(max-width:600px){main{padding:16px}.actions>*{flex:1 1 auto}.card{border-radius:14px}}
 `;
 const metric=(label,value)=>{const d=E("div");d.append(E("div",label,"muted"),E("div",value??"—","metric"));return d};
 function plot(points){
