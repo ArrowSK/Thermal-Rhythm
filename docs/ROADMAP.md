@@ -77,3 +77,7 @@ Household interface refinement and fail-closed evaluation/ownership improvements
 ## v0.8 documentation and security checkpoint
 
 The v0.7 technical suite passed on f5570eab (103 unit, 67 simulated HA, 5 real runtime tests). Topics were corrected after that run. v0.8 adds separate everyday and administrator guides, full options index, security/privacy review, targeted import hardening and runtime editor security tests. See [release acceptance](RELEASE_ACCEPTANCE.md) for evidence and unresolved gates. Do not mark the milestone accepted until its exact CI and remaining checks are verified.
+
+## v0.9 release-candidate checkpoint
+
+Feature freeze: fix verified defects, preserve working behaviour and expand acceptance evidence. The v0.8 baseline passed all five CI jobs on a88fd67. The v0.9 candidate corrects scoped thermal trend direction, keeps critical physical conflicts visible during protection incidents, rejects stale import reviews, prevents old configuration instances from dispatching new commands and pins existing CI actions to the tested revisions. Added real HA import/rollback, permissions, dashboard preservation and storage checks, plus simulated pause and storage-failure regressions. See [release candidate checklist](RELEASE_CANDIDATE.md). Physical compatibility, shared-boiler demand aggregation, household/browser trials, representative hardware performance and end-to-end migration remain open; no production installation or release tag.

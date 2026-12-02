@@ -13,7 +13,7 @@ Review scope: v0.7 baseline f5570eab76c994e5943fd7867a265cbb5f7c6c90, with targe
 | Equipment dispatch | Explicit arm, master gate, capability and ownership checks, acknowledgement and verified interlock rules | HA trusts device/sensor reports and user verification. Spoofed or faulty evidence or external writers can defeat software assumptions. |
 | Notifications | Explicit selected HA services and registry-verified Telegram entities, separate bounded worker, no push-triggered equipment actions | Provider receives household status; message receipt, confidentiality outside HA and availability are not controlled by this integration. |
 | Storage | Native HA storage, no raw storage manipulation, persisted master/hold/incident/maintenance metadata | Host/disk compromise can expose or alter data. Backup and access control are HA operator responsibilities. |
-| Dependencies | HA integration requirements, no separate updater; CI read-only contents permission | Third-party code/actions and HA dependency vulnerabilities need a release-time review. Existing moving action refs are a supply-chain risk; pinning/update policy remains an open item. |
+| Dependencies | HA integration requirements, no separate updater; CI read-only contents permission | Third-party code/actions and HA dependency vulnerabilities need a release-time review. v0.9 pins direct CI action references to the passing v0.8 revisions. Review upstream changes before updating; transitive actions, container tags, Python dependencies and runner images remain separate supply-chain risks. |
 
 ## Data inventory
 
@@ -33,3 +33,7 @@ Keep HA and manufacturer integrations updated, use unique passwords and MFA wher
 - The review did not establish the absence of all vulnerabilities. Complete native service permission tests, concurrent edits, persistence/reload failures, compromised sensor assumptions, dependency vulnerability assessment and isolated browser testing before release.
 - Do not use software as sole protection against frost, overheating, compressor cycling, unsafe electrical load or boiler lockout. Network and HA failure can leave equipment at its last setting and prevent notifications. A successful command is not physical confirmation.
 - For disclosure, see [SECURITY.md](../SECURITY.md).
+
+## v0.9 regression review
+
+The candidate rechecks loaded configuration at authorization and dispatch boundaries, rejects stale import review, and rejects curve writes while a loaded configuration is obsolete. It retains the explicit fan-off cleanup exception and cannot recall already submitted commands. Direct CI action revisions are pinned from run 46912363393; this is not a vulnerability scan or a complete dependency lockfile. Native service permission tests supplement administrator endpoint tests. Review remaining dependency advisories and physical trust boundaries before publication.

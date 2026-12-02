@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 — Release-candidate development (unreleased)
+
+- Correct heating/cooling health trends for scoped primary and backup identifiers; keep confirmed physical conflicts critical even during a temperature breach.
+- Prevent stale configuration instances from sending new automatic commands during reload and reject stale AHC import reviews.
+- Extend simulated pause, storage and control regression tests and real HA import/rollback, permission, dashboard and persistence tests.
+- Pin existing CI actions to revisions recorded in the passing v0.8 run. Preserve existing tests, integration interfaces and defaults.
+- Add isolated candidate acceptance and first-install rollback checklist. No public release, catalogue submission or production installation.
+
 ## 0.8.0 — Documentation, security and release preparation (unreleased)
 
 - Separate plain-language everyday guide, preparation, migration, troubleshooting and settings index from engineering specifications.

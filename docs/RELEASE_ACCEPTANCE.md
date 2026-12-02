@@ -1,10 +1,12 @@
-# Release acceptance — v0.8
+# Release acceptance — v0.9 candidate
 
 Status: unreleased development. No production installation, release tag or catalogue submission. A milestone implementation is not acceptance.
 
 ## Verified baseline
 
 Commit [f5570eab](https://github.com/ArrowSK/Thermal-Rhythm/commit/f5570eab76c994e5943fd7867a265cbb5f7c6c90), [CI run 46903824024](https://github.com/ArrowSK/Thermal-Rhythm/actions/runs/46903824024): 103 pure tests, 67 simulated HA tests, 5 real HA fixture tests, JavaScript and Hassfest passed. HACS failed only missing topics at the time of that run. Repository topics have subsequently been populated; rerun validation. The runtime tests use simulated equipment within actual HA infrastructure, not physical devices.
+
+The final v0.8 baseline, [a88fd67](https://github.com/ArrowSK/Thermal-Rhythm/commit/a88fd6710c65dd27f53977e00550b0ef59051d2d), passed all five jobs in [run 46912363393](https://github.com/ArrowSK/Thermal-Rhythm/actions/runs/46912363393): 104 unit, 67 simulated HA and 7 real HA fixture tests, documentation/benchmark, Hassfest and HACS 10/10. The earlier topics failure is resolved. The candidate must be checked on its exact new commit.
 
 ## Gates
 
@@ -25,3 +27,7 @@ Commit [f5570eab](https://github.com/ArrowSK/Thermal-Rhythm/commit/f5570eab76c99
 | v1.0 | Separate maintainer approval, backup, first Observe installation and verified equipment trial before activation. Native release/update validation and catalogue submission after acceptance. |
 
 Do not publish if any unresolved issue can undermine safe equipment operation. Document remaining non-safety feature gaps and obtain explicit agreement before changing release scope.
+
+## Candidate checklist
+
+Use [RELEASE_CANDIDATE.md](RELEASE_CANDIDATE.md) for the isolated validation and proposed first-install/rollback procedure. No software test substitutes for physical-device acceptance. Do not equate v0.9 development with release approval.

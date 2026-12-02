@@ -231,3 +231,54 @@ async def test_real_import_rejects_stale_review(hass:HomeAssistant):
     assert flow["type"]=="abort" and flow["reason"]=="import_changed",flow
     assert dict(e.options)==newer
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_read_only_user_cannot_change_master_switch(hass:HomeAssistant,hass_ws_client,hass_read_only_access_token):
+    source(hass)
+    e=entry(hass,mode="standalone")
+    await setup_zone(hass,e)
+    master=hass.data["thermal_rhythm_master"]
+    client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
+    for switch in (master.entity.entity_id,entity(hass,e,"switch","heating_control")):
+        await client.send_json_auto_id({"type":"call_service","domain":"switch","service":"turn_off",
+            "service_data":{"entity_id":switch}})
+        result=await client.receive_json()
+        assert not result["success"],result
+    assert master.enabled
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_dashboard_user_changes_survive_reload(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    async def request(message):
+        await client.send_json_auto_id(message)
+        result=await client.receive_json()
+        assert result["success"],result
+        return result["result"]
+    config=await request({"type":"thermal_rhythm/dashboard_spec"})
+    path="thermal-rhythm-climate"
+    await request({"type":"lovelace/dashboards/create","url_path":path,"title":"Climate Control","require_admin":False})
+    config["views"][0]["cards"].append({"type":"markdown","content":"Household customisation"})
+    await request({"type":"lovelace/config/save","url_path":path,"config":config})
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    await request({"type":"thermal_rhythm/dashboard_spec"})
+    assert await request({"type":"lovelace/config","url_path":path})==config
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_saved_master_pause_can_be_read_from_storage(hass:HomeAssistant):
+    from custom_components.thermal_rhythm.master import Master
+    source(hass)
+    e=entry(hass,mode="standalone")
+    await setup_zone(hass,e)
+    master=hass.data["thermal_rhythm_master"]
+    await master.set_enabled(False)
+    await hass.async_block_till_done()
+    loaded=Master(hass)
+    await loaded.load()
+    assert loaded.storage_ok
+    assert not loaded.enabled
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
