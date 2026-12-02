@@ -9,12 +9,12 @@
     "@ArrowSK"
   ],
   "config_flow": true,
+  "dependencies": [
+    "persistent_notification"
+  ],
   "documentation": "https://github.com/ArrowSK/Thermal-Rhythm",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/ArrowSK/Thermal-Rhythm/issues",
-  "version": "0.3.0",
-  "dependencies": [
-    "persistent_notification"
-  ]
+  "version": "0.3.0"
 }
