@@ -79,6 +79,7 @@ class Changeover:
     last_start: float | None = None
     last_stop: dict = field(default_factory=dict)
     desired_role: str = "idle"
+    stopping_role: str | None = None
 
     def stop(self, reason="disarmed"):
         self.armed=False
@@ -87,6 +88,7 @@ class Changeover:
         self.quiet_since=None
         self.active_role=None
         self.desired_role="idle"
+        self.stopping_role=None
 
     @staticmethod
     def _valid(states, roles):
@@ -97,9 +99,9 @@ class Changeover:
                 return False
             if state.mode != "off" and finite_number(state.target) is None:
                 return False
-            if state.action in ("heating","cooling") and state.mode != {"heating":"heat","cooling":"cool"}[state.action]:
+            if state.action in ("heating","cooling") and state.mode not in ("off",{"heating":"heat","cooling":"cool"}[state.action]):
                 return False
-            if state.action in ("drying","fan"):
+            if state.action == "drying" or (state.action == "fan" and state.mode not in ("off","cool","heat")):
                 return False
         return True
 
@@ -114,6 +116,7 @@ class Changeover:
         self.pending=None
         self.sent=None
         self.last_stop={}
+        self.stopping_role=None
         self.quiet_since=None
         self.active_role=next(iter(active),None)
         self.last_start=now if active else None
@@ -160,7 +163,7 @@ class Changeover:
             return False
         return True
 
-    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False):
+    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900):
         """proof maps role -> (active flag, report monotonic time) or missing.
         A fresh independent off report plus off HVAC mode is needed before starting.
         """
@@ -170,15 +173,20 @@ class Changeover:
         if desired not in ("idle",*available_roles):
             self.stop("invalid_desired_mode")
             return None
-        if any(role not in proof or proof[role][0] not in (True,False) for role in available_roles):
+        if any(role not in proof or not isinstance(proof[role][0],bool) or finite_number(proof[role][1]) is None or proof[role][1]>now for role in available_roles):
             self.stop("activity_confirmation_unavailable")
             return None
         active={s.mode for s in states.values() if s.mode!="off"}
-        if any(proof[r][0] for r in available_roles if r not in active):
+        lingering={r for r in available_roles if proof[r][0] and r not in active}
+        lingering.update({"heating":"heat","cooling":"cool"}[s.action] for s in states.values() if s.mode=="off" and s.action in ("heating","cooling"))
+        if lingering:
             # During legitimate shutdown wait for independent off; never start.
-            if not active and self.last_stop:
+            if not active and self.last_stop and lingering <= set(self.last_stop):
                 self.quiet_since=None
-                self.status="waiting_physical_shutdown"
+                if any(now-self.last_stop[r]>=shutdown_timeout for r in lingering):
+                    self.stop("physical_shutdown_timeout")
+                else:
+                    self.status="waiting_physical_shutdown"
                 return None
             self.stop("physical_activity_conflict")
             return None
@@ -187,15 +195,16 @@ class Changeover:
             self.stop("unsupported_target")
             return None
         current=next(iter(active),None)
-        if current and current!=desired:
+        if current and (current!=desired or self.stopping_role==current):
             self.quiet_since=None
-            if not urgent and current=="cool" and self.last_start is not None and now-self.last_start<min_run:
+            if self.stopping_role!=current and not urgent and current=="cool" and self.last_start is not None and now-self.last_start<min_run:
                 self.status="minimum_run"
                 return None
             if self.sent is not None and now-self.sent<30:
                 self.status="rate_limited"
                 return None
             key=next(k for k,s in states.items() if s.mode==current)
+            self.stopping_role=current
             self.last_stop[current]=now
             self.pending=Command(key,"off")
             self.sent=now
@@ -203,10 +212,15 @@ class Changeover:
             return self.pending
         if not current:
             self.active_role=None
-            if any(proof[r][0] or proof[r][1]<self.last_stop.get(r,float("-inf")) for r in available_roles):
+            waiting=[r for r in available_roles if proof[r][0] or proof[r][1]<self.last_stop.get(r,float("-inf"))]
+            if waiting:
                 self.quiet_since=None
-                self.status="waiting_physical_shutdown"
+                if any(now-self.last_stop.get(r,now)>=shutdown_timeout for r in waiting):
+                    self.stop("physical_shutdown_timeout")
+                else:
+                    self.status="waiting_physical_shutdown"
                 return None
+            self.stopping_role=None
             if self.quiet_since is None:
                 self.quiet_since=now
             if desired=="idle":

@@ -177,6 +177,8 @@ class CoordinatedScope:
             return False
         states=self.states()
         active={s.mode for s in states.values() if s.mode!="off"}
+        if any(s.mode=="off" and s.action in ("heating","cooling") for s in states.values()):
+            return False
         if any(value[0] for role,value in self.proof(now).items() if role not in active):
             return False
         result=self.machine.arm(states,self.roles,now)
@@ -278,12 +280,14 @@ class CoordinatedScope:
                 else:
                     if advice.mode!="cool":
                         self.profile_pending=None
-                        self.profile_token=None
-                        self.profile_progress.clear()
+                        if not any(s.mode=="cool" for s in self.states().values()):
+                            self.profile_token=None
+                            self.profile_progress.clear()
                     command=self.machine.step(self.states(),self.roles,self.proof(now),advice.mode,targets,now,
                         dwell=self.o["changeover_minutes"]*60,compressor=self.o["compressor_off_minutes"]*60,
                         min_run=self.o["compressor_run_minutes"]*60,
-                        urgent=advice.reason in ("protected_low","protected_high"))
+                        urgent=advice.reason in ("protected_low","protected_high"),
+                        shutdown_timeout=self.o["shutdown_timeout_minutes"]*60)
                     if command:
                         if command.mode=="off":
                             await self._call("climate","set_hvac_mode",{"entity_id":command.entity,"hvac_mode":"off"})

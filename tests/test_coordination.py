@@ -92,3 +92,33 @@ class ChangeoverTests(unittest.TestCase):
         self.assertIsNone(m.step(states,roles,proof(330,c=True),"cool",targets,330))
         cmd=m.step(states,roles,proof(360,c=True),"cool",targets,360)
         self.assertEqual(cmd.entity,"climate.cool2")
+
+    def test_change_of_demand_during_shutdown(self):
+        roles={**ROLES,"climate.heat2":frozenset(("heat",))}
+        states={**state(h="heat"),"climate.heat2":Equipment("heat",22)}
+        targets={**TARGETS,"climate.heat2":22}
+        m=Changeover(); m.arm(states,roles,0)
+        self.assertEqual(m.step(states,roles,proof(0,h=True),"cool",targets,0).entity,H)
+        states[H]=Equipment("off",22)
+        cmd=m.step(states,roles,proof(30,h=True),"heat",targets,30)
+        self.assertEqual((cmd.entity,cmd.mode),("climate.heat2","off"))
+        states["climate.heat2"]=Equipment("off",22)
+        self.assertIsNone(m.step(states,roles,proof(60),"heat",targets,60))
+        self.assertIsNone(m.step(states,roles,proof(359),"heat",targets,359))
+        self.assertEqual(m.step(states,roles,proof(360),"heat",targets,360).mode,"heat")
+    def test_physical_shutdown_timeout(self):
+        m=Changeover(); m.arm(state(h="heat"),ROLES,0)
+        m.step(state(h="heat"),ROLES,proof(0,h=True),"cool",TARGETS,0)
+        self.assertIsNone(m.step(state(),ROLES,proof(30,h=True),"cool",TARGETS,30))
+        self.assertIsNone(m.step(state(),ROLES,proof(900,h=True),"cool",TARGETS,900))
+        self.assertEqual(m.status,"physical_shutdown_timeout")
+        self.assertFalse(m.armed)
+    def test_reported_action_lingers_after_mode_off(self):
+        m=Changeover(); m.arm(state(h="heat"),ROLES,0)
+        m.step(state(h="heat"),ROLES,proof(0,h=True),"cool",TARGETS,0)
+        states=state()
+        states[H]=Equipment("off",22,"heating")
+        self.assertIsNone(m.step(states,ROLES,proof(30),"cool",TARGETS,30))
+        self.assertEqual(m.status,"waiting_physical_shutdown")
+        self.assertIsNone(m.step(state(),ROLES,proof(60),"cool",TARGETS,60))
+        self.assertEqual(m.step(state(),ROLES,proof(360),"cool",TARGETS,360).mode,"cool")

@@ -83,7 +83,8 @@
           "profile_swing": "Native swing mode (optional)",
           "profile_script": "Existing discrete device-profile script (optional)",
           "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device",
-          "profile_reapply_script": "Reapply verified idempotent script after target changes"
+          "profile_reapply_script": "Reapply verified idempotent script after target changes",
+          "shutdown_timeout_minutes": "Maximum time waiting for physical shutdown confirmation (minutes)"
         }
       }
     },

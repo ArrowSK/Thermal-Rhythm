@@ -47,6 +47,7 @@ DEFAULTS = {
     "compressor_off_minutes": 5,
     "compressor_run_minutes": 3,
     "activity_max_age_minutes": 10,
+    "shutdown_timeout_minutes": 15,
     "space_heating_off_safe": False,
     "profile_preset": "",
     "profile_fan": "",
