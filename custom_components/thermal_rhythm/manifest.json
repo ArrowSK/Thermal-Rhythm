@@ -10,8 +10,10 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "persistent_notification",
+    "frontend",
+    "http",
     "panel_custom",
+    "persistent_notification",
     "websocket_api"
   ],
   "documentation": "https://github.com/ArrowSK/Thermal-Rhythm",
