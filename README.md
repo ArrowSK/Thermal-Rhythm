@@ -62,7 +62,7 @@ The household-facing **Climate Control** dashboard is separate from the administ
 
 Automatic control is not a safety system. Pausing it does not turn off appliances. Pet Guard limits automatic targets and monitors temperature; it cannot guarantee a safe indoor temperature. Backup equipment requires verified hardware, independent safety and an explicit authorization policy. Shared physical equipment cannot be controlled independently by several zones.
 
-No end-to-end manufacturer compatibility guarantee is made. Full AHC behavioural parity, shared-source room aggregation, physical testing, actual household usability and release acceptance remain open. See the [roadmap](docs/ROADMAP.md).
+No end-to-end manufacturer compatibility guarantee is made. Verified shared-boiler room-demand aggregation is available as an opt-in development feature; [topology and restrictions](docs/SHARED_HEATING.md). Full AHC behavioural parity, physical testing, actual household usability and release acceptance remain open. See the [roadmap](docs/ROADMAP.md).
 
 ## Distribution
 

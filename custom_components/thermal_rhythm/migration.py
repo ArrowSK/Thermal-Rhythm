@@ -1,5 +1,6 @@
 """Read-only, version-pinned AHC import preview. Never edits upstream automation."""
 import json
+import re
 from dataclasses import dataclass
 from .engine import finite_number
 
@@ -8,7 +9,7 @@ UPSTREAM_COMMIT = "ae5100c30d80825524650cbc80579c63da058ba8"
 INVENTORY = {
     "input_trvs": {
         "status": "review_required",
-        "note": "Selected climate retained; additional devices need review."
+        "note": "Selected source retained. Explicit verified multi-heating scope or shared boiler/room configuration is available; topology must be reviewed."
     },
     "input_temperature_sensor": {
         "status": "supported_mapping",
@@ -33,8 +34,8 @@ INVENTORY = {
         "note": "Supported input mapping; review policy and protection differences."
     },
     "input_hvac_mode_comfort": {
-        "status": "review_required",
-        "note": "Review explicit equipment ownership and HVAC modes."
+        "status": "partial_mapping",
+        "note": "Heating/cooling/combined/reversible coordinator uses verified supported modes; no arbitrary auto or heat_cool dispatch."
     },
     "input_temperature_eco_static": {
         "status": "supported_mapping",
@@ -53,8 +54,8 @@ INVENTORY = {
         "note": "Supported input mapping; review policy and protection differences."
     },
     "input_hvac_mode_eco": {
-        "status": "review_required",
-        "note": "Review explicit equipment ownership and HVAC modes."
+        "status": "partial_mapping",
+        "note": "Eco targets and optional guarded demand/away shutdown; not an unrestricted per-profile HVAC mode selector."
     },
     "input_schedulers": {
         "status": "partial_mapping",
@@ -159,12 +160,12 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_party_legacy_restore": {
-        "status": "review_required",
-        "note": "Normal policy resumes after party."
+        "status": "partial_mapping",
+        "note": "Party ends by recomputing the current schedule rather than restoring stale device state."
     },
     "input_min_instead_of_off": {
-        "status": "review_required",
-        "note": "Protected setpoint or confirmed shutdown semantics differ."
+        "status": "partial_mapping",
+        "note": "Heating window setback or verified shutdown; protected targets override unsafe minimums."
     },
     "input_fahrenheit": {
         "status": "review_required",
@@ -172,27 +173,27 @@ INVENTORY = {
     },
     "input_reset_temperature": {
         "status": "review_required",
-        "note": "No automatic resetting of external helpers."
+        "note": "Temporary manual hold expiry returns to policy without mutating external Comfort/Eco helpers; intentionally no automatic helper reset."
     },
     "input_off_if_above_room_temperature": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Opt-in guarded heating demand control stops when room target is satisfied; cooling uses the existing demand arbiter."
     },
     "input_off_if_nobody_home": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Optional coordinated away shutdown; verified off and known presence required; Pet Guard and configured frost demand take precedence."
     },
     "input_off_if_nobody_home_and_window_open_temp": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Away shutdown also applies to known open-window policy, subject to protected demand."
     },
     "input_ui_change": {
-        "status": "review_required",
-        "note": "Manual setpoint change disarms control."
+        "status": "partial_mapping",
+        "note": "Verified manual temperature holds with expiry and automatic return; no permanent synchronization to all external helpers."
     },
     "input_physical_change": {
-        "status": "review_required",
-        "note": "Manual setpoint change disarms control."
+        "status": "partial_mapping",
+        "note": "Verified physical setpoint changes can create temporary holds; mode changes and ambiguous changes disarm."
     },
     "input_away_offset": {
         "status": "partial_mapping",
@@ -231,8 +232,8 @@ INVENTORY = {
         "note": "Supported input mapping; review policy and protection differences."
     },
     "input_window_open_temperature": {
-        "status": "review_required",
-        "note": "Zero/off semantics not imported; protected Eco default."
+        "status": "partial_mapping",
+        "note": "Optional fixed positive window setback; 0 in Thermal Rhythm means use Eco. Verified coordinator shutdown is a separate choice; do not auto-map AHC zero."
     },
     "input_window_open_temperature_number": {
         "status": "partial_mapping",
@@ -241,8 +242,8 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_window_legacy_restore": {
-        "status": "review_required",
-        "note": "Normal policy recalculated."
+        "status": "partial_mapping",
+        "note": "Recompute live policy after window closure instead of restoring stale device targets."
     },
     "input_is_calibration_enabled": {
         "status": "partial_mapping",
@@ -339,24 +340,24 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_mode_outside_temperature_threshold": {
-        "status": "review_required",
-        "note": "Outdoor preference differs from hard enable threshold."
+        "status": "partial_mapping",
+        "note": "Smoothed outdoor preference and explicit seasonal mode; a hard activation threshold is not identical."
     },
     "input_fallback_outside_temperature_unavailable": {
         "status": "review_required",
         "note": "Unknown outdoor state suspends automatic coordinated demand."
     },
     "input_temperature_off": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Verified demand controller may idle with physical off; ordinary heating uses protected targets. Explicit suspension never sends a new shutdown command."
     },
     "input_mode_room_temperature": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Independent room measurement and explicit demand arbitration; separate AHC activation threshold is not imported."
     },
     "input_mode_room_temperature_threshold": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Independent room target and hysteresis provide demand thresholds; separate AHC threshold still requires review."
     },
     "input_valve_positioning_mode": {
         "status": "partial_mapping",
@@ -383,28 +384,28 @@ INVENTORY = {
         "note": "Explicit manufacturer-supported percentage number required; no keyword guessing."
     },
     "input_action_call_delay": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Bounded acknowledged commands with built-in minimum dispatch spacing; no arbitrary inter-action sleep."
     },
     "input_startup_delay": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Configurable startup grace before explicit zone arming; no automatic restart or uptime integration requirement."
     },
     "input_custom_action": {
         "status": "review_required",
         "note": "Use existing HA automations triggered by native recommendation, mode, reason or maintenance entities; arbitrary imported actions are never executed."
     },
     "input_custom_condition": {
-        "status": "review_required",
-        "note": "Use a reviewed external gate."
+        "status": "partial_mapping",
+        "note": "Reviewed external boolean gate; arbitrary imported conditions are never executed."
     },
     "input_custom_condition_calibration": {
-        "status": "review_required",
-        "note": "Use the reviewed external boolean gate; no arbitrary imported condition execution."
+        "status": "partial_mapping",
+        "note": "Dedicated existing boolean enable entity gates generic/native calibration independently of ordinary heating."
     },
     "input_log_level": {
-        "status": "review_required",
-        "note": "Use native HA logger."
+        "status": "partial_mapping",
+        "note": "Use HA native logger configuration rather than a second logging subsystem."
     }
 }
 
@@ -417,9 +418,28 @@ class ImportPreview:
 def _entity(value):
     if isinstance(value,list) and len(value)==1:
         value=value[0]
-    if not isinstance(value,str) or "." not in value or any(c.isspace() for c in value):
+    if not isinstance(value,str) or re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+",value) is None:
         raise ValueError("invalid entity")
     return value
+
+# Domain restrictions match native selectors. Existing unsupported mappings stay in review.
+ENTITY_DOMAINS={
+    "room_temperature_entity": ("sensor",),
+    "comfort_temperature_entity": ("input_number","number","sensor"),
+    "eco_temperature_entity": ("input_number","number","sensor"),
+    "schedule_selector_entity": ("input_boolean","binary_sensor","input_text","input_select","sensor","input_number"),
+    "guest_entity": ("input_boolean","binary_sensor","timer","switch"),
+    "force_eco_entities": ("input_boolean","binary_sensor","switch"),
+    "window_entities": ("binary_sensor",),
+    "season_entity": ("input_boolean","binary_sensor","switch"),
+}
+
+def _validate_mapping(target,value):
+    domains=ENTITY_DOMAINS.get(target)
+    if domains:
+        values=value if isinstance(value,list) else [value]
+        if len(set(values))!=len(values) or any(v.split(".",1)[0] not in domains for v in values):
+            raise ValueError("invalid entity domain or duplicate entity")
 
 def _convert(value,kind,fahrenheit):
     if kind=="entity":
@@ -540,6 +560,7 @@ def preview_import(text,source):
             if spec["status"]!="supported_mapping":
                 review.append(key+": "+spec["note"])
                 continue
+            _validate_mapping(spec["target"],converted)
             options[spec["target"]]=converted
             mapped.append(key)
         except (ValueError,TypeError,OverflowError):

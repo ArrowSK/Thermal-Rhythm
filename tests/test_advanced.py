@@ -87,3 +87,13 @@ class AdvancedTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 with self.assertRaises(ValueError):
                     preview_import(raw,"climate.test")
+
+    def test_import_wrong_domains_never_become_live_options(self):
+        preview=preview_import(json.dumps({"input_temperature_sensor":"switch.not_a_sensor",
+            "input_windows":["binary_sensor.window","binary_sensor.window"],
+            "input_mode_guest":"bad..entity","input_temperature_comfort":"input_number.comfort"}),"climate.test")
+        self.assertNotIn("room_temperature_entity",preview.options)
+        self.assertNotIn("window_entities",preview.options)
+        self.assertNotIn("guest_entity",preview.options)
+        self.assertEqual(preview.options["comfort_temperature_entity"],"input_number.comfort")
+        self.assertEqual(len(preview.review),3)

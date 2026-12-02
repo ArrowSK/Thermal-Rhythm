@@ -1212,3 +1212,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c._policy().target_c,22)
         states["input_boolean.calibrate"].state="on"
         self.assertNotEqual(c._policy().target_c,22)
+
+    async def test_frost_demand_takes_priority_over_away_shutdown(self):
+        c,states,call=self.make("standalone",heating_demand_control=True,off_when_away=True,
+            presence_entities=["person.test"],room_temperature_entity="sensor.room",frost_after_hours=1,
+            frost_temperature_c=10,heat_activity_entity="binary_sensor.heat_active",space_heating_off_safe=True,season_strategy="heating")
+        states["climate.test"]=climate(10)
+        states["climate.test"].attributes["hvac_modes"]=["off","heat"]
+        states["sensor.room"]=self.room("7")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["binary_sensor.heat_active"]=SimpleNamespace(state="on",last_reported=datetime.now(timezone.utc))
+        c.inputs.absent_since=0
+        with patch("custom_components.thermal_rhythm.controller.monotonic",return_value=4000):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+        self.assertEqual(c.attrs["reason"],"frost_after_absence")
+        self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
+        call.assert_not_awaited()

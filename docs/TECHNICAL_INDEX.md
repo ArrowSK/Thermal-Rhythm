@@ -16,3 +16,5 @@ Use the everyday guides for basic operation. These documents describe implementa
 | Lifecycle and usability | [Reliability](RELIABILITY.md) |
 | Engineering rules | [Architecture](ARCHITECTURE.md), [AGENTS.md](../AGENTS.md) |
 | Security and release gates | [Security and privacy](SECURITY_PRIVACY.md), [Release acceptance](RELEASE_ACCEPTANCE.md) |
+
+For the v0.9 follow-up, see [Shared heating and demand](SHARED_HEATING.md) and [Code review](CODE_REVIEW.md).

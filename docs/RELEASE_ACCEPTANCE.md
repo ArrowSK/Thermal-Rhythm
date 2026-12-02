@@ -17,7 +17,7 @@ The final v0.8 baseline, [a88fd67](https://github.com/ArrowSK/Thermal-Rhythm/com
 | v0.8 localization | English consistency review; other languages and frontend translation architecture remain open. |
 | v0.8 performance | [Reproducible pure-engine benchmark](PERFORMANCE.md); actual Pi4 CPU, RAM, event throughput, storage and long-run measurements outstanding. |
 | CI for exact candidate | All five jobs, including HACS, must pass. Record exact commit and results; no skipped checks. |
-| Shared equipment | Duplicate ownership is blocked. Multi-room shared-boiler demand aggregation is not implemented. Resolve requirement before release, not by implying parity. |
+| Shared equipment | Duplicate ownership is blocked. Opt-in one-boiler room-demand aggregation implemented for verified heating-only topology; physical zoning acceptance pending. See [shared heating](SHARED_HEATING.md). |
 | Migration | Pinned AHC inputs reviewed; actual controller integration, backup, Observe comparison, dependency audit and rollback tested. |
 | Household UX | Ordinary user can adjust temperature, understand temporary hold, pause and resume unaided. Mobile/browser, accessibility and permission checks. |
 | Runtime reliability | Restart persistence, reload/unload, failed command, stale sensors, backup transfer, delivery and long-duration tests. |

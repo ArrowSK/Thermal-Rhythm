@@ -10,7 +10,7 @@ GUIDES = [
     "README.md", "SECURITY.md", "docs/USER_GUIDE.md", "docs/GETTING_STARTED.md",
     "docs/SETTINGS_GUIDE.md", "docs/TROUBLESHOOTING.md", "docs/MIGRATION_GUIDE.md",
     "docs/TECHNICAL_INDEX.md", "docs/SECURITY_PRIVACY.md", "docs/RELEASE_ACCEPTANCE.md",
-    "docs/PERFORMANCE.md",
+    "docs/PERFORMANCE.md", "docs/SHARED_HEATING.md", "docs/CODE_REVIEW.md",
 ]
 
 def main():

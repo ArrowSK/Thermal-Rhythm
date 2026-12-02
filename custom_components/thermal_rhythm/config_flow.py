@@ -536,9 +536,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 errors["heating_demand_control"]="demand_control_configuration"
             if user_input["off_when_away"] and (not coordinated or not user_input["presence_entities"]):
                 errors["off_when_away"]="away_shutdown_configuration"
-            if user_input["window_open_action"]=="off" and not coordinated:
+            if user_input["window_open_action"]=="off" and not coordinated or user_input["window_open_action"]=="setback" and mode!="heating":
                 errors["window_open_action"]="demand_control_configuration"
-            if 0<user_input["window_setback_c"]<5 or user_input["window_setback_c"]>c:
+            if not isfinite(user_input["window_setback_c"]) or not 0<=user_input["window_setback_c"]<=c or 0<user_input["window_setback_c"]<5:
                 errors["window_setback_c"]="invalid_window_setback"
             if mode!="heating" or demand_control:
                 if not user_input.get("room_temperature_entity"):

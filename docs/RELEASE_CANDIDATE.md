@@ -19,7 +19,7 @@ Use HA 2026.11.0 with simulated devices and a separate configuration directory. 
 | Unknown sensor or equipment state | No unsafe automatic start. Acknowledge and inspect, not repeated retries. |
 | Heating/cooling conflict | Preserve changeover and independent proof checks; surface a critical incident even if temperature is also outside the protected range. |
 | Manual adjustment | Verified settled setpoint creates a temporary hold; expired hold returns to current schedule. Uncertain change disarms. |
-| Shared equipment in two scopes | Refuse competing ownership. Shared-boiler aggregation is not implemented. |
+| Shared equipment in two scopes | Refuse competing ownership; optional shared-boiler room demand is aggregated inside one verified scope. |
 | Notification service failure | Climate loop continues. No blind resend; record uncertainty. |
 | AHC import and rollback | Original external automation untouched. Import and rollback remain Observe; stable recommendation entity ID and unrelated options retained. Stale review rejected. |
 | Non-admin and read-only users | Native HA permissions enforced; admin configuration inaccessible. |
@@ -43,4 +43,4 @@ If unexpected operation, ambiguous feedback, unsupported controls or unacceptabl
 
 Restore the previous controller only when there is no competing writer. Roll back imported options in Observe or restore the verified HA backup if required. Retain the original controller, manufacturer integration and entity IDs. Confirm the original target, mode and physical response. Do not delete the working configuration as a troubleshooting shortcut.
 
-Do not publish or submit to the catalogue while safety-relevant gaps remain. Report physical-device and household acceptance separately from automated CI. Outstanding shared-source aggregation and full AHC parity need explicit scope decisions rather than silent removal.
+Do not publish or submit to the catalogue while safety-relevant gaps remain. Report physical-device and household acceptance separately from automated CI. Shared-source aggregation is implemented for a restricted verified topology. Full AHC semantic parity and remaining scope differences need explicit decisions rather than silent removal.

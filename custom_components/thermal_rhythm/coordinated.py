@@ -258,7 +258,7 @@ class CoordinatedScope:
             deadband=o["hvac_deadband_c"],tolerance=o["demand_tolerance_c"],
             margin=o["opposite_season_margin_c"],lower=lower if o["pet_guard"] else None,
             upper=upper if o["pet_guard"] else None,
-            ventilating=plan.reason in ("window_open","suspected_ventilation") and o["window_open_action"]!="setback",
+            ventilating=plan.reason in ("window_open","suspected_ventilation") and not (o["window_open_action"]=="setback" and o["equipment_mode"]=="heating"),
             heat_enabled=heat_enabled,cool_enabled=cool_enabled) if valid else HVACAdvice("idle","invalid_scope_inputs")
         if self.o["shared_heat_room_entities"]:
             # Refresh all room evidence even when a season or policy blocks heating.
@@ -270,7 +270,7 @@ class CoordinatedScope:
                 if any(r["status"]!="normal" for r in self.shared_rooms.values()):
                     advice=shared_advice
         if (valid and o["off_when_away"] and self.zone.inputs.household_home is False
-                and plan.reason in ("away","window_open","suspected_ventilation","frost_after_absence")
+                and plan.reason in ("away","window_open","suspected_ventilation")
                 and advice.reason not in ("protected_low","protected_high")):
             advice=HVACAdvice("idle","away_shutdown")
         return advice,heat_targets,cool_targets,valid

@@ -136,6 +136,7 @@ class ZoneController:
 
     def _policy(self, *, apply_rhythm=True):
         o = self.options
+        heat_policy=self.coordinator is None or (o["equipment_mode"]=="heating" and (o["heating_demand_control"] or o["shared_heat_room_entities"]))
         if o["schedule_entities"]:
             scheduled=self.inputs.schedule()
         elif o.get("schedule_entity"):
@@ -178,19 +179,19 @@ class ZoneController:
             if target is None or not 5<=target<=40:
                 return Policy(None,"window_temperature_unknown",False)
             plan=Policy(target,"window_open",True)
-        if plan.reason=="away" and o["away_offset_c"]>0 and self.coordinator is None:
+        if plan.reason=="away" and o["away_offset_c"]>0 and heat_policy:
             schedule_away=o["away_schedule_offset"] and scheduled is True and self.inputs.household_home is False
             room_away=o["away_room_offset"] and self.inputs.room_home is False and self.inputs.room_gate is True and (self.inputs.household_home is True or o["away_room_ignore_people"] and self.inputs.household_home is False)
             if schedule_away or room_away:
                 plan=Policy(max(5,comfort-o["away_offset_c"]),"away",True)
-        if self.coordinator is None and o.get("force_max_entity") and self.inputs.boolean(o["force_max_entity"]) is True and plan.reason in ("comfort_schedule","adaptive_rhythm","forced_comfort"):
+        if heat_policy and o.get("force_max_entity") and self.inputs.boolean(o["force_max_entity"]) is True and plan.reason in ("comfort_schedule","adaptive_rhythm","forced_comfort"):
             # Force maximum remains a temperature request, not a valve override.
             state=self.hass.states.get(self.source)
             maximum=finite_number(state.attributes.get("max_temp")) if state else None
             if maximum is not None:
                 maximum=TemperatureConverter.convert(maximum,self.unit,UnitOfTemperature.CELSIUS)
                 plan=Policy(min(o["force_max_temperature_c"],maximum),"force_max",True)
-        if plan.reason=="away" and self.coordinator is None and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
+        if plan.reason=="away" and heat_policy and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
             plan=Policy(o["frost_temperature_c"],"frost_after_absence",True)
         if inferred and plan.reason == "window_open":
             plan = Policy(plan.target_c, "suspected_ventilation", plan.permits_write)

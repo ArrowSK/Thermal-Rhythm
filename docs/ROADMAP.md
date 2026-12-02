@@ -81,3 +81,7 @@ The v0.7 technical suite passed on f5570eab (103 unit, 67 simulated HA, 5 real r
 ## v0.9 release-candidate checkpoint
 
 Feature freeze: fix verified defects, preserve working behaviour and expand acceptance evidence. The v0.8 baseline passed all five CI jobs on a88fd67. The v0.9 candidate corrects scoped thermal trend direction, keeps critical physical conflicts visible during protection incidents, rejects stale import reviews, prevents old configuration instances from dispatching new commands and pins existing CI actions to the tested revisions. Added real HA import/rollback, permissions, dashboard preservation and storage checks, plus simulated pause and storage-failure regressions. See [release candidate checklist](RELEASE_CANDIDATE.md). Physical compatibility, shared-boiler demand aggregation, household/browser trials, representative hardware performance and end-to-end migration remain open; no production installation or release tag.
+
+## v0.9 follow-up — remaining functional gaps and engineering review
+
+Shared-boiler demand implemented for a verified single-source heating-only topology with read-only local room thermostats. Additional guarded heating demand, away shutdown, fixed window setback, startup grace and independent calibration enable are opt-in. The production hygiene guard is enforced in CI; see [code review](CODE_REVIEW.md) and [AHC inventory](AHC_PARITY.md). Existing engine and single-writer safety contract remain. Residual parity and physical acceptance remain open; no production installation or release tag.

@@ -6,6 +6,8 @@
 - Prevent stale configuration instances from sending new automatic commands during reload and reject stale AHC import reviews.
 - Extend simulated pause, storage and control regression tests and real HA import/rollback, permission, dashboard and persistence tests.
 - Pin existing CI actions to revisions recorded in the passing v0.8 run. Preserve existing tests, integration interfaces and defaults.
+- Add opt-in shared-boiler room-demand aggregation, native guarded heating demand, away shutdown, fixed window setback, startup grace and independent calibration gate.
+- Remove missing-registry fail-open shortcut, replace dynamic HA reference discovery, harden incident persistence and AHC entity mapping; enforce production-hygiene checks.
 - Add isolated candidate acceptance and first-install rollback checklist. No public release, catalogue submission or production installation.
 
 ## 0.8.0 — Documentation, security and release preparation (unreleased)
