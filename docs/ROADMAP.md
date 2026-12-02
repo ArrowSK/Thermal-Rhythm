@@ -46,3 +46,7 @@ See [equipment resilience and air circulation](RESILIENCE.md) for the proposed f
 ## v0.4.1 acceptance
 
 Verify failure grace, power restoration, notify-only default, manual approval, confirmed isolation, no-start on stale evidence, essential targets, interlock ownership, verified shutdown and manual rearm on recovery. Physical hardware and common-mode failures require later validation; no automatic recovery after HA restart.
+
+## v0.5 implementation and outstanding gates
+
+AHC 5.5.10 inventory, advanced policy inputs, heating-only helper bridge, Observe import and snapshot rollback implemented. The full parity milestone remains open: calibration, valve positioning/liming, native controller adapters, per-day adjustments, detailed away modes, automatic dependency discovery and end-to-end migration/rollback testing are unresolved. See AHC_PARITY.md. No production installation.

@@ -21,6 +21,14 @@
   "options": {
     "step": {
       "init": {
+        "title": "Thermal Rhythm",
+        "menu_options": {
+          "settings": "Climate settings",
+          "import_ahc": "Import Advanced Heating Control",
+          "rollback_import": "Rollback previous import"
+        }
+      },
+      "settings": {
         "title": "Heating settings",
         "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold and season still suspend writes. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation. Backup control requires verified independent hardware transfer evidence, not an assumed or software-only off state. Default is notify-only.",
         "data": {
@@ -136,6 +144,27 @@
           "responsive_threshold_c": "Responsive heating deficit threshold (°C)",
           "season_invert": "Invert seasonal enable signal"
         }
+      },
+      "import_ahc": {
+        "title": "AHC import preview",
+        "description": "Paste the JSON representation of an AHC automation or its Blueprint input mapping. No existing automation will be edited.",
+        "data": {
+          "ahc_json": "AHC JSON"
+        }
+      },
+      "review_import": {
+        "title": "Review import",
+        "description": "Mapped: {mapped}\n\nRequires review: {review}\n\nImport remains Observe only.",
+        "data": {
+          "confirm": "Apply mapped settings in Observe Mode"
+        }
+      },
+      "rollback_import": {
+        "title": "Restore previous Thermal Rhythm options",
+        "description": "Restores the last local snapshot in Observe Mode; never edits AHC.",
+        "data": {
+          "confirm": "Restore snapshot"
+        }
       }
     },
     "error": {
@@ -171,7 +200,11 @@
       "compatibility_required": "Choose a dedicated output helper and verify the external control contract.",
       "compatibility_heating_only": "The v0.5 helper bridge is heating-only and cannot control backups.",
       "feedback_loop": "The output helper cannot also be a policy input.",
-      "proximity_pair_required": "Select both distance and direction sensors."
+      "proximity_pair_required": "Select both distance and direction sensors.",
+      "invalid_ahc_json": "Enter valid AHC JSON."
+    },
+    "abort": {
+      "no_import_snapshot": "No previous import snapshot."
     }
   }
 }

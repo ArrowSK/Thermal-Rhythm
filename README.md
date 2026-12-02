@@ -2,7 +2,7 @@
 
 Adaptive climate management for Home Assistant.
 
-**Development preview v0.4.1 — not ready for installation or production use.** No installation is planned before v1.0.
+**Development preview v0.5.0 — not ready for installation or production use.** No installation is planned before v1.0.
 
 Thermal Rhythm aims to extend the functionality of Advanced Heating Control with adaptive daily temperature curves, household presence, protected Eco and Pet Guard, and coordinated heating and cooling. It is designed to work with existing climate entities, including boilers, radiator valves, heat pumps and air conditioners, without replacing manufacturer integrations.
 
@@ -20,14 +20,15 @@ Thermal Rhythm aims to extend the functionality of Advanced Heating Control with
 - Optional cooling-only, combined and reversible shared-scope control with independent cooling curves, outdoor-aware seasonal demand, deadband, confirmed-off changeover and configurable compressor protection.
 - Optional cooling device profiles using native fan/swing/preset actions or a verified discrete existing script. Heating-only control is unchanged.
 - Equipment health, independent fault and power monitoring, native diagnostic alerts, and optional guarded secondary heating/cooling. Backup policy defaults to notify-only; active transfer requires independent hardware interlock evidence and suitable unattended equipment.
+- Advanced policy inputs and a version-pinned AHC import preview / local rollback. Full parity remains open.
 - One shared reference temperature per scope; multi-room demand aggregation and external controller adapters remain future work. No direct boiler/relay control.
 
 Before any future test installation, disable other controllers for the same climate entity. Ownership outside Thermal Rhythm cannot be guaranteed or discovered automatically in this version. Never install on production before v1.0.
 
-## Planned modes
+## Operating modes
 
 - **Standalone:** manage supported existing climate entities.
-- **Compatibility:** pass targets through supported controller interfaces.
+- **Compatibility:** experimental dedicated heating target helper bridge; downstream controller remains sole equipment writer.
 - **Observe:** evaluate decisions without sending equipment commands.
 
 ## Distribution and updates
@@ -44,6 +45,8 @@ python -m unittest discover -s tests -v
 ```
 
 See [roadmap](docs/ROADMAP.md), [architecture](docs/ARCHITECTURE.md) and [heating control](docs/HEATING.md) and [adaptive rhythm and protection](docs/RHYTHM.md), and [environment and HVAC coordination](docs/ENVIRONMENT.md) and [cooling and shared scope](docs/COORDINATION.md) and [resilience](docs/RESILIENCE.md).
+
+See [AHC inventory](docs/AHC_PARITY.md) and [Compatibility and migration](docs/COMPATIBILITY.md).
 
 ## Safety
 

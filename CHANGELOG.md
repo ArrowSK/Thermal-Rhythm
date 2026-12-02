@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — Development milestone (unreleased)
+
+- Add advanced schedule and occupancy inputs, guest/party/force Eco, dynamic temperatures, proximity and partial frost/responsive policies.
+- Add heating-only dedicated helper compatibility mode with explicit arming.
+- Add version-pinned AHC migration inventory, Observe-only JSON import preview and local options rollback.
+- Full AHC parity and device-specific adapters remain open.
+
 ## 0.4.1 — Development milestone (unreleased)
 
 - Add independent primary/backup equipment health diagnostics, power restoration grace and fault alerts.

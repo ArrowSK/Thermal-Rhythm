@@ -12,6 +12,7 @@ from .rhythm import smooth_target
 from .coordination import scope_devices
 from .coordinated import conflicts
 from .resilience import backup_devices
+from .migration import preview_import
 
 def _temperature():
     return vol.All(vol.Coerce(float), vol.Range(min=5, max=40))
@@ -99,6 +100,42 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
+        return self.async_show_menu(step_id="init",menu_options=["settings","import_ahc","rollback_import"])
+
+    async def async_step_import_ahc(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            try:
+                self._import_preview=preview_import(user_input["ahc_json"],self.config_entry.data[CONF_CLIMATE])
+                return await self.async_step_review_import()
+            except ValueError:
+                errors["ahc_json"]="invalid_ahc_json"
+        return self.async_show_form(step_id="import_ahc",data_schema=vol.Schema({
+            vol.Required("ahc_json"):selector.TextSelector(selector.TextSelectorConfig(multiline=True))}),errors=errors)
+
+    async def async_step_review_import(self,user_input=None):
+        preview=self._import_preview
+        if user_input is not None and user_input.get("confirm"):
+            current=dict(self.config_entry.options)
+            snapshot={k:v for k,v in current.items() if k!="_import_rollback"}
+            result={**current,**preview.options,"control_mode":"observe","_import_rollback":snapshot,
+                "migration_review":list(preview.review)}
+            return self.async_create_entry(title="",data=result)
+        return self.async_show_form(step_id="review_import",data_schema=vol.Schema({
+            vol.Required("confirm",default=False):selector.BooleanSelector()}),
+            description_placeholders={"mapped":"; ".join(preview.mapped) or "None",
+                "review":"; ".join(preview.review) or "None"})
+
+    async def async_step_rollback_import(self,user_input=None):
+        snapshot=self.config_entry.options.get("_import_rollback")
+        if not isinstance(snapshot,dict):
+            return self.async_abort(reason="no_import_snapshot")
+        if user_input is not None and user_input.get("confirm"):
+            return self.async_create_entry(title="",data={**snapshot,"control_mode":"observe"})
+        return self.async_show_form(step_id="rollback_import",data_schema=vol.Schema({
+            vol.Required("confirm",default=False):selector.BooleanSelector()}))
+
+    async def async_step_settings(self, user_input=None):
         entry = self.config_entry
         values = {**DEFAULTS, **entry.data, **entry.options}
         if "eco_temperature_c" not in entry.options:
@@ -245,6 +282,6 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
                 errors["equipment_mode"]="ownership_conflict"
             if not errors:
-                return self.async_create_entry(title="", data=user_input)
+                return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
-        return self.async_show_form(step_id="init", data_schema=_options_schema(values), errors=errors)
+        return self.async_show_form(step_id="settings", data_schema=_options_schema(values), errors=errors)
