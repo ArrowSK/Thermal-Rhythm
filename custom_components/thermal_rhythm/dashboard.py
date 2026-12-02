@@ -32,7 +32,7 @@ def dashboard_spec(hass):
         control=entity("switch","heating_control")
         resume=entity("button","resume_adaptive")
         overview.append({"type":"custom:thermal-rhythm-household-card",
-            "name":entry.title,"indoor":indoor,"status":status,"heat":target,
+            "name":entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
             "cool":cool,"master":master,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
@@ -83,5 +83,5 @@ def dashboard_spec(hass):
         {"title":"History","path":"history","icon":"mdi:chart-line","cards":history or [{"type":"markdown","content":"No temperature history yet."}]},
         {"title":"Health","path":"health","icon":"mdi:shield-check","cards":health or [{"type":"markdown","content":"No loaded zone health entities."}]},
         {"title":"Equipment","path":"equipment","icon":"mdi:devices","cards":equipment},
-        {"title":"Configuration","path":"configuration","icon":"mdi:cog",
+        {"title":"Configuration","path":"configuration","icon":"mdi:cog","type":"panel",
          "cards":[{"type":"custom:thermal-rhythm-admin-card"}]}]}
