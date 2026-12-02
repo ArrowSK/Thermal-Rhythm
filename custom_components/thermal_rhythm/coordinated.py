@@ -17,7 +17,7 @@ from .engine import finite_number
 from .heating import same
 from .resilience import backup_devices, essential_target
 from .failover import Failover
-from .rhythm import parse_anchor, protected_target, smooth_target
+from .rhythm import parse_anchor, protected_target, resolve_primary_step, smooth_target
 from .shared_heat import Room, aggregate_heat, compatible as shared_heat_compatible
 from .activation import restrict_demand
 
@@ -162,7 +162,8 @@ class CoordinatedScope:
         unit=self.zone.unit
         cv=lambda value: TemperatureConverter.convert(value,UnitOfTemperature.CELSIUS,unit)
         return protected_target(cv(requested) if requested is not None else None,
-            attrs.get("min_temp"),attrs.get("max_temp"),attrs.get("target_temp_step"),
+            attrs.get("min_temp"),attrs.get("max_temp"),resolve_primary_step(
+                attrs.get("target_temp_step"), self.o.get("primary_step_c") if entity == self.zone.source else None, unit),
             lower=cv(lower),upper=cv(upper),available=state is not None and state.state not in ("unknown","unavailable"))
 
     def _read_shared_rooms(self):

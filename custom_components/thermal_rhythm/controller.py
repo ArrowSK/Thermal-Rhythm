@@ -31,7 +31,7 @@ from .policy_inputs import PolicyInputs
 from .advanced import bounded_adjustment, adjusted_temperatures
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy, same
-from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
+from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, resolve_primary_step, smooth_target
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -295,7 +295,7 @@ class ZoneController:
         requested = convert(plan.target_c) if plan.target_c is not None else None
         guard = self.options["pet_guard"]
         return protected_target(requested, attrs.get("min_temp"), attrs.get("max_temp"),
-            attrs.get("target_temp_step"),
+            resolve_primary_step(attrs.get("target_temp_step"), self.options.get("primary_step_c"), unit),
             lower=convert(self.options["protected_min_c"]) if guard else None,
             upper=convert(self.options["protected_max_c"]) if guard else None,
             available=state is not None and state.state not in ("unknown", "unavailable"))

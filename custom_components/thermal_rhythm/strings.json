@@ -269,7 +269,11 @@
           "activation_policy": "Optional activation thresholds (coordinated control only)",
           "activation_outdoor_threshold_c": "Outdoor activation threshold (°C)",
           "activation_room_threshold_c": "Room activation threshold (°C)",
-          "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season"
+          "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season",
+          "primary_step_c": "Primary thermostat temperature step (°C)"
+        },
+        "data_description": {
+          "primary_step_c": "Only needed if your primary thermostat does not report its step. Enter its supported increment; 0.5 °C is a common starting point. Check your thermostat before enabling automatic control."
         }
       },
       "import_ahc": {
@@ -549,18 +553,19 @@
       },
       "quick_setup": {
         "title": "Start here — essentials",
-        "description": "Choose the heating and cooling equipment, room and outdoor sensors, comfort temperatures, people and optional pet limits. Existing schedules and advanced settings are preserved. Saving reloads this zone and may pause automatic control; it does not arm equipment.",
+        "description": "Connect the equipment and sensors, then choose comfort temperatures and optional household and pet settings. Saving reloads this zone and may pause automatic control; it does not arm equipment.",
         "data": {
-          "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
-          "additional_cooling_entities": "Additional cooling devices in this shared scope",
-          "room_temperature_entity": "Independent room temperature sensor (optional)",
+          "equipment_mode": "How does this zone heat and cool?",
+          "additional_cooling_entities": "Air conditioners for this zone",
+          "room_temperature_entity": "Room temperature sensor",
           "outdoor_temperature_entity": "Outdoor temperature sensor (optional)",
-          "reference_temperature_c": "Comfort temperature (°C)",
-          "cool_comfort_c": "Cooling comfort (°C)",
+          "reference_temperature_c": "Preferred heating temperature (°C)",
+          "cool_comfort_c": "Preferred cooling temperature (°C)",
           "presence_entities": "Household presence",
           "pet_guard": "Pet Guard — enforce protected setpoint range",
           "protected_min_c": "Protected minimum (°C)",
-          "protected_max_c": "Protected maximum (°C)"
+          "protected_max_c": "Protected maximum (°C)",
+          "primary_step_c": "Heating thermostat temperature step (°C)"
         },
         "data_description": {
           "equipment_mode": "Choose combined if a boiler heats and a separate air conditioner cools.",
@@ -569,7 +574,8 @@
           "outdoor_temperature_entity": "Used for weather-aware settings; leave empty if not needed.",
           "reference_temperature_c": "Your preferred heating comfort temperature.",
           "cool_comfort_c": "Your preferred cooling comfort temperature.",
-          "pet_guard": "Keeps automatic targets within your chosen limits; it does not guarantee room temperature."
+          "pet_guard": "Keeps automatic targets within your chosen limits; it does not guarantee room temperature.",
+          "primary_step_c": "Only needed if your primary thermostat does not report its step. Enter its supported increment; 0.5 °C is a common starting point. Check your thermostat before enabling automatic control."
         }
       },
       "more_options": {

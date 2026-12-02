@@ -33,6 +33,7 @@ DEFAULTS = {
     "window_max_minutes": 30,
     "outdoor_max_age_minutes": 120,
     "equipment_mode": "heating",
+    "primary_step_c": None,
     "additional_heating_entities": [],
     "shared_heat_room_entities": [],
     "shared_heat_verified": False,

@@ -57,3 +57,16 @@ class ProtectionTests(unittest.TestCase):
         self.assertEqual(monitor_temperature(22,61,60,19.5,27).status,"sensor_stale")
         self.assertEqual(monitor_temperature(None,0,60,19.5,27).status,"sensor_unavailable")
         self.assertIsNone(monitor_temperature(22,61,60,19.5,27).low)
+
+class ConfiguredStepTests(unittest.TestCase):
+    def test_device_step_takes_precedence(self):
+        from custom_components.thermal_rhythm.rhythm import resolve_primary_step
+        self.assertEqual(resolve_primary_step(1, 0.5, '°C'), 1)
+        self.assertEqual(resolve_primary_step(0, 0.5, '°C'), 0)
+
+    def test_missing_step_needs_user_choice_and_converts_units(self):
+        from custom_components.thermal_rhythm.rhythm import resolve_primary_step
+        self.assertIsNone(resolve_primary_step(None, None, '°C'))
+        self.assertEqual(resolve_primary_step(None, 0.5, '°C'), 0.5)
+        self.assertAlmostEqual(resolve_primary_step(None, 0.5, '°F'), 0.9)
+        self.assertIsNone(resolve_primary_step(None, 0.5, 'K'))

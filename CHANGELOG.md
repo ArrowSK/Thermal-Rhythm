@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4 — Clearer setup and thermostat step
+
+- Put equipment first in essentials and replace technical equipment-mode names with plain language.
+- Allow the user to enter a supported temperature step for the primary thermostat when the device does not report one; 0.5 °C is suggested. Device-reported steps take precedence, and no step is assumed for existing settings.
+- This is an Observe-mode test prerelease; the user-entered step must match the thermostat before enabling automatic control.
+
 ## 0.9.3 — Dashboard clarity test release
 
 - Clarify monitoring, season-helper and alert descriptions and provide expandable explanations.

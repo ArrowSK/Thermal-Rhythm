@@ -100,7 +100,11 @@ def _options_schema(values,hass=None):
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
     for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
-    fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = vol.In(["heating","cooling","combined","reversible"])
+    fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
+        {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
+        {"value":"combined","label":"Separate heating and cooling devices"}, {"value":"reversible","label":"One device for heating and cooling"}]))
+    marker = vol.Optional("primary_step_c", default=values["primary_step_c"]) if values.get("primary_step_c") is not None else vol.Optional("primary_step_c", description={"suggested_value": 0.5})
+    fields[marker] = vol.All(vol.Coerce(float), vol.Range(min=0.1, max=5))
     fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round","suspended"])
     fields[vol.Required("activation_policy",default=values["activation_policy"])]=selector.SelectSelector(
         selector.SelectSelectorConfig(options=[
@@ -351,7 +355,7 @@ SETTINGS_GROUPS = {
 }
 
 QUICK_SETUP_FIELDS = (
-    "equipment_mode", "additional_cooling_entities", "room_temperature_entity",
+    "equipment_mode", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
     "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c",
     "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
 )
@@ -362,7 +366,7 @@ def _section_fields(section):
 def _section_schema(values,section,hass=None):
     fields=_options_schema(values,hass).schema
     keys=_section_fields(section)
-    return vol.Schema({key:validator for key,validator in fields.items() if key.schema in keys})
+    return vol.Schema({key:validator for name in keys for key,validator in fields.items() if key.schema == name})
 
 def _merge_section(values,section,submitted):
     # Clearing an optional selector removes its prior value, not other sections.
