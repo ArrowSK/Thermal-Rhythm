@@ -443,7 +443,7 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init",menu_options=["quick_setup","import_ahc","more_options"])
+        return self.async_show_menu(step_id="init",menu_options=["quick_setup","import_ahc","rollback_import","more_options"])
 
     async def async_step_quick_setup(self,user_input=None):
         return await self.async_step_settings(user_input,section="quick_setup")

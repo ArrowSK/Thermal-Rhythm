@@ -111,7 +111,7 @@ async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:Hom
     await setup_zone(hass,e)
     flow=await hass.config_entries.options.async_init(e.entry_id)
     assert "quick_setup" in flow["menu_options"]
-    assert set(flow["menu_options"])=={"quick_setup","import_ahc","more_options"}
+    assert set(flow["menu_options"])=={"quick_setup","import_ahc","rollback_import","more_options"}
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
     assert flow["step_id"]=="quick_setup"
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
