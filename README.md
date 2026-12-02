@@ -1,12 +1,33 @@
-# Thermal Rhythm
+<div align="center">
+  <img src="custom_components/thermal_rhythm/brand/icon.png" alt="Thermal Rhythm logo — a warm temperature curve and cool protection boundary" width="128" height="128">
 
-Adaptive climate management for Home Assistant.
+  <h1>Thermal Rhythm</h1>
+  <p><strong>Your home has a rhythm. Its climate should follow it.</strong></p>
+  <p>Adaptive heating and cooling for Home Assistant.</p>
 
-**Development preview — v0.8.0. Not released or ready for production installation.** The first approved installation is planned for v1.0.
+  <p>
+    <a href="https://github.com/ArrowSK/Thermal-Rhythm/actions/workflows/validate.yml"><img alt="Validation workflow status" src="https://github.com/ArrowSK/Thermal-Rhythm/actions/workflows/validate.yml/badge.svg?branch=main"></a>
+    <a href="https://github.com/ArrowSK/Thermal-Rhythm/blob/main/CHANGELOG.md"><img alt="Development version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FArrowSK%2FThermal-Rhythm%2Fmain%2Fcustom_components%2Fthermal_rhythm%2Fmanifest.json&amp;query=%24.version&amp;label=Development&amp;color=64748b&amp;style=flat-square"></a>
+    <a href="https://github.com/ArrowSK/Thermal-Rhythm/blob/main/hacs.json"><img alt="Minimum Home Assistant version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FArrowSK%2FThermal-Rhythm%2Fmain%2Fhacs.json&amp;query=%24.homeassistant&amp;label=Home%20Assistant%20%E2%89%A5&amp;color=18bcf2&amp;style=flat-square&amp;logo=homeassistant"></a>
+    <a href="https://github.com/ArrowSK/Thermal-Rhythm/blob/main/hacs.json"><img alt="HACS integration layout" src="https://img.shields.io/badge/HACS-Integration-41bdf5?style=flat-square"></a>
+    <a href="https://github.com/ArrowSK/Thermal-Rhythm/blob/main/LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/ArrowSK/Thermal-Rhythm?style=flat-square&amp;color=64748b"></a>
+  </p>
+
+  <p>
+    <a href="docs/USER_GUIDE.md">User guide</a> ·
+    <a href="docs/GETTING_STARTED.md">Getting started</a> ·
+    <a href="docs/SETTINGS_GUIDE.md">Settings</a> ·
+    <a href="docs/ROADMAP.md">Roadmap</a> ·
+    <a href="https://github.com/ArrowSK/Thermal-Rhythm/issues">Issues</a>
+  </p>
+</div>
+
+> [!IMPORTANT]
+> **Development preview.** Thermal Rhythm is not released or ready for production installation. The first approved installation is planned for v1.0. A passing validation workflow does not imply catalogue admission or physical equipment acceptance.
 
 Thermal Rhythm helps your home follow a comfortable daily temperature routine. It works through your existing Home Assistant thermostats and compatible climate devices, rather than replacing their manufacturer integrations. You can start with one radiator or boiler, and add cooling, presence, pet protection and other features as needed.
 
-## What it does
+## Features at a glance
 
 - Adjusts recommended temperatures for the time of day, household presence and selected schedules.
 - Supports gradual morning and evening temperature transitions, including external wake-up and bedtime helpers.
@@ -17,7 +38,7 @@ Thermal Rhythm helps your home follow a comfortable daily temperature routine. I
 
 The household-facing **Climate Control** dashboard is separate from the administrator's configuration panel. Routine operation does not send push notifications. Selected Companion App and Telegram destinations can receive confirmed incidents.
 
-## Start here
+## Documentation
 
 | I want to… | Read |
 |---|---|
