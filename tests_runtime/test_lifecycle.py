@@ -1,0 +1,112 @@
+"""Real HA lifecycle, entity registry, websocket permissions and service tests."""
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from homeassistant.const import Platform
+from homeassistant.components.climate import ClimateEntityFeature
+
+DOMAIN="thermal_rhythm"
+
+def source(hass,entity="climate.test"):
+    hass.states.async_set(entity,"heat",{"temperature":22,"current_temperature":21,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+
+def entry(hass,entity="climate.test",mode="observe"):
+    e=MockConfigEntry(domain=DOMAIN,title="Test room",
+        data={"climate_entity":entity,"reference_temperature_c":22},
+        options={"control_mode":mode,"resilience_notifications":False})
+    e.add_to_hass(hass)
+    return e
+
+def entity(hass,e,domain,suffix):
+    return er.async_get(hass).async_get_entity_id(domain,DOMAIN,f"{e.entry_id}_{suffix}")
+
+async def setup_zone(hass,e):
+    assert await hass.config_entries.async_setup(e.entry_id)
+    await hass.async_block_till_done()
+
+async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    target=entity(hass,e,"sensor","recommended_temperature")
+    status=entity(hass,e,"sensor","household_status")
+    assert target and status
+    assert hass.states.get(target).state=="22"
+    assert hass.states.get(status).state=="Monitoring only"
+    assert entity(hass,e,"switch","heating_control") is None
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert entity(hass,e,"sensor","recommended_temperature")==target
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
+
+async def test_master_native_switch_pause_and_reload(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass,mode="standalone")
+    await setup_zone(hass,e)
+    master=hass.data["thermal_rhythm_master"]
+    switch=master.entity.entity_id
+    control=entity(hass,e,"switch","heating_control")
+    assert hass.states.get(switch).state=="on"
+    assert hass.states.get(control).state=="off"
+    await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(switch).state=="off"
+    assert not e.runtime_data.arm()
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert not e.runtime_data.master_enabled
+    assert not e.runtime_data.active_guard.armed
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/dashboard_spec"})
+    result=await client.receive_json()
+    assert result["success"],result
+    config=result["result"]
+    assert config["title"]=="Climate Control"
+    assert config["views"][0]["path"]=="overview"
+    path="thermal-rhythm-climate"
+    await client.send_json_auto_id({"type":"lovelace/dashboards/create","url_path":path,"title":"Climate Control","require_admin":False})
+    result=await client.receive_json()
+    assert result["success"],result
+    await client.send_json_auto_id({"type":"lovelace/config/save","url_path":path,"config":config})
+    result=await client.receive_json()
+    assert result["success"],result
+    await client.send_json_auto_id({"type":"lovelace/config","url_path":path})
+    result=await client.receive_json()
+    assert result["success"],result
+    assert result["result"]==config
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_two_independent_observers(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.second")
+    a=entry(hass)
+    b=entry(hass,"climate.second")
+    await setup_zone(hass,a)
+    await setup_zone(hass,b)
+    master=hass.data["thermal_rhythm_master"]
+    assert len(master.zones)==2
+    assert a.runtime_data.source!=b.runtime_data.source
+    await master.set_enabled(False)
+    await hass.async_block_till_done()
+    assert not a.runtime_data.arm()
+    assert not b.runtime_data.arm()
+    assert await hass.config_entries.async_unload(a.entry_id)
+    assert len(master.zones)==1
+    assert await hass.config_entries.async_unload(b.entry_id)
+    assert not master.zones

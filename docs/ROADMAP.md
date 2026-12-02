@@ -69,3 +69,7 @@ Opt-in manual hold implementation and seasonal gate selection; see MANUAL_OVERRI
 ## v0.6.2 development implementation
 
 Native global persistent pause gate, household Lovelace dashboard generator, per-zone persistent incident lifecycle, Companion/Telegram routing, local acknowledgement/snooze and tests. Dashboard creation is one explicit administrator action; never overwrite existing dashboards. Full HA runtime, notification delivery, permissions and lifecycle validation remain v0.7 gates. See DASHBOARD_NOTIFICATIONS.md.
+
+## v0.7 reliability and usability
+
+Household interface refinement and fail-closed evaluation/ownership improvements, plus an official HA 2026.11.0 fixture-based runtime test job. See RELIABILITY.md for acceptance and remaining restrictions. Independent zones may coexist; shared equipment across separately controlled scopes is rejected rather than implementing an unsafe demand aggregation shortcut. No production installation.

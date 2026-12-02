@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — Reliability and household usability (unreleased)
+
+- Simplify household dashboard, use plain-language status, separate native equipment controls, and restrict everyday thermostat dial to verified manual-override configuration.
+- Fail closed on unexpected control evaluation errors; isolate entity listeners and recheck ownership at dispatch boundaries.
+- Add official pinned HA runtime fixtures and lifecycle, native switch, registry, dashboard and multiple-zone tests in CI.
+- No production installation; shared-source room demand aggregation and physical-device verification remain release gates.
+
 ## 0.6.2 — Household dashboard and smart notifications (unreleased)
 
 - Global persistent automatic-control switch, explicit zone rearm, monitoring remains active.
