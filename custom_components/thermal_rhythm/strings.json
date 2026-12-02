@@ -273,7 +273,7 @@
           "primary_step_c": "Primary thermostat temperature step (°C)"
         },
         "data_description": {
-          "primary_step_c": "Only needed if your primary thermostat does not report its step. Enter its supported increment; 0.5 °C is a common starting point. Check your thermostat before enabling automatic control."
+          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control."
         }
       },
       "import_ahc": {
@@ -326,7 +326,7 @@
           "primary_step_c": "Primary thermostat temperature step (°C)"
         },
         "data_description": {
-          "primary_step_c": "Only needed if your primary thermostat does not report its step. Enter its supported increment; 0.5 °C is a common starting point. Check your thermostat before enabling automatic control."
+          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control."
         }
       },
       "comfort": {
@@ -569,7 +569,7 @@
           "pet_guard": "Pet Guard — enforce protected setpoint range",
           "protected_min_c": "Protected minimum (°C)",
           "protected_max_c": "Protected maximum (°C)",
-          "primary_step_c": "Heating thermostat temperature step (°C)"
+          "primary_step_c": "Main thermostat temperature step (°C)"
         },
         "data_description": {
           "equipment_mode": "Choose combined if a boiler heats and a separate air conditioner cools.",
@@ -579,7 +579,7 @@
           "reference_temperature_c": "Your preferred heating comfort temperature.",
           "cool_comfort_c": "Your preferred cooling comfort temperature.",
           "pet_guard": "Keeps automatic targets within your chosen limits; it does not guarantee room temperature.",
-          "primary_step_c": "Only needed if your primary thermostat does not report its step. Enter its supported increment; 0.5 °C is a common starting point. Check your thermostat before enabling automatic control."
+          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control."
         }
       },
       "more_options": {
