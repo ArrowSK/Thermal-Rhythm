@@ -18,9 +18,14 @@ button{cursor:pointer} button:hover:not(:disabled){border-color:var(--primary-co
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 svg{display:block;width:100%;height:auto;max-height:300px} svg text{fill:currentColor;font-size:11px}
 a{color:var(--primary-color)} pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+details{margin-top:14px;border-top:1px solid var(--divider-color);padding-top:12px} summary{cursor:pointer;font-weight:600;line-height:1.5} details p{color:var(--secondary-text-color);font-size:14px}
 :focus-visible{outline:2px solid var(--primary-color);outline-offset:3px}
 @media(max-width:600px){main{padding:16px}.actions>*{flex:1 1 auto}.card{border-radius:14px}}
 `;
+const readable=value=>value==null?"Unknown":String(value).replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
+const descriptions={comfort_schedule:"Following the comfort schedule",disarmed:"Control is not armed",configuration_changed:"Configuration changed; review the zone settings",normal:"Normal",disabled:"Disabled",legacy:"Based on existing season settings",idle:"Idle"};
+const describe=value=>value==null?"Unknown":descriptions[value]||readable(value);
+const explanation=(title,text)=>{const d=E("details");d.append(E("summary",title),E("p",text));return d};
 const metric=(label,value)=>{const d=E("div");d.append(E("div",label,"muted"),E("div",value??"—","metric"));return d};
 function plot(points){
  const svg=S("svg",{viewBox:"0 0 660 240",role:"img","aria-label":"Daily target temperatures; orange heating and blue cooling"});
@@ -75,6 +80,16 @@ class ThermalRhythmPanel extends HTMLElement{
     // Replace the previous generated Equipment gear, but preserve other icons.
     const equipment=current.views.find(v=>v.path==="equipment"&&v.title==="Equipment");
     if(equipment?.icon==="mdi:cog")equipment.icon="mdi:devices";
+    // Add newly configured appliances only to the original generated layout.
+    // Custom layouts are left untouched, and configured entities are never guessed.
+    const generatedEquipment=config.views.find(v=>v.path==="equipment");
+    const originalNotice="Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation.";
+    if(Array.isArray(equipment?.cards)&&equipment.cards.some(c=>c.type==="markdown"&&c.content===originalNotice)){
+     const existingEntities=new Set(equipment.cards.filter(c=>c.type==="thermostat").map(c=>c.entity));
+     for(const card of generatedEquipment?.cards||[]){
+      if(card.type==="thermostat"&&!existingEntities.has(card.entity)){equipment.cards.push(card);existingEntities.add(card.entity)}
+     }
+    }
     const admin=config.views.find(v=>v.path==="configuration");
     const existingAdmin=current.views.find(v=>v.path==="configuration");
     if(existingAdmin&&!existingAdmin.cards?.some(c=>c.type==="custom:thermal-rhythm-admin-card"))throw Error("A different Configuration view already exists. No dashboard changes were made.");
@@ -95,17 +110,18 @@ class ThermalRhythmPanel extends HTMLElement{
   }catch(e){this.error=e.message||String(e);this.render()}finally{this.creating=false}
  }
  render(){
-  const root=this.shadowRoot;root.replaceChildren();const css=E("style",style);root.append(css);
-  const main=E("main");root.append(main);main.append(E("h1","Thermal Rhythm"),E("p","Adaptive climate management","muted"));
+  const root=this.shadowRoot;const expanded=new Set(Array.from(root.querySelectorAll("details[open]")).map(d=>d.querySelector("summary")?.textContent));root.replaceChildren();const css=E("style",style);root.append(css);
+  const main=E("main");root.append(main);main.append(E("h1","Climate settings"),E("p","Review your climate setup and schedule.","muted"));
+  main.append(explanation("How does Thermal Rhythm work?","Thermal Rhythm follows your selected temperature schedule and can account for presence and pet protection. In monitoring mode it makes recommendations but does not control your appliances. The main switch pauses automatic control; it does not switch off the boiler or air conditioner."));
   if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{this.draft=null;this.refresh()};actions.append(refresh);
   const config=E("a","All integration settings");config.href="/config/integrations/integration/thermal_rhythm";actions.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
   const chooser=E("label","Zone");const select=E("select");for(const z of this.zones){const opt=E("option",z.title+" · "+z.mode);opt.value=z.id;opt.selected=z.id===this.selected;select.append(opt)}select.onchange=()=>{this.selected=select.value;this.draft=null;this.error="";this.render()};chooser.append(select);main.append(chooser);
   const z=this.zones.find(v=>v.id===this.selected);if(!z){main.append(E("p","No loaded zones. Add Thermal Rhythm under Settings → Devices & services."));return}
   const summary=E("section",undefined,"card");summary.append(E("h2","Overview"));const grid=E("div",undefined,"grid");
-  grid.append(metric("Indoor",z.indoor==null?"—":z.indoor.toFixed(1)+" °C"),metric("Target",z.target==null?"—":z.target+" "+z.unit),metric("Operation",z.requested_hvac_mode||z.mode),metric("Control",z.control_mode+(z.armed?" · Armed":" · Disarmed")),metric("Equipment health",z.health||"Unknown"),metric("Season",z.season||"Unknown"));
-  summary.append(grid,E("p","Decision: "+(z.reason||"unknown")+" · "+(z.status||"unknown"),"muted"));if(z.pet_guard)summary.append(E("p","Pet Guard: "+z.protected_min+"–"+z.protected_max+" °C","muted"));if(z.manual_override?.manual_override_role){const m=z.manual_override;summary.append(E("p","Manual "+m.manual_override_role+" · "+m.manual_override_target_c+" °C · "+m.manual_override_status));if(m.manual_override_until!=null)summary.append(E("p","Expires "+new Date(m.manual_override_until*1000).toLocaleString(),"muted"));const resume=E("button","Resume adaptive temperature");resume.onclick=async()=>{try{await this._hass.callWS({type:"thermal_rhythm/resume_adaptive",entry_id:z.id});await this.refresh()}catch(e){this.error=e.message||String(e);this.render()}};summary.append(resume)}summary.append(E("p","Season gate: "+z.season_gate_mode+" · Global control: "+(z.master_enabled?"Enabled":"Paused"),"muted"));main.append(summary);const incident=E("section",undefined,"card");incident.append(E("h2","Climate incidents"),E("p",(z.incident?.severity||"normal")+" · "+(z.incident?.reason||"normal")));const test=E("button","Send test to selected notification destinations");test.onclick=async()=>{if(!window.confirm("Send one test to the saved Companion and Telegram destinations for this zone?"))return;test.disabled=true;try{const result=await this._hass.callWS({type:"thermal_rhythm/test_notifications",entry_id:z.id});incident.append(E("p",result.submitted+" submitted, "+result.failed+" failed or uncertain."))}catch(e){incident.append(E("p",e.message||String(e)))}finally{test.disabled=false}};incident.append(test);main.append(incident);
-  const rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily rhythm"),E("p","Base schedule preview, not measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection decisions can alter actual targets.","muted"));
+  grid.append(metric("Room temperature",z.indoor==null?"Unavailable":z.indoor.toFixed(1)+" °C"),metric("Recommended target",z.target==null?"Unavailable":z.target+" "+z.unit),metric("Requested operation",readable(z.requested_hvac_mode||z.mode)),metric("Control",z.control_mode==="observe"?"Monitoring only":readable(z.control_mode)+(z.armed?" · Active":" · Not armed")),metric("Equipment health",readable(z.health)),metric("Season",readable(z.season)));
+  summary.append(grid,E("p","Reason: "+describe(z.reason)+" · "+describe(z.status),"muted"));if(z.pet_guard)summary.append(E("p","Pet Guard: "+z.protected_min+"–"+z.protected_max+" °C","muted"));if(z.manual_override?.manual_override_role){const m=z.manual_override;summary.append(E("p","Manual "+m.manual_override_role+" · "+m.manual_override_target_c+" °C · "+m.manual_override_status));if(m.manual_override_until!=null)summary.append(E("p","Expires "+new Date(m.manual_override_until*1000).toLocaleString(),"muted"));const resume=E("button","Resume adaptive temperature");resume.onclick=async()=>{try{await this._hass.callWS({type:"thermal_rhythm/resume_adaptive",entry_id:z.id});await this.refresh()}catch(e){this.error=e.message||String(e);this.render()}};summary.append(resume)}summary.append(E("p","Season control: "+describe(z.season_gate_mode)+" · Automatic management: "+(z.master_enabled?"Enabled":"Paused"),"muted"));main.append(summary);const incident=E("section",undefined,"card");incident.append(E("h2","Alerts"),E("p",describe(z.incident?.severity)+" · "+describe(z.incident?.reason)),explanation("What does this mean?","Alerts report climate or configuration conditions that may need attention. An alert does not necessarily mean your equipment has failed. Open the Health tab for available actions and details."));const test=E("button","Send test to selected notification destinations");test.onclick=async()=>{if(!window.confirm("Send one test to the saved Companion and Telegram destinations for this zone?"))return;test.disabled=true;try{const result=await this._hass.callWS({type:"thermal_rhythm/test_notifications",entry_id:z.id});incident.append(E("p",result.submitted+" submitted, "+result.failed+" failed or uncertain."))}catch(e){incident.append(E("p",e.message||String(e)))}finally{test.disabled=false}};incident.append(test);main.append(incident);
+  const rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily rhythm"),E("p","Choose the temperatures and times for your daily schedule."),explanation("How does the preview work?","The curve shows the base schedule, not the measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection can change the target that is actually recommended."));
   if(z.dynamic_inputs)rhythm.append(E("p","Dynamic inputs are configured; fixed-anchor preview does not reproduce those inputs.","muted"));
   if(!this.draft){const b=E("button","Open visual curve editor");b.onclick=()=>this.loadCurve();rhythm.append(b)}
   else{
@@ -135,8 +151,9 @@ class ThermalRhythmPanel extends HTMLElement{
    const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.preview()],["Save in Observe Mode",()=>this.preview(true)],["Cancel",()=>{this.draft=null;this.render()}]]){const b=E("button",name,name.startsWith("Save")?"primary":"");b.onclick=fn;if(name.startsWith("Save"))b.disabled=z.control_mode!=="observe";bar.append(b)}rhythm.append(bar);
   }main.append(rhythm);
   for(const [title,content] of [["Protection and resilience",{health:z.health,reason:z.health_reason}],["Air circulation",{reason:z.fan_reason,devices:z.fan_status}],["Migration and dependencies",{review:z.migration_review,dependencies:z.dependencies}]]){
-   const section=E("section",undefined,"card");section.append(E("h2",title));for(const [key,value] of Object.entries(content)){if(Array.isArray(value)){section.append(E("p",key+": "+(value.length?value.join(" · "):"None"),"muted"))}else if(value&&typeof value==="object"){for(const [k,v] of Object.entries(value)){section.append(E("p",k+": "+(typeof v==="object"?JSON.stringify(v):String(v)),"muted"))}}else section.append(E("p",key+": "+(value??"Unknown"),"muted"))}main.append(section)
+   const section=E("section",undefined,"card");section.append(E("h2",title));const help={"Protection and resilience":"Shows the health of the selected equipment and any reason for concern.","Air circulation":"Shows whether the optional circulation feature is available and why it is active or inactive.","Migration and dependencies":"Lists other automations that may also use your climate devices. Review these before enabling automatic control; this list can be incomplete."};section.append(E("p",help[title],"muted"));const details=E("details");details.append(E("summary","Show "+title.toLowerCase()+" details"));for(const [key,value] of Object.entries(content)){if(Array.isArray(value)){details.append(E("p",readable(key)+": "+(value.length?value.map(item=>typeof item==="object"?JSON.stringify(item):readable(item)).join(" · "):"None"),"muted"))}else if(value&&typeof value==="object"){for(const [k,v] of Object.entries(value)){details.append(E("p",readable(k)+": "+(typeof v==="object"?JSON.stringify(v):readable(v)),"muted"))}}else details.append(E("p",readable(key)+": "+readable(value),"muted"))}section.append(details);main.append(section)
   }
+  for(const d of root.querySelectorAll("details"))if(expanded.has(d.querySelector("summary")?.textContent))d.open=true;
  }
 }
 if(!customElements.get("thermal-rhythm-panel"))customElements.define("thermal-rhythm-panel",ThermalRhythmPanel);
