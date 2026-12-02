@@ -1,6 +1,7 @@
 """Pure wall-clock daily rhythm and temperature protection."""
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
+import re
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 
 from .engine import Decision, finite_number, reference_target
@@ -9,20 +10,18 @@ from .engine import Decision, finite_number, reference_target
 class Anchor:
     """A repeating local time or a date-specific override."""
     clock: time
-    day: object = None
+    day: date | None = None
 
 def parse_anchor(value: str) -> Anchor:
     """Parse HA input_datetime time-only or local date-and-time states."""
-    try:
-        clock = time.fromisoformat(value)
-        if clock.tzinfo is not None:
-            raise ValueError("Expected local wall time")
-        return Anchor(clock)
-    except (TypeError, ValueError):
-        stamp = datetime.fromisoformat(value)
-        if stamp.tzinfo is not None:
-            raise ValueError("Expected local wall time")
-        return Anchor(stamp.time(), stamp.date())
+    if not isinstance(value, str):
+        raise ValueError("Expected local time or date and time")
+    if re.fullmatch(r"\d{2}:\d{2}(:\d{2})?", value):
+        return Anchor(time.fromisoformat(value))
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?", value):
+        raise ValueError("Expected local time or date and time")
+    stamp = datetime.fromisoformat(value)
+    return Anchor(stamp.time(), stamp.date())
 
 def _clock(day, default: time, override: Anchor | None) -> time:
     if override is not None and (override.day is None or override.day == day):

@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OPTIONAL_ENTITIES
-from .engine import finite_number, reference_target
+from .engine import finite_number
 from .heating import CommandGuard, Policy, in_period, policy
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
 from homeassistant.components import persistent_notification
@@ -247,6 +247,10 @@ class ZoneController:
             "monitor_status": self.monitor.status,
             "monitor_allows_control": self._monitor_allows_write(self.monitor),
         }
-        self._notify()
+        try:
+            self._notify()
+        except Exception:
+            # Notification failures must not interrupt the control or sensor lifecycle.
+            _LOGGER.exception("Thermal Rhythm could not publish a temperature notification")
         for listener in tuple(self.listeners):
             listener()

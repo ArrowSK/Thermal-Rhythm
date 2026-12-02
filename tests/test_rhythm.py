@@ -27,7 +27,8 @@ class RhythmTests(unittest.TestCase):
     def test_invalid_and_overlap(self):
         self.assertIsNone(self.curve(7,wake_override=parse_anchor("22:30:00")))
         self.assertIsNone(smooth_target(datetime(2026,12,2,7),20,22,time(7),time(23),60,60))
-        with self.assertRaises(ValueError): parse_anchor("unknown")
+        for value in ("unknown","2026-12-02","2026","07:00+01:00"):
+            with self.assertRaises(ValueError): parse_anchor(value)
     def test_zero_duration(self):
         self.assertEqual(smooth_target(datetime(2026,12,2,7),22,20,time(7),time(23),0,0),22)
     def test_dst_wall_time(self):

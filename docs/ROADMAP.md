@@ -25,3 +25,7 @@ Policy and command-guard tests, HA imports, Hassfest and Marketplace validation.
 ## v0.3 acceptance
 
 Adaptive curve, dated helper, inward quantization, monitoring and simulated adapter tests; HA imports, Hassfest and Marketplace validation. Actual cooling protection is monitoring only until v0.4. No production installation.
+
+### Implementation status
+
+v0.1–v0.3 are implemented on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.

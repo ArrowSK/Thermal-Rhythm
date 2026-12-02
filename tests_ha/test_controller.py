@@ -8,6 +8,7 @@ from homeassistant.const import UnitOfTemperature
 from custom_components.thermal_rhythm.controller import ZoneController
 from custom_components.thermal_rhythm.config_flow import _options_schema
 from custom_components.thermal_rhythm.const import DEFAULTS, CONF_REFERENCE_C
+from custom_components.thermal_rhythm.binary_sensor import TemperatureAlert
 
 def climate(target=20, mode="heat", features=ClimateEntityFeature.TARGET_TEMPERATURE):
     return SimpleNamespace(state=mode, attributes={
@@ -24,7 +25,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             states=SimpleNamespace(get=states.get),
             services=SimpleNamespace(async_call=AsyncMock()),
         )
-        entry = SimpleNamespace(data={"climate_entity":"climate.test", CONF_REFERENCE_C:22},
+        entry = SimpleNamespace(entry_id="test_entry", title="Test", data={"climate_entity":"climate.test", CONF_REFERENCE_C:22},
                                 options={"control_mode":mode, **options})
         controller = ZoneController(hass, entry)
         controller.request = MagicMock()
@@ -175,3 +176,37 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertIsNone(c.value)
         self.assertEqual(c.attrs["reason"],"rhythm_invalid")
+
+    async def test_native_alerts_and_notification_transitions(self):
+        c, states, call = self.make(room_temperature_entity="sensor.room", temperature_notifications=True)
+        c.entry.runtime_data = c
+        low = TemperatureAlert(c.entry,"low","low")
+        high = TemperatureAlert(c.entry,"high","high")
+        fault = TemperatureAlert(c.entry,"fault","fault")
+        with patch("custom_components.thermal_rhythm.controller.persistent_notification.async_create") as create, patch("custom_components.thermal_rhythm.controller.persistent_notification.async_dismiss") as dismiss:
+            states["sensor.room"] = self.room("18")
+            await c._evaluate()
+            self.assertTrue(low.is_on)
+            self.assertFalse(high.is_on)
+            self.assertFalse(fault.is_on)
+            await c._evaluate()
+            create.assert_called_once()
+            states["sensor.room"] = self.room("22")
+            await c._evaluate()
+            self.assertFalse(low.is_on)
+            dismiss.assert_called_once()
+            states.pop("sensor.room")
+            await c._evaluate()
+            self.assertFalse(low.available)
+            self.assertTrue(fault.is_on)
+            self.assertEqual(create.call_count,2)
+        call.assert_not_awaited()
+
+    async def test_guard_impossible_device_grid_never_arms(self):
+        c, states, call = self.make("standalone",pet_guard=True,room_temperature_entity="sensor.room",
+            protected_min_c=19.7,protected_max_c=19.8)
+        states["sensor.room"]=self.room()
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        self.assertIsNone(c.value)
+        call.assert_not_awaited()
