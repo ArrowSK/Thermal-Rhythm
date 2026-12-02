@@ -1,5 +1,6 @@
 """Local admin-only panel API. No device services exposed here."""
 from pathlib import Path
+from datetime import timedelta
 import probatio as vol
 from homeassistant.components import websocket_api,frontend
 from homeassistant.components.http import StaticPathConfig
@@ -37,10 +38,10 @@ def zones(hass,connection,msg):
             "requested_hvac_mode":a.get("requested_hvac_mode"),
             "pet_guard":z.options["pet_guard"],"protected_min":z.options["protected_min_c"],
             "protected_max":z.options["protected_max_c"],"dynamic_inputs":any(z.options.get(k) for k in
-                ("wake_entity","bed_entity","comfort_temperature_entity","eco_temperature_entity","schedule_entity","schedule_entities","weekly_adjustments"))})
+                ("wake_entity","bed_entity","comfort_temperature_entity","eco_temperature_entity","schedule_entity","schedule_entities"))})
     connection.send_result(msg["id"],result)
 
-@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict})
+@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict,vol.Optional("weekday"):int})
 @websocket_api.require_admin
 def curve(hass,connection,msg):
     z=_zone(hass,msg["entry_id"])
@@ -48,7 +49,13 @@ def curve(hass,connection,msg):
         connection.send_error(msg["id"],"not_found","Zone unavailable")
         return
     try:
-        result=preview_curve(z.options,msg.get("patch",{}),dt_util.now().date())
+        day=dt_util.now().date()
+        if "weekday" in msg:
+            weekday=msg["weekday"]
+            if type(weekday) is not int or not 0<=weekday<=6:
+                raise ValueError("Invalid weekday")
+            day=day+timedelta(days=(weekday-day.weekday())%7)
+        result=preview_curve(z.options,msg.get("patch",{}),day)
     except (ValueError,TypeError,KeyError) as err:
         connection.send_error(msg["id"],"invalid_curve",str(err))
         return

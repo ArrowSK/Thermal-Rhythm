@@ -3,7 +3,7 @@
 ## 0.6.0 — Native UX and air circulation (unreleased)
 
 - Add guided Observe-only setup and focused settings sections, preserving the full advanced form.
-- Add local admin sidebar, zone selector, diagnostics, server-generated daily curve preview and Observe-only curve editing.
+- Add local admin sidebar, zone selector, diagnostics, server-generated daily curve preview and Observe-only curve editing and visual weekly heating rules.
 - Add packaged read-only Lovelace card and optional circulation fan module with separate arm switch.
 - Add fan ownership, hysteresis, runtime limits, occupancy, quiet hours and simulated regression tests.
 

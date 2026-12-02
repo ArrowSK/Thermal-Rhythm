@@ -66,7 +66,9 @@ class Circulation:
             active=any(v[0] for v in proof.values()) if set(proof)==expected else None
         else:
             active=activity in ("heating","cooling") if activity in ("heating","cooling","idle","off") else None
-        safe=plan.permits_write and monitor.status=="normal" and self.z.health.power_ready and plan.reason not in ("window_open","suspected_ventilation")
+        # A seasonal heating disable must not disable independent summer fan comfort.
+        closed=all(self.z._state(e)=="off" for e in o["window_entities"]) and not self.z.ventilation.suspected
+        safe=(plan.permits_write or plan.reason=="season_disabled" and closed) and monitor.status=="normal" and self.z.health.power_ready and plan.reason not in ("window_open","suspected_ventilation")
         permitted=o["control_mode"]!="observe" and o["fan_verified"] and not conflicts(self.z.hass,self.z.entry,o)
         if o.get("migration_review") and not o["migration_review_confirmed"]:
             permitted=False

@@ -58,4 +58,4 @@ Generic/native calibration, bounded Force Max, separate away offsets, native val
 
 ## v0.6 implementation and outstanding gates
 
-Guided setup, section-based settings, local admin zone overview, validated visual base-curve editor, packaged read-only Lovelace card and optional circulation fans have development implementations. See UI_CIRCULATION.md. Custom curve points, graphical weekly-rule editing, full browser/HA runtime validation, localization, per-device fan profiles and multi-room aggregation remain open. No production installation.
+Guided setup, section-based settings, local admin zone overview, validated visual base-curve editor, packaged read-only Lovelace card and optional circulation fans have development implementations. See UI_CIRCULATION.md. Custom curve points, full browser/HA runtime validation, localization, per-device fan profiles and multi-room aggregation remain open. No production installation.

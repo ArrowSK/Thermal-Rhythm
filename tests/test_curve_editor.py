@@ -23,3 +23,12 @@ class CurveEditorTests(unittest.TestCase):
         for p in ({"control_mode":"standalone"},{"rise_minutes":True},{"wake_time":"abc"},{"reference_temperature_c":float("nan")},{"rhythm_enabled":True,"wake_time":"22:55","bed_time":"23:00"}):
             with self.assertRaises(ValueError):
                 validate_curve(self.o,p)
+
+    def test_weekly_visual_rules(self):
+        r=preview_curve(self.o,{"weekly_adjustments":[{"days":[2],"time":"12:00","comfort":23}]},date(2026,12,2))
+        points={p["minute"]:p for p in r["points"]}
+        self.assertEqual(points[660]["heat"],22)
+        self.assertEqual(points[720]["heat"],23)
+        for rules in ([{"days":[7],"time":"12:00","comfort":23}],[{"days":[2],"time":"12:00","eco":24}]):
+            with self.assertRaises(ValueError):
+                validate_curve(self.o,{"weekly_adjustments":rules})
