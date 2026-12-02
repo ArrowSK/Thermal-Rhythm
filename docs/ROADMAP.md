@@ -73,3 +73,7 @@ Native global persistent pause gate, household Lovelace dashboard generator, per
 ## v0.7 reliability and usability
 
 Household interface refinement and fail-closed evaluation/ownership improvements, plus an official HA 2026.11.0 fixture-based runtime test job. See RELIABILITY.md for acceptance and remaining restrictions. Independent zones may coexist; shared equipment across separately controlled scopes is rejected rather than implementing an unsafe demand aggregation shortcut. No production installation.
+
+## v0.8 documentation and security checkpoint
+
+The v0.7 technical suite passed on f5570eab (103 unit, 67 simulated HA, 5 real runtime tests). Topics were corrected after that run. v0.8 adds separate everyday and administrator guides, full options index, security/privacy review, targeted import hardening and runtime editor security tests. See [release acceptance](RELEASE_ACCEPTANCE.md) for evidence and unresolved gates. Do not mark the milestone accepted until its exact CI and remaining checks are verified.

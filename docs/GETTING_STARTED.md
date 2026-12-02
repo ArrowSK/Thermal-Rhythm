@@ -1,0 +1,35 @@
+# Getting started
+
+This is a preparation guide for the future approved v1.0 installation. Use an isolated test Home Assistant for development. Do not add a pre-release build to a production installation.
+
+## 1. Prepare
+
+You need a supported Home Assistant installation (initial target 2026.11 or later), an existing climate entity and access to the administrator account. For simple heating-only recommendations no external helpers are mandatory. A reliable independent room-temperature sensor is required for protection and coordinated operation. Check device reporting intervals, native safety and manual operation first.
+
+Back up HA and record existing automations, settings, dashboards and device integrations. Do not remove them. If migrating AHC, read the [migration guide](MIGRATION_GUIDE.md).
+
+## 2. First setup (after installation is approved)
+
+In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
+
+Example, not a universal recommendation: heating-only, Comfort 22 °C, Eco 19 °C, Sleep 20 °C, wake 07:00, bed 23:00. Enable the daily rhythm if you want gradual transitions. The default ramp durations are 90 minutes before waking and 120 minutes before bedtime. Start with fixed times; add external time helpers only after the simple configuration is understood.
+
+## 3. Check what would happen
+
+Open the Thermal Rhythm administrator panel, select the zone and check its recommendation, reason, equipment health and independent temperature. Use the curve editor to preview a typical day. The preview is a base schedule, not a weather forecast or complete simulation of current occupancy and equipment behaviour.
+
+Choose Create / open Climate Control dashboard. This generates a separate native dashboard once, using existing entity IDs. It does not overwrite your other dashboards. The generated view is a snapshot; after adding zones or renaming entities, review the dashboard manually.
+
+## 4. Optional features, one at a time
+
+In the integration's options, choose a focused section. Use Comfort & daily rhythm for temperature settings and verified manual holds; Household & presence for people; Protection & ventilation for Pet Guard and windows; Intelligent notifications for existing destinations. The settings guide explains the remaining advanced sections.
+
+Start without backup heating, native valve commands, cooling coordination or fan automation unless you have verified the additional equipment requirements. A sensor state or successful service call alone is not proof of safe physical operation.
+
+## 5. Only after explicit activation approval
+
+Compare recommendations against a full representative day and relevant away/sleep/window cases. Verify temperature changes at the appliance. Resolve competing writers, keep an export for rollback, and check the independent fallback. Select Standalone only if it is appropriate. For heating-only the thermostat must already be in heat mode. Confirm that the global switch is enabled and explicitly arm the zone. Check the first command and its feedback. If something is wrong, pause; inspect the native equipment and follow the migration rollback procedure.
+
+Compatibility mode keeps the existing controller and requires its verified target interface instead. Do not turn off a controller that you intend to retain in Compatibility. See [compatibility](COMPATIBILITY.md).
+
+Settings changes reload the zone disarmed. Do not assume settings, master ON or restart will resume automatic control. Stop owned fans and confirm they are off before reload or upgrade.

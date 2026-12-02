@@ -1,0 +1,51 @@
+# Living with Thermal Rhythm
+
+This is the guide for people who live in the home, not people who maintain Home Assistant. The described interface is implemented in development; it still needs a real browser and household trial. No production installation before v1.0.
+
+## What to open
+
+Open **Climate Control** in the Home Assistant sidebar or Companion App. The administrator creates this dashboard once.
+
+- **Overview:** room temperature, recommended target, climate status, automatic control and available temperature adjustments.
+- **History:** measured and recommended temperatures over the last 24 hours, when Recorder has history.
+- **Health:** equipment problems and alerts. Acknowledge a problem to stop repeated reminders; snooze temporarily postpones noncritical reminders.
+- **Equipment:** direct controls for your appliances. Use this only when you intend to change the appliance itself.
+
+The separate Thermal Rhythm administrator panel is for setting schedules and configuring equipment.
+
+## I feel too cold or too warm
+
+In an active, verified heating-only zone, use the temperature dial on Overview. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
+
+These are configurable defaults, and the feature is off until configured. The dial is not shown in every equipment mode. If it is absent, ask the administrator; direct equipment controls are not the same as a temporary adaptive adjustment.
+
+Use **Resume schedule** to cancel a configured hold. It does not turn automatic control back on if it is paused.
+
+## I want automatic control to stop
+
+Turn off **Automatic climate control** on Overview. This pauses Thermal Rhythm in all rooms. Your thermostat and appliances may continue at their current settings. Monitoring and configured alerts remain active.
+
+To resume, turn the master switch on, then explicitly enable the relevant room's automatic-control switch after checking the equipment. Turning the master on alone never starts a zone. A Home Assistant restart or settings change also requires explicit rearming. If you need physical shutdown, use the appliance's verified native controls instead.
+
+## What the status means
+
+| Status | Meaning |
+|---|---|
+| Following climate schedule | Automatic control is active. The target follows the configured rules. |
+| Temporary temperature hold | A manual target is temporarily replacing the regular schedule. |
+| Returning to schedule | The target is gradually returning to normal. |
+| Away — saving energy / Eco | A lower heating target or configured economy policy applies. |
+| Window open / Possible open window | Ventilation is influencing the target. An inferred open window is not a confirmed sensor reading. |
+| Monitoring only | Recommendations are visible, but Thermal Rhythm is not controlling the equipment. |
+| Automatic control paused | The global switch is off. |
+| Automatic control not active | The room is not armed; check Health before trying to resume. |
+
+The target is a requested temperature, not a promise that the room has reached it. The room can take time to warm or cool.
+
+## Pets, travel and problems
+
+Pet Guard can limit automatic targets and report measured temperature outside the configured range. It does not guarantee that a pet will be comfortable or safe, and it cannot repair a boiler or restore electricity. Ask the administrator to choose limits appropriate for the household and arrange local help if travelling. Do not treat example temperatures as veterinary advice.
+
+Ordinary changes are silent. If you receive an equipment warning, open Health and check what has failed. If the temperature is unsafe or heating is unavailable, contact someone who can inspect the home. Acknowledging an alert does not repair the problem. Never reset a safety lockout repeatedly or attempt to bypass it.
+
+If Home Assistant stops working, use the native wall thermostat or appliance controls. A previously applied setting may remain in effect. Notifications also depend on Home Assistant and the delivery service being available.

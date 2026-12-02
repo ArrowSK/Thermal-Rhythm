@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — Documentation, security and release preparation (unreleased)
+
+- Separate plain-language everyday guide, preparation, migration, troubleshooting and settings index from engineering specifications.
+- Document data handling, trust boundaries, disclosure and release acceptance.
+- Reject duplicate JSON keys and nonfinite constants during AHC import; add runtime curve editor rejection and permission tests.
+- Preserve all existing control engines, entity identities, dashboards and safety rules.
+- Further performance, localization, physical and release acceptance checks remain outstanding.
+
 ## 0.7.0 — Reliability and household usability (unreleased)
 
 - Simplify household dashboard, use plain-language status, separate native equipment controls, and restrict everyday thermostat dial to verified manual-override configuration.
