@@ -17,3 +17,7 @@ Each milestone must pass its own tests before advancing. No production installat
 ## v0.1 acceptance
 
 Code review, unit tests, HA import smoke check, Hassfest and Marketplace/HACS validation. Passing checks must be verified, not assumed. Catalog admission and a live HA integration test are not part of this milestone.
+
+## v0.2 acceptance
+
+Policy and command-guard tests, HA imports, Hassfest and Marketplace validation. Full HA runtime simulation, external automation discovery, device acknowledgements and recovery testing remain release gates. v0.1 catalogue validation remains open until repository topics pass.

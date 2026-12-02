@@ -2,20 +2,21 @@
 
 Adaptive climate management for Home Assistant.
 
-**Development preview v0.1.0 — not ready for installation or production use.** No installation is planned before v1.0.
+**Development preview v0.2.0 — not ready for installation or production use.** No installation is planned before v1.0.
 
 Thermal Rhythm aims to extend the functionality of Advanced Heating Control with adaptive daily temperature curves, household presence, protected Eco and Pet Guard, and coordinated heating and cooling. It is designed to work with existing climate entities, including boilers, radiator valves, heat pumps and air conditioners, without replacing manufacturer integrations.
 
 ## Current implementation
 
-- Observe-only configuration through the Home Assistant UI.
-- One existing climate entity per observation entry; configure multiple entries independently.
-- A configurable reference temperature, bounded by reported equipment limits and increments.
-- A read-only recommended temperature sensor with decision reason and reported equipment state.
-- Event-driven updates, options reload and unload support.
-- Original climate entities are never modified. No service calls, network polling or custom updater.
+- Native configuration and options; Observe is the default.
+- Comfort and Eco, local daily time periods (including overnight), optional existing HA schedule, household presence, open-window Eco, force Comfort/Eco, seasonal enable and manual hold inputs.
+- Read-only recommendations, reasons and device-reported temperatures.
+- Experimental Standalone heating setpoint control through an explicit non-restoring arm switch. Only an existing climate entity already in heat mode with single-setpoint support is eligible.
+- No HVAC on/off or mode changes. Seasonal disable and hold suspend writes; they do not turn equipment off. Open windows use Eco, not Off.
+- Disarm on external target changes, unknown required inputs, command failures, missing acknowledgement, reload and restart. One pending request; minimum 60 seconds between commands; no blind retries.
+- No direct boiler/relay control, cooling actuation, adaptive curves, Pet Guard or controller adapters yet.
 
-The current reference is static, not an adaptive curve. Dual setpoint devices are observed but not actively managed. No heating, cooling, Pet Guard, AHC replacement, or compatibility control is implemented yet.
+Before any future test installation, disable other controllers for the same climate entity. Ownership outside Thermal Rhythm cannot be guaranteed or discovered automatically in this version. Never install on production before v1.0.
 
 ## Planned modes
 

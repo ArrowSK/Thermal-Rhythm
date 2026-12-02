@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 — Development milestone (unreleased)
+
+- Add heating policy, daily/external schedules, presence, window Eco, manual hold and seasonal gating.
+- Add experimental opt-in heat setpoint control with non-restoring arm switch and command acknowledgement guard.
+- Preserve Observe mode and existing recommendation entity identity.
+- Add policy and guard regression tests.
+
 ## 0.1.0 — Development milestone (unreleased)
 
 - Add a hardware-independent reference temperature calculation.

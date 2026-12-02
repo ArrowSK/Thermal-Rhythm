@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Create an observation zone",
-        "description": "Development preview: observes an existing climate entity and calculates a reference setpoint. It never changes equipment.",
+        "description": "Start in Observe Mode. Configure schedules, presence and optional heating control in the integration options.",
         "data": {
           "climate_entity": "Climate entity",
           "reference_temperature_c": "Reference temperature (°C)"
@@ -21,14 +21,28 @@
   "options": {
     "step": {
       "init": {
-        "title": "Observation settings",
+        "title": "Heating settings",
+        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment.",
         "data": {
-          "reference_temperature_c": "Reference temperature (°C)"
+          "reference_temperature_c": "Comfort temperature (°C)",
+          "eco_temperature_c": "Eco temperature (°C)",
+          "control_mode": "Control mode",
+          "profile": "Temperature profile",
+          "daily_schedule": "Use daily comfort period",
+          "comfort_start": "Comfort starts",
+          "comfort_end": "Comfort ends",
+          "presence_entities": "Household presence",
+          "window_entities": "Open-window sensors",
+          "schedule_entity": "External comfort schedule (optional)",
+          "season_entity": "Heating season enabled (optional)",
+          "hold_entity": "Suspend automatic control (optional)"
         }
       }
     },
     "error": {
-      "invalid_temperature": "Enter a finite temperature between 5 and 40 °C."
+      "invalid_temperature": "Enter a finite temperature between 5 and 40 °C.",
+      "invalid_eco": "Eco must be a finite temperature no higher than Comfort.",
+      "invalid_time": "Enter valid local times."
     }
   }
 }

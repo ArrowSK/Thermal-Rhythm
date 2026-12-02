@@ -1,29 +1,36 @@
-"""Thermal Rhythm: read-only foundation."""
+"""Thermal Rhythm integration."""
 from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up an observation zone. No equipment control."""
     from homeassistant.const import Platform
+    from .controller import ZoneController
+    from .const import MODE_STANDALONE
 
-    await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    controller = ZoneController(hass, entry)
+    entry.runtime_data = controller
+    entry.async_on_unload(controller.stop)
+    platforms = [Platform.SENSOR]
+    if controller.options["control_mode"] == MODE_STANDALONE:
+        platforms.append(Platform.SWITCH)
+    await hass.config_entries.async_forward_entry_setups(entry, platforms)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    controller.start()
     return True
 
-
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload after changing observation options."""
     await hass.config_entries.async_reload(entry.entry_id)
 
-
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload observation entities and their listeners."""
     from homeassistant.const import Platform
-
-    return await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR])
+    from .const import MODE_STANDALONE
+    controller = entry.runtime_data
+    controller.disarm()
+    platforms = [Platform.SENSOR]
+    if controller.options["control_mode"] == MODE_STANDALONE:
+        platforms.append(Platform.SWITCH)
+    return await hass.config_entries.async_unload_platforms(entry, platforms)
