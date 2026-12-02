@@ -5,8 +5,12 @@ from homeassistant.exceptions import HomeAssistantError
 
 async def async_setup_entry(hass,entry,async_add_entities):
     controller=entry.runtime_data
+    entities=[]
     if controller.coordinator and controller.options["failover_policy"]=="manual":
-        async_add_entities([BackupApproval(entry,role) for role in ("heat","cool") if controller.options.get("backup_"+role+"_entity")])
+        entities.extend(BackupApproval(entry,role) for role in ("heat","cool") if controller.options.get("backup_"+role+"_entity"))
+    if controller.options["manual_override_enabled"]:
+        entities.append(ResumeAdaptive(entry))
+    async_add_entities(entities)
 
 class BackupApproval(ButtonEntity):
     def __init__(self,entry,role):
@@ -19,3 +23,15 @@ class BackupApproval(ButtonEntity):
         if self.controller.closed or not self.controller.coordinator.failover.approve(self.role,monotonic()):
             raise HomeAssistantError("Backup approval requires a confirmed current primary fault and manual failover policy.")
         self.controller.request()
+
+class ResumeAdaptive(ButtonEntity):
+    """Cancel a hold, without granting new control authorization."""
+    def __init__(self,entry):
+        self.controller=entry.runtime_data
+        self._attr_unique_id=f"{entry.entry_id}_resume_adaptive"
+        self._attr_name=f"{entry.title} resume adaptive temperature"
+
+    async def async_press(self):
+        if self.controller.closed:
+            raise HomeAssistantError("Zone unavailable")
+        self.controller.manual.resume()

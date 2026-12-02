@@ -17,6 +17,7 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OP
 from .engine import finite_number
 from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
+from .manual_adapter import ManualControl
 from .fan_adapter import Circulation
 from .trv_adapter import TRVAdapter
 from .trv import compensated_target
@@ -26,7 +27,7 @@ from .compatibility import HelperBridge
 from .policy_inputs import PolicyInputs
 from .advanced import bounded_adjustment, adjusted_temperatures
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
-from .heating import CommandGuard, Policy, in_period, policy
+from .heating import CommandGuard, Policy, in_period, policy, same
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
 from homeassistant.components import persistent_notification
 
@@ -66,6 +67,7 @@ class ZoneController:
         self.health = EquipmentHealth(self)
         self.circulation = Circulation(self)
         self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
+        self.manual = ManualControl(self)
 
     @callback
     def start(self):
@@ -152,8 +154,10 @@ class ZoneController:
             return Policy(None,"custom_condition_blocked",False)
         if comfort is None or eco is None or party is None or force_eco is None:
             return Policy(None,"advanced_input_unknown",False)
-        season=self._state(o.get("season_entity"),"on")
-        if o["season_invert"] and o.get("season_entity"):
+        if o["season_strategy"]=="suspended" or (self.coordinator is None and o["season_strategy"]=="cooling"):
+            return Policy(None,"season_disabled",False)
+        season=self._state(o.get("season_entity"),"on") if o["season_gate_mode"]=="legacy" else "on"
+        if o["season_gate_mode"]=="legacy" and o["season_invert"] and o.get("season_entity"):
             season={"on":"off","off":"on"}.get(season,"unknown")
         profile="eco" if force_eco else "comfort" if party else o["profile"]
         plan=policy(comfort,eco,scheduled=scheduled,presence=("home" if home is True else "not_home" if home is False else "unknown",),
@@ -352,6 +356,8 @@ class ZoneController:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or self.task is not None and not self.task.done():
                 return False
             result=self.coordinator.arm(plan,self._monitor())
+            if result:
+                self.manual.reconcile_arm(state)
             self.request()
             return result
         if (self.closed or self.options["control_mode"] != MODE_STANDALONE
@@ -369,6 +375,8 @@ class ZoneController:
         if not self.trv.arm():
             return False
         result = self.guard.arm(finite_number(state.attributes.get("temperature")))
+        if result:
+            self.manual.reconcile_arm(state)
         self.request()
         return result
 
@@ -402,11 +410,23 @@ class ZoneController:
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
         self.unit = self.hass.config.units.temperature_unit
         self.monitor = self._monitor()
-        decision = self._recommendation(state, plan)
-        self.value = decision.target
+        base_plan=plan
         now = monotonic()
         if not self.coordinator:
             self.health.update(plan,self.monitor,now=now)
+        self.manual.update(plan,self.monitor)
+        if (not self.bridge and not self.coordinator and self.guard.armed and self.guard.pending is None
+                and self._eligible(state) and self._peer_clear() and self.health.power_ready and not self.health.failed("heat")
+                and not conflicts(self.hass,self.entry,self.options) and not same(observed,self.guard.baseline)
+                and self.manual.accept(state,"heat",observed,plan,self.monitor)):
+            self.guard.baseline=observed
+            self.guard.status="manual_override"
+        if not self.coordinator and self.guard.armed and self.manual.hold.role=="heat":
+            target=self.manual.target("heat",plan.target_c,plan,self.monitor)
+            if not same(target,plan.target_c):
+                plan=Policy(target,"manual_override" if self.manual.hold.status=="holding" else "manual_return",plan.permits_write)
+        decision = self._recommendation(state, plan)
+        self.value = decision.target
         if self.bridge:
             await self.bridge.evaluate(decision,now,self._bridge_allowed(plan,self.monitor))
         if self.active_guard.armed and self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
@@ -442,6 +462,8 @@ class ZoneController:
             "armed": self.active_guard.armed,
             "control_status": self.active_guard.status,
             "reason": plan.reason,
+            "adaptive_reference_c": base_plan.target_c,
+            "season_gate_mode":self.options["season_gate_mode"],
             "device_limit_reason": decision.reason,
             "source_entity": self.source,
             "source_hvac_mode": state.state if state else None,
@@ -500,5 +522,7 @@ class ZoneController:
         except Exception:
             # Notification failures must not interrupt the control or sensor lifecycle.
             _LOGGER.exception("Thermal Rhythm could not publish a temperature notification")
+        self.attrs.update(self.manual.details())
+        await self.manual.save()
         for listener in tuple(self.listeners):
             listener()
