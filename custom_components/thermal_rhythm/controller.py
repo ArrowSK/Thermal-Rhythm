@@ -15,6 +15,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OPTIONAL_ENTITIES
 from .engine import finite_number
+from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
 from homeassistant.components import persistent_notification
@@ -42,6 +43,11 @@ class ZoneController:
         self.unit = hass.config.units.temperature_unit
         self.monitor = Monitor(None, "not_configured")
         self.last_notification_status = None
+        self.ventilation_detector = VentilationDetector()
+        self.ventilation = Ventilation(False, "disabled")
+        self.outdoor_season = OutdoorSeason()
+        self.outdoor_c = None
+        self.weather_preference = "unknown"
 
     @callback
     def start(self):
@@ -103,11 +109,17 @@ class ZoneController:
                 scheduled = None
         else:
             scheduled = True
+        windows = tuple(self._state(x) for x in o["window_entities"])
+        inferred = self.ventilation.suspected and not any(w == "on" for w in windows)
+        if inferred:
+            windows += ("on",)
         plan = policy(o[CONF_REFERENCE_C], o["eco_temperature_c"], scheduled=scheduled,
             presence=tuple(self._state(x) for x in o["presence_entities"]),
-            windows=tuple(self._state(x) for x in o["window_entities"]),
+            windows=windows,
             season=self._state(o.get("season_entity"), "on"),
             hold=self._state(o.get("hold_entity"), "off"), profile=o["profile"])
+        if inferred and plan.reason == "window_open":
+            plan = Policy(plan.target_c, "suspected_ventilation", plan.permits_write)
         if o["rhythm_enabled"] and plan.reason == "comfort_schedule":
             try:
                 wake = parse_anchor(self._state(o["wake_entity"])) if o.get("wake_entity") else None
@@ -121,6 +133,44 @@ class ZoneController:
                 return Policy(None, "rhythm_invalid", False)
             return Policy(target, "adaptive_rhythm", True)
         return plan
+
+    def _temperature_report(self, entity, max_age):
+        state = self.hass.states.get(entity) if entity else None
+        if state is None or state.attributes.get("device_class") != "temperature":
+            return None, None
+        value = finite_number(state.state)
+        unit = state.attributes.get("unit_of_measurement")
+        if value is None or unit not in (UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
+            return None,None
+        reported = getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+        if reported is None:
+            return None,None
+        age = (dt_util.utcnow()-reported).total_seconds()
+        if not 0 <= age <= max_age:
+            return None,None
+        return TemperatureConverter.convert(value,unit,UnitOfTemperature.CELSIUS), reported.timestamp()
+
+    def _peer_clear(self):
+        peer = self.options.get("cooling_peer_entity")
+        if not peer:
+            return True
+        state = self.hass.states.get(peer)
+        return state is not None and heating_peer_clear(state.state,state.attributes.get("hvac_action"))
+
+    def _environment(self, state):
+        o = self.options
+        now = dt_util.utcnow().timestamp()
+        self.outdoor_c, _ = self._temperature_report(o.get("outdoor_temperature_entity"),o["outdoor_max_age_minutes"]*60)
+        self.weather_preference = self.outdoor_season.update(monotonic(),self.outdoor_c)
+        if not o["thermal_window_detection"]:
+            return
+        indoor, report = self._temperature_report(o.get("room_temperature_entity"),o["window_period_minutes"]*60)
+        cooling_possible = (state is None or state.state not in ("heat","off")
+            or state.attributes.get("hvac_action") == "cooling" or not self._peer_clear())
+        self.ventilation = self.ventilation_detector.update(now,report,indoor,self.outdoor_c,
+            cooling_possible=cooling_possible,drop_c=o["window_drop_c"],
+            window_seconds=o["window_period_minutes"]*60,gap_c=o["window_outdoor_gap_c"],
+            max_seconds=o["window_max_minutes"]*60)
 
     def _monitor(self):
         o = self.options
@@ -176,9 +226,10 @@ class ZoneController:
     @callback
     def arm(self):
         state = self.hass.states.get(self.source)
+        self._environment(state)
         plan = self._policy()
         if (self.closed or self.options["control_mode"] != MODE_STANDALONE
-                or not self._eligible(state) or not plan.permits_write
+                or not self._eligible(state) or not self._peer_clear() or not plan.permits_write
                 or not self._monitor_allows_write(self._monitor())
                 or self._recommendation(state, plan).target is None
                 or self.task is not None and not self.task.done()):
@@ -202,6 +253,7 @@ class ZoneController:
         state = self.hass.states.get(self.source)
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
+        self._environment(state)
         plan = self._policy()
         self.unit = self.hass.config.units.temperature_unit
         self.monitor = self._monitor()
@@ -211,6 +263,8 @@ class ZoneController:
         if self.guard.armed:
             if not self._eligible(state) or self.options["control_mode"] != MODE_STANDALONE:
                 self.guard.stop("not_in_heat_mode")
+            elif not self._peer_clear():
+                self.guard.stop("cooling_peer_not_confirmed_off")
             elif not self._monitor_allows_write(self.monitor):
                 self.guard.stop(self.monitor.status)
             elif not plan.permits_write or decision.target is None:
@@ -246,6 +300,12 @@ class ZoneController:
             "independent_temperature_c": self.monitor.temperature_c,
             "monitor_status": self.monitor.status,
             "monitor_allows_control": self._monitor_allows_write(self.monitor),
+            "outdoor_temperature_c": self.outdoor_c,
+            "outdoor_smoothed_c": self.outdoor_season.average,
+            "weather_season_preference": self.weather_preference,
+            "ventilation_suspected": self.ventilation.suspected,
+            "ventilation_reason": self.ventilation.reason,
+            "cooling_peer_clear": self._peer_clear(),
         }
         try:
             self._notify()

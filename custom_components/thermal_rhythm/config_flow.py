@@ -31,15 +31,17 @@ def _options_schema(values):
         vol.Optional("presence_entities", default=values["presence_entities"]): _entities(["person", "device_tracker"], True),
         vol.Optional("window_entities", default=values["window_entities"]): _entities("binary_sensor", True),
     }
-    for key in ("rhythm_enabled", "pet_guard", "temperature_notifications"):
+    for key in ("rhythm_enabled", "pet_guard", "temperature_notifications", "thermal_window_detection"):
         fields[vol.Required(key, default=values[key])] = selector.BooleanSelector()
     for key in ("sleep_temperature_c", "protected_min_c", "protected_max_c"):
         fields[vol.Required(key, default=values[key])] = _temperature()
+    for key, low, high in (("window_drop_c",0.2,3.0), ("window_outdoor_gap_c",1.0,20.0)):
+        fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     for key in ("wake_time", "bed_time"):
         fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
-    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440)):
+    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
-    for key, domains in (("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
+    for key, domains in (("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
@@ -102,6 +104,16 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 sensor_state = self.hass.states.get(user_input["room_temperature_entity"])
                 if sensor_state is None or sensor_state.attributes.get("device_class") != "temperature":
                     errors["room_temperature_entity"] = "invalid_monitor"
+            if user_input["thermal_window_detection"]:
+                for key in ("room_temperature_entity","outdoor_temperature_entity"):
+                    if not user_input.get(key):
+                        errors[key] = "window_sensor_required"
+            if user_input.get("outdoor_temperature_entity"):
+                outdoor = self.hass.states.get(user_input["outdoor_temperature_entity"])
+                if outdoor is None or outdoor.attributes.get("device_class") != "temperature" or user_input["outdoor_temperature_entity"] == user_input.get("room_temperature_entity"):
+                    errors["outdoor_temperature_entity"] = "invalid_outdoor"
+            if user_input.get("cooling_peer_entity") == entry.data[CONF_CLIMATE]:
+                errors["cooling_peer_entity"] = "same_climate"
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
             values.update(user_input)

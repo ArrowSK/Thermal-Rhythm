@@ -1,0 +1,17 @@
+# Outdoor-aware climate control
+
+## v0.3.1 — ventilation inference
+
+Optional, off by default. Select independent indoor and outdoor temperature sensors. Three distinct reports spanning at least two minutes, a drop of 0.8 C within ten minutes and indoor/outdoor difference of at least 5 C are initial configurable engineering defaults, not measured detection accuracy. A fresh report is required; repeated evaluations do not create samples. Known cooling modes (including idle cool mode) and a configured cooling peer not reported off inhibit inference. Sensor gaps, small temperature differential and unavailable data stop inference. A 0.3 C rebound or 30-minute maximum ends suspicion; ten-minute cooldown avoids endless inferred Eco. The binary sensor describes suspected ventilation, never confirmed window state. Existing physical sensor policy and unknown-state suspension remain unchanged. Inferred ventilation requests Eco; Pet Guard still bounds the setpoint. False detection is possible if another unconfigured AC or an unrelated temperature disturbance occurs.
+
+## Outdoor season preference
+
+A six-hour exponential time constant and hysteresis produce a local weather preference (winter below 15 C, summer above 22 C, transition between, release margins 2 C). Preference starts from the first valid reading and resets after missing data or long gaps; no persisted history yet. It is advisory, not a calendar season or permission to heat/cool. Indoor demand wins over weather preference when needed. Outdoor data never overrides hard safety or manual hold.
+
+## v0.4 acceptance contract
+
+One shared arbiter per thermal scope, including a central boiler and all ACs affected by it. Select heat, cool or idle; never independently request both. Indoor heating/cooling targets with minimum configurable 2 C deadband, demand hysteresis, outdoor smoothed preference, automatic or manual seasonal policies and Pet Guard bounds. Weather is an efficiency preference, not the sole determinant: indoor extremes may need opposite-season operation, subject to configured equipment capability and explicit user restrictions. Outdoor missing data must not invent a season. Provide separate heating-only/cooling-only configurations and equipment-specific controls.
+
+Break-before-make: stop opposite equipment, require reliable off/idle confirmation appropriate to the hardware (IR assumed state is not physical confirmation), observe manufacturer-specific minimum compressor off time and configurable changeover dwell, then permit new mode. On unknown or conflicting states do not start the opposite system; report the conflict. Consider a shared boiler serving several rooms and any external controller; prevent independent zones from fighting. Respect native protections and domestic hot water: central space-heating coordination must not disable unrelated boiler functions. Test restarts, stale sensors, unconfirmed shutdown, external manual commands and concurrent zone requests. Do not claim physical exclusivity on unverified equipment.
+
+Current v0.3.1 only refuses additional heating writes when a configured paired cooling entity is not reported off and disarms an armed controller if this changes. It never sends an off or cooling command. Existing heating can continue; this is NOT physical mutual exclusion. The pure advisory selector is not wired to actuators. Full arbitration, profiles and cooling commands belong to v0.4. No production installation before v1.0.

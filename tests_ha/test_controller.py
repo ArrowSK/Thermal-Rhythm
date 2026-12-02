@@ -210,3 +210,31 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertIsNone(c.value)
         call.assert_not_awaited()
+
+    async def test_paired_cooling_blocks_heating(self):
+        c,states,call=self.make("standalone",cooling_peer_entity="climate.ac")
+        states["climate.ac"]=climate(mode="cool")
+        self.assertFalse(c.arm())
+        states["climate.ac"]=climate(mode="off")
+        self.assertTrue(c.arm())
+        states["climate.ac"]=climate(mode="cool")
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertEqual(c.guard.status,"cooling_peer_not_confirmed_off")
+        call.assert_not_awaited()
+
+    async def test_inferred_ventilation_respects_pet_guard(self):
+        c,states,call=self.make(pet_guard=True,thermal_window_detection=True,
+            room_temperature_entity="sensor.room",outdoor_temperature_entity="sensor.outdoor")
+        now=datetime.now(timezone.utc)
+        for offset,temp in ((0,"22"),(60,"21.6"),(120,"21.1")):
+            stamp=now+timedelta(seconds=offset)
+            states["sensor.room"]=self.room(temp)
+            states["sensor.room"].last_reported=stamp
+            states["sensor.outdoor"]=self.room("3")
+            states["sensor.outdoor"].last_reported=stamp
+            with patch("custom_components.thermal_rhythm.controller.dt_util.utcnow",return_value=stamp):
+                await c._evaluate()
+        self.assertEqual(c.attrs["reason"],"suspected_ventilation")
+        self.assertEqual(c.value,19.5)
+        call.assert_not_awaited()

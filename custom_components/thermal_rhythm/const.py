@@ -25,5 +25,11 @@ DEFAULTS = {
     "protected_max_c": 27.0,
     "sensor_max_age_minutes": 120,
     "temperature_notifications": False,
+    "thermal_window_detection": False,
+    "window_drop_c": 0.8,
+    "window_period_minutes": 10,
+    "window_outdoor_gap_c": 5.0,
+    "window_max_minutes": 30,
+    "outdoor_max_age_minutes": 120,
 }
-OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity")
+OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity")

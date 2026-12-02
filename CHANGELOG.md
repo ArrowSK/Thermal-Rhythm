@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 — Development refinement (unreleased)
+
+- Add optional inferred ventilation using distinct indoor reports and outdoor temperature difference.
+- Add outdoor smoothed seasonal preference diagnostics and conservative paired cooling-device heating-write interlock.
+- Add a pure advisory HVAC selector and specify shared actuator coordination for v0.4.
+
 ## 0.3.0 — Development milestone (unreleased)
 
 - Add smooth daily heating curves and optional dynamic wake/bedtime helpers.

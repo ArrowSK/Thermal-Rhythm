@@ -5,7 +5,7 @@ Each milestone must pass its own tests before advancing. No production installat
 - [ ] v0.1 — Integration foundation, pure decision engine, read-only observation, native Marketplace metadata, config flow, tests and CI.
 - [ ] v0.2 — Heating control: comfort/eco, schedules, presence, overrides, safe ownership, windows and seasonal behavior.
 - [ ] v0.3 — Adaptive temperature curves, dynamic wake/bedtime, Pet Guard lower/upper boundaries, independent temperature monitoring and safety.
-- [ ] v0.4 — Optional cooling, heat/cool coordination, deadband, compressor protections, Device Profiles and IR assumptions.
+- [ ] v0.4 — Optional cooling, shared heat/cool arbiter, outdoor sensor and seasonal policy, break-before-make with confirmed off, deadband, compressor protections, Device Profiles and IR assumptions.
 - [ ] v0.5 — Version-pinned AHC parity matrix and remaining functionality: proximity, guest/party/force modes, calibration, responsive mode, valve positioning/maintenance, frost protection, custom actions; adapters, migration and rollback.
 - [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility.
 - [ ] v0.7 — Integration tests against HA, device simulation, failure handling, multi-zone coordination, compatibility and update/migration tests.
@@ -29,3 +29,7 @@ Adaptive curve, dated helper, inward quantization, monitoring and simulated adap
 ### Implementation status
 
 v0.1–v0.3 are implemented on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
+
+## v0.3.1 refinement
+
+Optional outdoor-aware ventilation inference, bounded duration, cooldown, physical sensor coexistence, weather preference diagnostics and a heating-write interlock for a paired AC. v0.4 must implement actual cross-device coordination; a write interlock alone cannot stop already operating heating or cooling.

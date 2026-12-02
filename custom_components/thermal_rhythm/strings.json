@@ -49,7 +49,15 @@
           "protected_max_c": "Protected maximum (°C)",
           "room_temperature_entity": "Independent room temperature sensor (optional)",
           "sensor_max_age_minutes": "Maximum sensor age (minutes)",
-          "temperature_notifications": "Show Home Assistant temperature notifications"
+          "temperature_notifications": "Show Home Assistant temperature notifications",
+          "thermal_window_detection": "Infer ventilation from temperature changes (optional)",
+          "window_drop_c": "Minimum indoor temperature drop (°C)",
+          "window_period_minutes": "Temperature drop observation period (minutes)",
+          "window_outdoor_gap_c": "Minimum indoor/outdoor temperature difference (°C)",
+          "window_max_minutes": "Maximum inferred ventilation duration (minutes)",
+          "outdoor_temperature_entity": "Outdoor temperature sensor (optional)",
+          "outdoor_max_age_minutes": "Maximum outdoor sensor age (minutes)",
+          "cooling_peer_entity": "Paired cooling climate entity — heating write interlock (optional)"
         }
       }
     },
@@ -60,7 +68,10 @@
       "invalid_rhythm": "Sleep temperature must not exceed Comfort, and transitions must not overlap.",
       "invalid_protection": "The protected maximum must be higher than the minimum.",
       "monitor_required": "Standalone Pet Guard requires an independent temperature sensor.",
-      "invalid_monitor": "Choose an existing temperature sensor."
+      "invalid_monitor": "Choose an existing temperature sensor.",
+      "window_sensor_required": "Select both indoor and outdoor temperature sensors for thermal detection.",
+      "invalid_outdoor": "Select a separate outdoor temperature sensor.",
+      "same_climate": "The paired cooling entity must differ from the heating entity."
     }
   }
 }
