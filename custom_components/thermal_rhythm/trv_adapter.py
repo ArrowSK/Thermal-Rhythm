@@ -162,7 +162,8 @@ class TRVAdapter:
             return False
         if self.z.guard.sent_at is not None and now-self.z.guard.sent_at<60:
             return False
-        if self.z.master_enabled and self.guard.ready(target,observed,now):
+        from .coordinated import conflicts
+        if self.z.master_enabled and self.z.guard.armed and not conflicts(self.z.hass,self.z.entry,self.o) and self.guard.ready(target,observed,now):
             self.last_attempt,self.last_report=now,report
             try:
                 async with asyncio.timeout(30):

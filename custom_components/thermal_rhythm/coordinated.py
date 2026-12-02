@@ -277,8 +277,8 @@ class CoordinatedScope:
         return result
 
     async def _call(self,domain,service,data):
-        if not self.zone.master_enabled or not self.machine.armed:
-            self.machine.stop("master_paused" if not self.zone.master_enabled else "disarmed")
+        if not self.zone.master_enabled or not self.machine.armed or self.ownership_conflict():
+            self.machine.stop("master_paused" if not self.zone.master_enabled else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
         try:
             async with asyncio.timeout(30):
@@ -465,7 +465,7 @@ class CoordinatedScope:
             self.profile_pending=None
             self.profile_progress.clear()
         targets=heat if advice.mode=="heat" else cool if advice.mode=="cool" else {}
-        if self.machine.armed and not suspended:
+        if self.zone.master_enabled and self.machine.armed and not suspended:
             if self.o["control_mode"]!=MODE_STANDALONE or not valid or not self.eligible():
                 self.machine.stop("scope_suspended")
             else:

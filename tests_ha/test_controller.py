@@ -966,9 +966,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
-        self.assertEqual(spec["views"][0]["cards"][1]["entities"],["switch.master_renamed"])
-        self.assertIn("switch.zone_renamed",spec["views"][0]["cards"][2]["entities"])
-        self.assertIn("sensor.target_renamed",spec["views"][0]["cards"][2]["entities"])
+        self.assertEqual(spec["views"][0]["cards"][1]["entities"],[{"entity":"switch.master_renamed","name":"Automatic climate control"}])
+        rows=[r["entity"] for card in spec["views"][0]["cards"] if card["type"]=="entities" for r in card["entities"]]
+        self.assertIn("switch.zone_renamed",rows)
+        self.assertIn("sensor.target_renamed",rows)
         call.assert_not_awaited()
 
     async def test_notification_failure_does_not_disarm_or_retry(self):
@@ -991,3 +992,41 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             c.incidents.latest=(dict(c.attrs),c.monitor)
             await c.incidents.run()
             call.assert_awaited_once()
+
+    async def test_distinct_zones_claim_shared_equipment_before_arming(self):
+        c,states,call=self.make("standalone")
+        other=SimpleNamespace(entry_id="other",data={"climate_entity":"climate.test"},options={"control_mode":"standalone"})
+        c.hass.config_entries=SimpleNamespace(async_entries=lambda _: [c.entry,other])
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+        other.options["control_mode"]="observe"
+        self.assertTrue(c.arm())
+        other.options["control_mode"]="standalone"
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        call.assert_not_awaited()
+
+    async def test_unexpected_evaluation_error_disarms_and_notifies_listeners(self):
+        c,states,call=self.make("standalone")
+        self.assertTrue(c.arm())
+        listener=MagicMock()
+        c.subscribe(listener)
+        c.dirty=True
+        with patch.object(c,"_evaluate",side_effect=RuntimeError("test")):
+            with self.assertLogs("custom_components.thermal_rhythm.controller",level="ERROR"):
+                await c._run()
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(c.attrs["control_status"],"evaluation_failed")
+        listener.assert_called_once()
+        call.assert_not_awaited()
+
+    async def test_listener_failure_does_not_break_other_entities(self):
+        c,states,call=self.make()
+        c.subscribe(MagicMock(side_effect=RuntimeError("test listener")))
+        listener=MagicMock()
+        c.subscribe(listener)
+        with self.assertLogs("custom_components.thermal_rhythm.controller",level="ERROR"):
+            await c._evaluate()
+        listener.assert_called_once()
+        call.assert_not_awaited()

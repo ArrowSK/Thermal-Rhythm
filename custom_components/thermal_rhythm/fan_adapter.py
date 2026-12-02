@@ -86,7 +86,7 @@ class Circulation:
             if not permitted or (not self.armed and not session.owned and session.pending is None):
                 continue
             command=session.step(state.state if state else None,want,now,o["fan_max_minutes"]*60,self.armed)
-            if command and (command=="off" or self.z.master_enabled):
+            if command and not conflicts(self.z.hass,self.z.entry,self.o) and (command=="off" or self.z.master_enabled):
                 try:
                     async with asyncio.timeout(30):
                         await self.z.hass.services.async_call("fan","turn_"+command,{"entity_id":entity},blocking=True)

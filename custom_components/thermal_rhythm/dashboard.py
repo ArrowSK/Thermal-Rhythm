@@ -1,4 +1,4 @@
-"""Native Lovelace configuration generator. Does not read/write dashboard storage."""
+"""Native household Lovelace configuration; never edits existing dashboards."""
 from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN
 from .master import KEY
@@ -9,45 +9,56 @@ def dashboard_spec(hass):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
-    overview=[{"type":"markdown","content":"Thermal Rhythm controls automatic management, not appliance power. Turning it off leaves native equipment controls in charge. Turning it on permits explicit zone rearming."},
-        {"type":"entities","title":"Automatic climate management","show_header_toggle":False,"entities":[master]}]
+    overview=[{"type":"markdown","content":"## Your home\nAdjust the temperature when you need to. Automatic control follows your schedule when active. Pause stops automatic changes, not heating or cooling itself."},
+        {"type":"entities","title":"Automatic climate management","show_header_toggle":False,"entities":[{"entity":master,"name":"Automatic climate control"}]}]
     health=[]
     history=[]
+    equipment=[{"type":"markdown","content":"Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation."}]
     for entry in hass.config_entries.async_entries(DOMAIN):
         z=getattr(entry,"runtime_data",None)
         if z is None or z.closed:
             continue
         def entity(domain,suffix):
             return registry.async_get_entity_id(domain,DOMAIN,f"{entry.entry_id}_{suffix}")
-        rows=[]
-        for domain,suffix in (("switch","heating_control"),("sensor","recommended_temperature"),("sensor","recommended_cooling_temperature"),
-                ("sensor","requested_hvac_mode"),("switch","circulation_control"),("button","resume_adaptive")):
-            eid=entity(domain,suffix)
-            if eid and hass.states.get(eid) is not None:
-                rows.append(eid)
-        for key in ("room_temperature_entity","outdoor_temperature_entity"):
-            eid=z.options.get(key)
-            if eid and hass.states.get(eid) is not None and eid not in rows:
-                rows.append(eid)
-        incident=entity("sensor","incident")
-        eq=entity("sensor","equipment_health")
-        if incident:
-            rows.append(incident)
+        def row(eid,name):
+            return {"entity":eid,"name":name}
+        def available(eid):
+            return eid and hass.states.get(eid) is not None
+        status=entity("sensor","household_status")
+        indoor=z.options.get("room_temperature_entity")
+        target=entity("sensor","recommended_temperature")
+        cool=entity("sensor","recommended_cooling_temperature")
+        control=entity("switch","heating_control")
+        resume=entity("button","resume_adaptive")
+        rows=[row(e,n) for e,n in ((status,"Climate status"),(indoor,"Room temperature"),
+            (target,"Scheduled / effective target"),(cool,"Cooling target"),
+            (control,"Automatic control for this room"),(resume,"Resume schedule")) if available(e)]
+        # Expose an everyday native dial only when a verified standalone manual hold
+        # can accept changes. Never add direct HVAC mode features here.
+        native={"type":"thermostat","entity":z.source,"name":entry.title+" — appliance control","show_current_as_primary":True}
+        if available(z.source):
+            equipment.append(native)
+        if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
+                and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating"):
+            overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
+                {"condition":"state","entity":control,"state":"on"},{"condition":"state","entity":z.source,"state":"heat"}],
+                "card":{"type":"thermostat","entity":z.source,"name":entry.title+" — adjust temperature","show_current_as_primary":True}} if available(control) else {"type":"markdown","content":"Automatic temperature adjustments are not available until this room is configured."})
+        elif available(z.source):
+            overview.append({"type":"markdown","content":"Use Equipment for native thermostat adjustments. Temporary adaptive holds require verified manual control."})
         if rows:
             overview.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":rows})
-        # Clearly label direct native appliance operation; it is not an integration command.
-        if hass.states.get(z.source) is not None:
-            overview.append({"type":"thermostat","entity":z.source,"name":entry.title+" — native thermostat"})
-        ids=[e for e in (incident,eq,entity("button","incident_ack"),entity("button","incident_snooze"),
-            entity("binary_sensor","temperature_low"),entity("binary_sensor","temperature_high"),
-            entity("binary_sensor","temperature_fault")) if e and hass.states.get(e) is not None]
+        incident=entity("sensor","incident")
+        eq=entity("sensor","equipment_health")
+        ids=[row(e,n) for e,n in ((incident,"Active incident"),(eq,"Equipment health"),(entity("button","incident_ack"),"Acknowledge"),
+            (entity("button","incident_snooze"),"Snooze reminders"),(entity("binary_sensor","temperature_low"),"Temperature too low"),
+            (entity("binary_sensor","temperature_high"),"Temperature too high"),(entity("binary_sensor","temperature_fault"),"Sensor problem")) if available(e)]
         if ids:
             health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
-        ids=[e for e in (z.options.get("room_temperature_entity"),entity("sensor","recommended_temperature"),
-            entity("sensor","recommended_cooling_temperature")) if e and hass.states.get(e) is not None]
+        ids=[e for e in (indoor,target,cool) if available(e)]
         if ids:
-            history.append({"type":"history-graph","title":entry.title+" — actual and recommended temperature","hours_to_show":24,"entities":ids})
+            history.append({"type":"history-graph","title":entry.title+" — temperature","hours_to_show":24,"entities":ids})
     return {"title":"Climate Control","views":[
         {"title":"Overview","path":"overview","icon":"mdi:thermometer-auto","cards":overview},
-        {"title":"Temperature history","path":"history","icon":"mdi:chart-line","cards":history or [{"type":"markdown","content":"No temperature history entities available."}]},
-        {"title":"Health","path":"health","icon":"mdi:shield-check","cards":health or [{"type":"markdown","content":"No loaded zone health entities."}]}]}
+        {"title":"History","path":"history","icon":"mdi:chart-line","cards":history or [{"type":"markdown","content":"No temperature history yet."}]},
+        {"title":"Health","path":"health","icon":"mdi:shield-check","cards":health or [{"type":"markdown","content":"No loaded zone health entities."}]},
+        {"title":"Equipment","path":"equipment","icon":"mdi:cog","cards":equipment}]}

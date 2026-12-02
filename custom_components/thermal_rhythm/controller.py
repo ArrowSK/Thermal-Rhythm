@@ -385,7 +385,23 @@ class ZoneController:
         while self.dirty and not self.closed:
             self.dirty = False
             async with self.lock:
-                await self._evaluate()
+                try:
+                    await self._evaluate()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    self.active_guard.stop("evaluation_failed")
+                    self.trv.stop()
+                    self.circulation.stop()
+                    if self.coordinator:
+                        self.coordinator.failover.authorization.clear()
+                    self.attrs.update({"armed":False,"control_status":"evaluation_failed","master_enabled":self.master_enabled})
+                    _LOGGER.exception("Thermal Rhythm evaluation failed; control disarmed")
+                    for listener in tuple(self.listeners):
+                        try:
+                            listener()
+                        except Exception:
+                            _LOGGER.exception("Thermal Rhythm listener failed")
 
     async def _evaluate(self):
         if not self.master_enabled:
@@ -441,7 +457,7 @@ class ZoneController:
                 self.guard.stop(plan.reason if not plan.permits_write else decision.reason)
             elif await self.trv.evaluate(state,self.monitor,plan,decision,now,True):
                 pass
-            elif self.master_enabled and self.guard.ready(decision.target, observed, now):
+            elif self.master_enabled and self.guard.armed and not conflicts(self.hass,self.entry,self.options) and self.guard.ready(decision.target, observed, now):
                 # No await between the current-state check and service dispatch.
                 try:
                     async with asyncio.timeout(30):
@@ -515,4 +531,7 @@ class ZoneController:
         self.attrs.update(self.manual.details())
         await self.manual.save()
         for listener in tuple(self.listeners):
-            listener()
+            try:
+                listener()
+            except Exception:
+                _LOGGER.exception("Thermal Rhythm listener failed")

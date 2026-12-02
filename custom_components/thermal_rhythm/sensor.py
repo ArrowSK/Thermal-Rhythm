@@ -3,7 +3,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    entities=[ReferenceTemperatureSensor(entry), EquipmentHealthSensor(entry), IncidentSensor(entry)]
+    entities=[ReferenceTemperatureSensor(entry), EquipmentHealthSensor(entry), IncidentSensor(entry), HouseholdStatusSensor(entry)]
     if entry.runtime_data.coordinator:
         entities.append(HVACDecisionSensor(entry))
         if entry.runtime_data.options["equipment_mode"]!="cooling":
@@ -123,3 +123,30 @@ class IncidentSensor(EquipmentHealthSensor):
     @property
     def extra_state_attributes(self):
         return self.controller.incidents.details()
+
+class HouseholdStatusSensor(EquipmentHealthSensor):
+    """Plain-language status; no actuator or raw configuration exposed."""
+    def __init__(self,entry):
+        super().__init__(entry)
+        self._attr_unique_id=f"{entry.entry_id}_household_status"
+        self._attr_name=f"{entry.title} climate status"
+
+    @property
+    def native_value(self):
+        z=self.controller
+        if not z.master_enabled:
+            return "Automatic control paused"
+        if z.options["control_mode"]=="observe":
+            return "Monitoring only"
+        if not z.active_guard.armed:
+            return "Automatic control not active"
+        if z.manual.hold.role:
+            return {"holding":"Temporary temperature hold","returning":"Returning to schedule","paused":"Hold paused by protection"}.get(z.manual.hold.status,"Temporary temperature hold")
+        return {"away":"Away — saving energy","eco_schedule":"Eco","window_open":"Window open","suspected_ventilation":"Possible open window","manual_override":"Temporary temperature hold","manual_return":"Returning to schedule"}.get(z.attrs.get("reason"),"Following climate schedule")
+
+    @property
+    def extra_state_attributes(self):
+        z=self.controller
+        return {"temporary_target_c":z.manual.hold.target,"hold_until":z.manual.hold.until,
+            "automatic_control":z.active_guard.armed and z.master_enabled,
+            "incident":z.incidents.incident.severity}
