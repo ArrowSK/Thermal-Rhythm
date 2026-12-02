@@ -125,6 +125,27 @@ async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:Hom
     assert e.options["reference_temperature_c"]==23
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_quick_setup_combines_separate_heating_and_cooling(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.cooling")
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("sensor.outdoor","5",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "equipment_mode":"combined","additional_cooling_entities":["climate.cooling"],
+        "room_temperature_entity":"sensor.room","outdoor_temperature_entity":"sensor.outdoor",
+        "reference_temperature_c":22,"cool_comfort_c":25,"presence_entities":[],
+        "pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["additional_cooling_entities"]==["climate.cooling"]
+    assert e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_two_independent_observers(hass:HomeAssistant):
     source(hass)
     source(hass,"climate.second")
