@@ -49,6 +49,7 @@ class ZoneController:
         self.listeners = []
         self.unsub = []
         self.closed = False
+        self.loaded_at = monotonic()
         self.task = None
         self.dirty = False
         self.lock = asyncio.Lock()
@@ -68,7 +69,7 @@ class ZoneController:
         self.bridge = HelperBridge(self) if self.options["control_mode"]=="compatibility" else None
         self.health = EquipmentHealth(self)
         self.circulation = Circulation(self)
-        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups or self.options["shared_heat_room_entities"] else None
+        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups or self.options["shared_heat_room_entities"] or self.options["heating_demand_control"] else None
         self.manual = ManualControl(self)
         self.incidents = IncidentAdapter(self)
 
@@ -172,8 +173,8 @@ class ZoneController:
             if target is None or not 5<=target<=40:
                 return Policy(None,"party_temperature_unknown",False)
             plan=Policy(target,"party",True)
-        if plan.reason=="window_open" and o.get("window_temperature_entity") and self.coordinator is None:
-            target=self.inputs.temperature("window_temperature_entity",eco)
+        if plan.reason=="window_open" and (self.coordinator is None or o["window_open_action"]=="setback"):
+            target=self.inputs.temperature("window_temperature_entity",o["window_setback_c"] or eco)
             if target is None or not 5<=target<=40:
                 return Policy(None,"window_temperature_unknown",False)
             plan=Policy(target,"window_open",True)
@@ -211,7 +212,7 @@ class ZoneController:
             if target is None:
                 return Policy(None,"responsive_sensor_unknown",False)
             plan=Policy(target,plan.reason,True)
-        if self.coordinator is None and o["calibration_mode"]=="generic" and plan.reason in ("comfort_schedule","adaptive_rhythm","forced_comfort","party"):
+        if self.coordinator is None and o["calibration_mode"]=="generic" and self.inputs.calibration_allowed() and plan.reason in ("comfort_schedule","adaptive_rhythm","forced_comfort","party"):
             state=self.hass.states.get(self.source)
             raw=finite_number(state.attributes.get("current_temperature")) if state else None
             reported=TemperatureConverter.convert(raw,self.unit,UnitOfTemperature.CELSIUS) if raw is not None else None
@@ -327,7 +328,7 @@ class ZoneController:
 
     @callback
     def arm(self):
-        if not self.dispatch_permitted:
+        if not self.dispatch_permitted or monotonic()-self.loaded_at<self.options["startup_delay_seconds"]:
             return False
         state = self.hass.states.get(self.source)
         self._environment(state)

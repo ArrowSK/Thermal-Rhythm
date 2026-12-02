@@ -1171,3 +1171,44 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c._evaluate()
         self.assertEqual(c.attrs["equipment_health"]["primary_heat"]["reason"],"failed_start")
         call.assert_not_awaited()
+
+    async def test_optional_static_window_setback_preserves_protection(self):
+        c,states,call=self.make("standalone",window_entities=["binary_sensor.window"],
+            window_setback_c=12,pet_guard=True,room_temperature_entity="sensor.room")
+        states["binary_sensor.window"]=SimpleNamespace(state="on")
+        states["sensor.room"]=self.room("21")
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        self.assertEqual(c.value,19.5)
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":19.5},blocking=True)
+
+    async def test_guarded_heating_demand_and_away_shutdown(self):
+        c,states,call=self.make("standalone",heating_demand_control=True,off_when_away=True,
+            presence_entities=["person.test"],room_temperature_entity="sensor.room",
+            heat_activity_entity="binary_sensor.heat_active",space_heating_off_safe=True,season_strategy="heating")
+        states["climate.test"]=climate(22)
+        states["climate.test"].attributes["hvac_modes"]=["off","heat"]
+        states["sensor.room"]=self.room("18")
+        states["person.test"]=SimpleNamespace(state="home")
+        states["binary_sensor.heat_active"]=SimpleNamespace(state="on",last_reported=datetime.now(timezone.utc))
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+        states["person.test"].state="not_home"
+        await c._evaluate()
+        call.assert_awaited_once_with("climate","set_hvac_mode",
+            {"entity_id":"climate.test","hvac_mode":"off"},blocking=True)
+
+    async def test_startup_delay_and_independent_calibration_gate(self):
+        c,states,call=self.make("standalone",startup_delay_seconds=60)
+        self.assertFalse(c.arm())
+        c.loaded_at-=61
+        self.assertTrue(c.arm())
+        c,states,call=self.make("standalone",calibration_mode="generic",calibration_enable_entity="input_boolean.calibrate",
+            room_temperature_entity="sensor.room")
+        states["sensor.room"]=self.room("18")
+        states["input_boolean.calibrate"]=SimpleNamespace(state="off")
+        self.assertEqual(c._policy().target_c,22)
+        states["input_boolean.calibrate"].state="on"
+        self.assertNotEqual(c._policy().target_c,22)

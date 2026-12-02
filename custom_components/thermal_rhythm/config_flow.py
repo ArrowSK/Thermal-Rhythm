@@ -100,6 +100,13 @@ def _options_schema(values,hass=None):
     fields[vol.Required("manual_override_reset_time",default=values["manual_override_reset_time"])]=selector.TimeSelector()
     fields[vol.Optional("shared_heat_room_entities",default=values["shared_heat_room_entities"])]=_entities("climate",True)
     fields[vol.Required("shared_heat_verified",default=values["shared_heat_verified"])]=selector.BooleanSelector()
+    for key in ("heating_demand_control","off_when_away"):
+        fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
+    fields[vol.Required("window_open_action",default=values["window_open_action"])]=vol.In(["default","setback","off"])
+    fields[vol.Required("window_setback_c",default=values["window_setback_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0,max=40))
+    fields[vol.Required("startup_delay_seconds",default=values["startup_delay_seconds"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=7200))
+    key="calibration_enable_entity"
+    fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["binary_sensor","input_boolean","switch"])
     for key in ("additional_heating_entities","additional_cooling_entities"):
         fields[vol.Optional(key,default=values[key])] = _entities("climate",True)
     for key in ("profile_preset","profile_fan","profile_swing"):
@@ -128,6 +135,8 @@ SETTINGS_GROUPS = {
         "additional_heating_entities",
         "shared_heat_room_entities",
         "shared_heat_verified",
+        "heating_demand_control",
+        "startup_delay_seconds",
         "additional_cooling_entities",
         "room_temperature_entity",
         "outdoor_temperature_entity",
@@ -194,6 +203,7 @@ SETTINGS_GROUPS = {
         "proximity_seconds",
         "proximity_distance_km",
         "away_offset_c",
+        "off_when_away",
         "away_schedule_offset",
         "away_room_offset",
         "away_room_ignore_people"
@@ -208,6 +218,8 @@ SETTINGS_GROUPS = {
         "window_on_seconds",
         "window_off_seconds",
         "window_temperature_entity",
+        "window_open_action",
+        "window_setback_c",
         "thermal_window_detection",
         "window_drop_c",
         "window_period_minutes",
@@ -290,6 +302,7 @@ SETTINGS_GROUPS = {
         "responsive_threshold_c",
         "calibration_mode",
         "calibration_entity",
+        "calibration_enable_entity",
         "calibration_verified",
         "calibration_sign",
         "calibration_limit_c",
@@ -515,7 +528,19 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 errors["cool_eco_c"]="invalid_cool_eco"
             if user_input["cool_above_c"]-user_input["heat_below_c"]<4:
                 errors["cool_above_c"]="invalid_season_thresholds"
-            if mode!="heating":
+            demand_control=user_input["heating_demand_control"]
+            coordinated=mode!="heating" or demand_control or bool(user_input["shared_heat_room_entities"]) or bool(user_input.get("backup_heat_entity") or user_input.get("backup_cool_entity"))
+            if demand_control and (mode!="heating" or user_input["control_mode"]=="compatibility"
+                    or user_input["calibration_mode"]!="off" or user_input["valve_control"] or user_input["maintenance_native"]
+                    or user_input["responsive_offset_c"]>0):
+                errors["heating_demand_control"]="demand_control_configuration"
+            if user_input["off_when_away"] and (not coordinated or not user_input["presence_entities"]):
+                errors["off_when_away"]="away_shutdown_configuration"
+            if user_input["window_open_action"]=="off" and not coordinated:
+                errors["window_open_action"]="demand_control_configuration"
+            if 0<user_input["window_setback_c"]<5 or user_input["window_setback_c"]>c:
+                errors["window_setback_c"]="invalid_window_setback"
+            if mode!="heating" or demand_control:
                 if not user_input.get("room_temperature_entity"):
                     errors["room_temperature_entity"]="monitor_required"
                 if user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
@@ -524,7 +549,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     errors["additional_cooling_entities"]="cooling_required"
                 if mode=="reversible" and (user_input.get("additional_heating_entities") or user_input.get("additional_cooling_entities")):
                     errors["equipment_mode"]="invalid_scope"
-                if mode=="cooling" and user_input.get("additional_heating_entities"):
+                if mode=="cooling" and user_input.get("additional_heating_entities") or mode=="heating" and user_input.get("additional_cooling_entities"):
                     errors["equipment_mode"]="invalid_scope"
                 all_equipment=[entry.data[CONF_CLIMATE],*user_input.get("additional_heating_entities",[]),*user_input.get("additional_cooling_entities",[])]
                 if len(all_equipment)!=len(set(all_equipment)):
@@ -633,7 +658,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if user_input["calibration_mode"]!="off":
                 if not user_input.get("room_temperature_entity"):
                     errors["room_temperature_entity"]="monitor_required"
-                if mode!="heating" or backup:
+                if mode!="heating" or backup or demand_control or user_input["shared_heat_room_entities"]:
                     errors["calibration_mode"]="calibration_heating_only"
                 if user_input["calibration_mode"]=="native":
                     if not user_input.get("calibration_entity") or not user_input["calibration_verified"]:
@@ -643,7 +668,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     if user_input.get("calibration_entity") in [user_input.get(k) for k in ("comfort_temperature_entity","eco_temperature_entity","party_temperature_entity","window_temperature_entity","comfort_fallback_entity","eco_fallback_entity")]:
                         errors["calibration_entity"]="feedback_loop"
             if user_input["valve_control"] or user_input["maintenance_native"]:
-                if mode!="heating" or backup or user_input["control_mode"]=="compatibility":
+                if mode!="heating" or backup or demand_control or user_input["shared_heat_room_entities"] or user_input["control_mode"]=="compatibility":
                     errors["valve_control" if user_input["valve_control"] else "maintenance_native"]="auxiliary_heating_only"
                 if not user_input.get("room_temperature_entity"):
                     errors["room_temperature_entity"]="monitor_required"

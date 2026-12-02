@@ -24,6 +24,10 @@ class PolicyInputs:
         value=self.z._state(entity)
         return {"on":True,"active":True,"off":False,"idle":False,"paused":False}.get(value)
 
+    def calibration_allowed(self):
+        entity=self.o.get("calibration_enable_entity")
+        return not entity or self.boolean(entity) is True
+
     def temperature(self,key,default):
         state=self.state(key)
         if not self.o.get(key):

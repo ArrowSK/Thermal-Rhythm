@@ -143,6 +143,8 @@ class TRVAdapter:
         if self.z.guard.pending is not None or not self.z.guard.inspect(finite_number(state.attributes.get("temperature")),now):
             return False
         if kind=="calibration":
+            if not self.z.inputs.calibration_allowed():
+                return False
             if plan.reason not in ("comfort_schedule","adaptive_rhythm","forced_comfort","party") or monitor.status!="normal":
                 return False
             target=self.calibration(state,monitor.temperature_c)

@@ -251,7 +251,13 @@
           "incident_sensor_seconds": "Missing protection sensor confirmation (seconds)",
           "incident_recovery_seconds": "Stable recovery confirmation (seconds)",
           "shared_heat_room_entities": "Shared boiler: additional room thermostats (read only)",
-          "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection"
+          "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection",
+          "heating_demand_control": "Use verified heating demand to switch heat on and off",
+          "startup_delay_seconds": "Minimum startup grace before arming (seconds)",
+          "off_when_away": "Stop automatic demand when everyone is away (protection takes precedence)",
+          "window_open_action": "Open-window behaviour (default / reduced target / verified shutdown)",
+          "window_setback_c": "Fixed open-window heating target (0 = use Eco)",
+          "calibration_enable_entity": "Optional independent calibration enable helper"
         }
       },
       "import_ahc": {
@@ -298,7 +304,9 @@
           "compatibility_automation_entity": "Existing enabled AHC automation",
           "compatibility_underlying_entities": "Physical climate entities owned by the virtual thermostat (reserved, never written directly)",
           "shared_heat_room_entities": "Shared boiler: additional room thermostats (read only)",
-          "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection"
+          "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection",
+          "heating_demand_control": "Use verified heating demand to switch heat on and off",
+          "startup_delay_seconds": "Minimum startup grace before arming (seconds)"
         }
       },
       "comfort": {
@@ -360,7 +368,8 @@
           "away_offset_c": "Scheduled away setback offset (°C)",
           "away_schedule_offset": "Apply offset during scheduled household absence",
           "away_room_offset": "Apply offset during room absence",
-          "away_room_ignore_people": "Allow room-away offset even when nobody is home"
+          "away_room_ignore_people": "Allow room-away offset even when nobody is home",
+          "off_when_away": "Stop automatic demand when everyone is away (protection takes precedence)"
         }
       },
       "protection": {
@@ -386,7 +395,9 @@
           "hold_entity": "Suspend automatic control (optional)",
           "custom_enable_entity": "Reviewed external condition (on = enable)",
           "season_entity": "Heating season enabled (optional)",
-          "season_invert": "Invert seasonal enable signal"
+          "season_invert": "Invert seasonal enable signal",
+          "window_open_action": "Open-window behaviour (default / reduced target / verified shutdown)",
+          "window_setback_c": "Fixed open-window heating target (0 = use Eco)"
         }
       },
       "climate": {
@@ -493,7 +504,8 @@
           "maintenance_button_entity": "Manufacturer-native valve exercise button",
           "maintenance_weekday": "Maintenance weekday (0 Monday – 6 Sunday)",
           "maintenance_time": "Maintenance reminder time",
-          "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)"
+          "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)",
+          "calibration_enable_entity": "Optional independent calibration enable helper"
         }
       },
       "notifications": {
@@ -569,7 +581,10 @@
       "manual_incompatible": "Manual override currently requires Standalone or Observe settings without calibration, native valve or native exercise control.",
       "invalid_mobile_targets": "Select up to ten existing Companion App notification services.",
       "invalid_telegram_targets": "Select up to ten existing Telegram Bot notify entities.",
-      "shared_heat_configuration": "Shared heating requires one boiler, independent room and activity sensors, verified safe off and local regulation, no backup, manual hold, responsive offset or auxiliary control."
+      "shared_heat_configuration": "Shared heating requires one boiler, independent room and activity sensors, verified safe off and local regulation, no backup, manual hold, responsive offset or auxiliary control.",
+      "demand_control_configuration": "Use a verified coordinated heating scope, with independent activity feedback and no incompatible auxiliary controls.",
+      "away_shutdown_configuration": "Away shutdown requires coordinated control and household presence entities.",
+      "invalid_window_setback": "Use 0 for Eco or a fixed target between 5 °C and Comfort."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

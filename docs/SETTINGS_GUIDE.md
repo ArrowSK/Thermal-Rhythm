@@ -27,6 +27,8 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 
 | Setting | Initial value |
 |---|---|
+| Use verified heating demand to switch heat on and off | Off |
+| Minimum startup grace before arming (seconds) | 0 |
 | Control mode | Observe |
 | Equipment configuration (heating / cooling / combined / reversible) | heating |
 | Additional space-heating devices in this shared scope | None |
@@ -87,6 +89,7 @@ Use people or trackers to establish household presence. Room presence and proxim
 
 | Setting | Initial value |
 |---|---|
+| Stop automatic demand when everyone is away (protection takes precedence) | Off |
 | Household presence | None |
 | Room presence sensors | None |
 | Room presence schedule | Not selected |
@@ -116,6 +119,8 @@ Use a reliable independent temperature sensor. Bounds constrain automatic target
 
 | Setting | Initial value |
 |---|---|
+| Open-window behaviour (default / reduced target / verified shutdown) | default |
+| Fixed open-window heating target (0 = use Eco) | 0 |
 | Pet Guard — enforce protected setpoint range | Off |
 | Protected minimum (°C) | 19.5 |
 | Protected maximum (°C) | 27.0 |
@@ -220,6 +225,7 @@ Leave disabled for ordinary homes. Native valve, calibration and maintenance req
 
 | Setting | Initial value |
 |---|---|
+| Optional independent calibration enable helper | Not selected |
 | Use configured static/fallback temperature if dynamic input is unavailable | Off |
 | Dynamic heating Comfort temperature | Not selected |
 | Dynamic heating Eco temperature | Not selected |
