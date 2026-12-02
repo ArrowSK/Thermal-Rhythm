@@ -14,5 +14,16 @@ DEFAULTS = {
     "presence_entities": [],
     "window_entities": [],
     "profile": "auto",
+    "rhythm_enabled": False,
+    "sleep_temperature_c": 20.0,
+    "wake_time": "07:00:00",
+    "bed_time": "23:00:00",
+    "rise_minutes": 90,
+    "fall_minutes": 120,
+    "pet_guard": False,
+    "protected_min_c": 19.5,
+    "protected_max_c": 27.0,
+    "sensor_max_age_minutes": 120,
+    "temperature_notifications": False,
 }
-OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity")
+OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity")

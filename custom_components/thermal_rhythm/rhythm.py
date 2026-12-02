@@ -1,0 +1,109 @@
+"""Pure wall-clock daily rhythm and temperature protection."""
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
+
+from .engine import Decision, finite_number, reference_target
+
+@dataclass(frozen=True)
+class Anchor:
+    """A repeating local time or a date-specific override."""
+    clock: time
+    day: object = None
+
+def parse_anchor(value: str) -> Anchor:
+    """Parse HA input_datetime time-only or local date-and-time states."""
+    try:
+        clock = time.fromisoformat(value)
+        if clock.tzinfo is not None:
+            raise ValueError("Expected local wall time")
+        return Anchor(clock)
+    except (TypeError, ValueError):
+        stamp = datetime.fromisoformat(value)
+        if stamp.tzinfo is not None:
+            raise ValueError("Expected local wall time")
+        return Anchor(stamp.time(), stamp.date())
+
+def _clock(day, default: time, override: Anchor | None) -> time:
+    if override is not None and (override.day is None or override.day == day):
+        return override.clock
+    return default
+
+def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
+                  bed: time, rise_minutes: int, fall_minutes: int,
+                  wake_override: Anchor | None = None,
+                  bed_override: Anchor | None = None) -> float | None:
+    """Reach comfort at wake and sleep at bedtime, using smoothstep ramps.
+
+    Calendar anchors use local wall time, so DST gaps/folds follow HA local time.
+    A dated helper overrides only its own calendar day; other days use defaults.
+    Reject overlapping or non-alternating anchors rather than invent a curve.
+    """
+    c, s = finite_number(comfort), finite_number(sleep)
+    if c is None or s is None or not 5 <= s <= c <= 40:
+        return None
+    if not 0 <= rise_minutes <= 360 or not 0 <= fall_minutes <= 360:
+        return None
+    now = now.replace(tzinfo=None)
+    events = []
+    for offset in range(-2, 3):
+        day = now.date() + timedelta(days=offset)
+        events.extend([
+            (datetime.combine(day, _clock(day, wake, wake_override)), "wake", c, rise_minutes),
+            (datetime.combine(day, _clock(day, bed, bed_override)), "bed", s, fall_minutes),
+        ])
+    events.sort(key=lambda event: event[0])
+    for prev, nxt in zip(events, events[1:]):
+        if prev[1] == nxt[1] or nxt[0] <= prev[0] or nxt[0] - timedelta(minutes=nxt[3]) < prev[0]:
+            return None
+    for prev, nxt in zip(events, events[1:]):
+        if prev[0] <= now < nxt[0]:
+            start = nxt[0] - timedelta(minutes=nxt[3])
+            if now <= start or nxt[3] == 0:
+                return prev[2]
+            fraction = (now - start).total_seconds() / (nxt[3] * 60)
+            weight = fraction * fraction * (3 - 2 * fraction)
+            return prev[2] + (nxt[2] - prev[2]) * weight
+    return None
+
+def protected_target(requested, minimum, maximum, step, *, lower=None,
+                     upper=None, available=True) -> Decision:
+    """Quantize inside guard limits, on the original device's temperature grid."""
+    if lower is None and upper is None:
+        return reference_target(requested, minimum, maximum, step, available=available)
+    if not available:
+        return Decision(None, "device_unavailable")
+    req, lo, hi, inc, floor, ceiling = map(finite_number,
+        (requested, minimum, maximum, step, lower, upper))
+    if any(v is None for v in (req, lo, hi, inc, floor, ceiling)) or inc <= 0 or lo > hi or floor > ceiling:
+        return Decision(None, "protection_limits_unknown")
+    req, lo, hi, inc, floor, ceiling = map(lambda n: Decimal(str(n)),
+        (req, lo, hi, inc, floor, ceiling))
+    left, right = max(lo, floor), min(hi, ceiling)
+    first = ((left-lo)/inc).to_integral_value(rounding=ROUND_CEILING)
+    last = ((right-lo)/inc).to_integral_value(rounding=ROUND_FLOOR)
+    if first > last:
+        return Decision(None, "protection_no_supported_setpoint")
+    idx = ((req-lo)/inc).to_integral_value(rounding=ROUND_HALF_UP)
+    result = lo + min(last, max(first, idx))*inc
+    reason = "protected_floor" if req < floor else "protected_ceiling" if req > ceiling else "protected_grid" if result != req else "reference"
+    return Decision(float(result), reason)
+
+@dataclass(frozen=True)
+class Monitor:
+    temperature_c: float | None
+    status: str
+    low: bool | None = None
+    high: bool | None = None
+
+def monitor_temperature(value, age_seconds, max_age_seconds, lower, upper) -> Monitor:
+    """A missing/stale measurement is not a normal temperature."""
+    t, age, limit, lo, hi = map(finite_number,(value,age_seconds,max_age_seconds,lower,upper))
+    if lo is None or hi is None or lo >= hi or limit is None or limit <= 0:
+        return Monitor(None,"invalid_monitor_limits")
+    if t is None or age is None or age < 0:
+        return Monitor(None,"sensor_unavailable")
+    if age > limit:
+        return Monitor(None,"sensor_stale")
+    low, high = t < lo, t > hi
+    return Monitor(t, "too_cold" if low else "too_hot" if high else "normal", low, high)

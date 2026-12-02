@@ -21,3 +21,7 @@ Code review, unit tests, HA import smoke check, Hassfest and Marketplace/HACS va
 ## v0.2 acceptance
 
 Policy and command-guard tests, HA imports, Hassfest and Marketplace validation. Full HA runtime simulation, external automation discovery, device acknowledgements and recovery testing remain release gates. v0.1 catalogue validation remains open until repository topics pass.
+
+## v0.3 acceptance
+
+Adaptive curve, dated helper, inward quantization, monitoring and simulated adapter tests; HA imports, Hassfest and Marketplace validation. Actual cooling protection is monitoring only until v0.4. No production installation.

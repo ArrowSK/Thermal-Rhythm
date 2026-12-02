@@ -1,0 +1,58 @@
+"""Deterministic rhythm, guard grid and monitor tests."""
+import unittest
+from datetime import datetime, time, timezone
+from custom_components.thermal_rhythm.rhythm import parse_anchor, smooth_target, protected_target, monitor_temperature
+
+class RhythmTests(unittest.TestCase):
+    def curve(self, hour, minute=0, **kwargs):
+        return smooth_target(datetime(2026,12,2,hour,minute),22,20,time(7),time(23),120,120,**kwargs)
+    def test_endpoints(self):
+        for h,m,v in [(0,0,20),(5,0,20),(6,0,21),(7,0,22),(21,0,22),(22,0,21),(23,0,20)]:
+            self.assertEqual(self.curve(h,m),v)
+    def test_monotonic_and_bounded(self):
+        samples=[self.curve(h,m) for h in range(5,7) for m in range(60)]
+        self.assertEqual(samples,sorted(samples))
+        self.assertTrue(all(20<=x<=22 for x in samples))
+    def test_dated_wake(self):
+        self.assertEqual(self.curve(7,wake_override=parse_anchor("2026-12-02 09:00:00")),20)
+        self.assertEqual(self.curve(8,wake_override=parse_anchor("2026-12-02 09:00:00")),21)
+        self.assertEqual(self.curve(7,wake_override=parse_anchor("2026-12-03 09:00:00")),22)
+    def test_repeating_bed(self):
+        self.assertEqual(self.curve(21,bed_override=parse_anchor("21:00:00")),20)
+    def test_cross_midnight_ramp(self):
+        self.assertEqual(smooth_target(datetime(2026,12,2,23,30),22,20,time(1),time(21),180,120),21)
+    def test_tomorrow_dated_ramp(self):
+        self.assertEqual(smooth_target(datetime(2026,12,2,23),22,20,time(7),time(21),120,60,
+            wake_override=parse_anchor("2026-12-03 00:00:00")),21)
+    def test_invalid_and_overlap(self):
+        self.assertIsNone(self.curve(7,wake_override=parse_anchor("22:30:00")))
+        self.assertIsNone(smooth_target(datetime(2026,12,2,7),20,22,time(7),time(23),60,60))
+        with self.assertRaises(ValueError): parse_anchor("unknown")
+    def test_zero_duration(self):
+        self.assertEqual(smooth_target(datetime(2026,12,2,7),22,20,time(7),time(23),0,0),22)
+    def test_dst_wall_time(self):
+        self.assertEqual(smooth_target(datetime(2026,3,29,6,tzinfo=timezone.utc),22,20,time(7),time(23),120,120),21)
+
+class ProtectionTests(unittest.TestCase):
+    def test_round_inward(self):
+        self.assertEqual(protected_target(18,5,30,1,lower=19.5,upper=26.5).target,20)
+        self.assertEqual(protected_target(29,5,30,1,lower=19.5,upper=26.5).target,26)
+    def test_original_grid(self):
+        self.assertEqual(protected_target(19,5.2,30,0.5,lower=19.4,upper=26).target,19.7)
+    def test_impossible_or_unknown(self):
+        for step in (None,0,1):
+            self.assertIsNone(protected_target(20,5,30,step,lower=20.1,upper=20.4).target)
+        self.assertIsNone(protected_target(20,5,18,0.5,lower=19.5,upper=27).target)
+    def test_fahrenheit(self):
+        self.assertEqual(protected_target(64,41,86,1,lower=67.1,upper=80.6).target,68)
+    def test_bounds_invariant(self):
+        for n in range(50,350):
+            result=protected_target(n/10,5.2,30,0.5,lower=19.4,upper=26.4).target
+            self.assertGreaterEqual(result,19.4)
+            self.assertLessEqual(result,26.4)
+    def test_monitor(self):
+        for value,status in [(19,"too_cold"),(19.5,"normal"),(27,"normal"),(27.1,"too_hot")]:
+            self.assertEqual(monitor_temperature(value,10,60,19.5,27).status,status)
+        self.assertEqual(monitor_temperature(22,61,60,19.5,27).status,"sensor_stale")
+        self.assertEqual(monitor_temperature(None,0,60,19.5,27).status,"sensor_unavailable")
+        self.assertIsNone(monitor_temperature(22,61,60,19.5,27).low)

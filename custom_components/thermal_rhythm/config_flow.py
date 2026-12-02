@@ -1,13 +1,14 @@
 """Native setup and heating options; existing entries remain Observe-only."""
 from __future__ import annotations
 
-from datetime import time
+from datetime import datetime, time
 from math import isfinite
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, DEFAULTS
+from .rhythm import smooth_target
 
 def _temperature():
     return vol.All(vol.Coerce(float), vol.Range(min=5, max=40))
@@ -30,7 +31,15 @@ def _options_schema(values):
         vol.Optional("presence_entities", default=values["presence_entities"]): _entities(["person", "device_tracker"], True),
         vol.Optional("window_entities", default=values["window_entities"]): _entities("binary_sensor", True),
     }
-    for key, domains in (("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
+    for key in ("rhythm_enabled", "pet_guard", "temperature_notifications"):
+        fields[vol.Required(key, default=values[key])] = selector.BooleanSelector()
+    for key in ("sleep_temperature_c", "protected_min_c", "protected_max_c"):
+        fields[vol.Required(key, default=values[key])] = _temperature()
+    for key in ("wake_time", "bed_time"):
+        fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
+    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440)):
+        fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
+    for key, domains in (("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
@@ -67,16 +76,32 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         values = {**DEFAULTS, **entry.data, **entry.options}
         if "eco_temperature_c" not in entry.options:
             values["eco_temperature_c"] = min(values[CONF_REFERENCE_C], values["eco_temperature_c"])
+        if "sleep_temperature_c" not in entry.options:
+            values["sleep_temperature_c"] = min(values[CONF_REFERENCE_C], values["sleep_temperature_c"])
         errors = {}
         if user_input is not None:
             c, e = user_input[CONF_REFERENCE_C], user_input["eco_temperature_c"]
             if not isfinite(c) or not isfinite(e) or e > c:
                 errors["eco_temperature_c"] = "invalid_eco"
             try:
-                for key in ("comfort_start", "comfort_end"):
+                for key in ("comfort_start", "comfort_end", "wake_time", "bed_time"):
                     time.fromisoformat(user_input[key])
             except (TypeError, ValueError):
                 errors["base"] = "invalid_time"
+            if not errors and user_input["rhythm_enabled"]:
+                if smooth_target(datetime(2026,1,1,12), c, user_input["sleep_temperature_c"],
+                    time.fromisoformat(user_input["wake_time"]), time.fromisoformat(user_input["bed_time"]),
+                    user_input["rise_minutes"],user_input["fall_minutes"]) is None:
+                    errors["base"] = "invalid_rhythm"
+            lo, hi = user_input["protected_min_c"], user_input["protected_max_c"]
+            if not isfinite(lo) or not isfinite(hi) or lo >= hi:
+                errors["protected_max_c"] = "invalid_protection"
+            if user_input["pet_guard"] and user_input["control_mode"] == "standalone" and not user_input.get("room_temperature_entity"):
+                errors["room_temperature_entity"] = "monitor_required"
+            if user_input.get("room_temperature_entity"):
+                sensor_state = self.hass.states.get(user_input["room_temperature_entity"])
+                if sensor_state is None or sensor_state.attributes.get("device_class") != "temperature":
+                    errors["room_temperature_entity"] = "invalid_monitor"
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
             values.update(user_input)

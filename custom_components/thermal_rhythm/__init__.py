@@ -14,7 +14,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     controller = ZoneController(hass, entry)
     entry.runtime_data = controller
     entry.async_on_unload(controller.stop)
-    platforms = [Platform.SENSOR]
+    platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
     if controller.options["control_mode"] == MODE_STANDALONE:
         platforms.append(Platform.SWITCH)
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
@@ -30,7 +30,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .const import MODE_STANDALONE
     controller = entry.runtime_data
     controller.disarm()
-    platforms = [Platform.SENSOR]
+    platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
     if controller.options["control_mode"] == MODE_STANDALONE:
         platforms.append(Platform.SWITCH)
     return await hass.config_entries.async_unload_platforms(entry, platforms)

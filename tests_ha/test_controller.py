@@ -1,6 +1,7 @@
 """Isolated adapter tests with real HA imports and fake states/services; no physical devices."""
 import unittest
 from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.const import UnitOfTemperature
@@ -119,3 +120,58 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     def test_options_schema(self):
         schema = _options_schema({**DEFAULTS, CONF_REFERENCE_C:22})
         self.assertIsNotNone(schema)
+
+    def room(self, value="22", age=0, unit="°C"):
+        return SimpleNamespace(state=value, attributes={"device_class":"temperature","unit_of_measurement":unit},
+            last_reported=datetime.now(timezone.utc)-timedelta(seconds=age))
+
+    async def test_protected_away_and_window(self):
+        c, states, call = self.make("standalone",pet_guard=True,protected_min_c=19.7,
+            room_temperature_entity="sensor.room",presence_entities=["person.test"],window_entities=["binary_sensor.window"])
+        states["sensor.room"]=self.room()
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["binary_sensor.window"]=SimpleNamespace(state="on")
+        states["climate.test"]=climate(22)
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        self.assertEqual(c.value,20)
+        self.assertEqual(c.attrs["reason"],"window_open")
+        call.assert_awaited_once_with("climate","set_temperature",{"entity_id":"climate.test","temperature":20},blocking=True)
+
+    async def test_guard_requires_independent_monitor(self):
+        c, states, call = self.make("standalone",pet_guard=True)
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        self.assertEqual(c.monitor.status,"sensor_unavailable")
+        call.assert_not_awaited()
+
+    async def test_stale_monitor_disarms(self):
+        c, states, call = self.make("standalone",pet_guard=True,room_temperature_entity="sensor.room",sensor_max_age_minutes=1)
+        states["sensor.room"]=self.room()
+        self.assertTrue(c.arm())
+        states["sensor.room"]=self.room(age=120)
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertEqual(c.monitor.status,"sensor_stale")
+        call.assert_not_awaited()
+
+    async def test_monitor_fahrenheit_and_alert(self):
+        c, states, call = self.make(room_temperature_entity="sensor.room")
+        states["sensor.room"]=self.room("82.4",unit="°F")
+        await c._evaluate()
+        self.assertAlmostEqual(c.monitor.temperature_c,28)
+        self.assertTrue(c.monitor.high)
+        call.assert_not_awaited()
+
+    async def test_adaptive_wake_helper(self):
+        c, states, call = self.make(rhythm_enabled=True,wake_entity="input_datetime.wake",rise_minutes=120)
+        states["input_datetime.wake"]=SimpleNamespace(state="2026-12-02 09:00:00")
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,2,8)):
+            await c._evaluate()
+        self.assertEqual(c.value,21)
+        self.assertEqual(c.attrs["reason"],"adaptive_rhythm")
+        call.assert_not_awaited()
+        states["input_datetime.wake"]=SimpleNamespace(state="unknown")
+        await c._evaluate()
+        self.assertIsNone(c.value)
+        self.assertEqual(c.attrs["reason"],"rhythm_invalid")

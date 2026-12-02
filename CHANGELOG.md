@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — Development milestone (unreleased)
+
+- Add smooth daily heating curves and optional dynamic wake/bedtime helpers.
+- Add protected setpoint bounds with inward rounding and independent sensor monitoring.
+- Add low/high/fault binary sensors and optional persistent notifications.
+- Add rhythm, protection and simulated adapter tests.
+
 ## 0.2.0 — Development milestone (unreleased)
 
 - Add heating policy, daily/external schedules, presence, window Eco, manual hold and seasonal gating.

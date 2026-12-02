@@ -15,7 +15,9 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OPTIONAL_ENTITIES
 from .engine import finite_number, reference_target
-from .heating import CommandGuard, in_period, policy
+from .heating import CommandGuard, Policy, in_period, policy
+from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
+from homeassistant.components import persistent_notification
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,6 +27,8 @@ class ZoneController:
         self.options = {**DEFAULTS, **entry.data, **entry.options}
         if "eco_temperature_c" not in entry.options:
             self.options["eco_temperature_c"] = min(self.options[CONF_REFERENCE_C], self.options["eco_temperature_c"])
+        if "sleep_temperature_c" not in entry.options:
+            self.options["sleep_temperature_c"] = min(self.options[CONF_REFERENCE_C], self.options["sleep_temperature_c"])
         self.source = self.options[CONF_CLIMATE]
         self.guard = CommandGuard()
         self.listeners = []
@@ -36,6 +40,8 @@ class ZoneController:
         self.value = None
         self.attrs = {}
         self.unit = hass.config.units.temperature_unit
+        self.monitor = Monitor(None, "not_configured")
+        self.last_notification_status = None
 
     @callback
     def start(self):
@@ -90,24 +96,91 @@ class ZoneController:
         if o.get("schedule_entity"):
             s = self._state(o["schedule_entity"])
             scheduled = {"on": True, "off": False}.get(s)
-        elif o["daily_schedule"]:
+        elif o["daily_schedule"] and not o["rhythm_enabled"]:
             try:
                 scheduled = in_period(dt_util.now().time(), time.fromisoformat(o["comfort_start"]), time.fromisoformat(o["comfort_end"]))
             except (TypeError, ValueError):
                 scheduled = None
         else:
             scheduled = True
-        return policy(o[CONF_REFERENCE_C], o["eco_temperature_c"], scheduled=scheduled,
+        plan = policy(o[CONF_REFERENCE_C], o["eco_temperature_c"], scheduled=scheduled,
             presence=tuple(self._state(x) for x in o["presence_entities"]),
             windows=tuple(self._state(x) for x in o["window_entities"]),
             season=self._state(o.get("season_entity"), "on"),
             hold=self._state(o.get("hold_entity"), "off"), profile=o["profile"])
+        if o["rhythm_enabled"] and plan.reason == "comfort_schedule":
+            try:
+                wake = parse_anchor(self._state(o["wake_entity"])) if o.get("wake_entity") else None
+                bed = parse_anchor(self._state(o["bed_entity"])) if o.get("bed_entity") else None
+                target = smooth_target(dt_util.now(), o[CONF_REFERENCE_C], o["sleep_temperature_c"],
+                    time.fromisoformat(o["wake_time"]), time.fromisoformat(o["bed_time"]),
+                    o["rise_minutes"], o["fall_minutes"], wake, bed)
+            except (TypeError, ValueError, OverflowError):
+                target = None
+            if target is None:
+                return Policy(None, "rhythm_invalid", False)
+            return Policy(target, "adaptive_rhythm", True)
+        return plan
+
+    def _monitor(self):
+        o = self.options
+        entity = o.get("room_temperature_entity")
+        if not entity:
+            return Monitor(None, "sensor_unavailable" if o["pet_guard"] else "not_configured")
+        state = self.hass.states.get(entity)
+        if state is None or state.attributes.get("device_class") != "temperature":
+            return Monitor(None, "sensor_unavailable")
+        raw = finite_number(state.state)
+        unit = state.attributes.get("unit_of_measurement")
+        if raw is None or unit not in (UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
+            return Monitor(None, "sensor_unavailable")
+        measured = TemperatureConverter.convert(raw, unit, UnitOfTemperature.CELSIUS)
+        reported = getattr(state, "last_reported", None) or getattr(state, "last_updated", None)
+        age = (dt_util.utcnow() - reported).total_seconds() if reported else None
+        return monitor_temperature(measured, age, o["sensor_max_age_minutes"] * 60,
+            o["protected_min_c"], o["protected_max_c"])
+
+    def _monitor_allows_write(self, monitor):
+        return (not self.options["pet_guard"] and not self.options.get("room_temperature_entity")
+                or monitor.status in ("normal", "too_cold", "too_hot"))
+
+    def _recommendation(self, state, plan):
+        attrs = state.attributes if state else {}
+        unit = self.hass.config.units.temperature_unit
+        convert = lambda value: TemperatureConverter.convert(value, UnitOfTemperature.CELSIUS, unit)
+        requested = convert(plan.target_c) if plan.target_c is not None else None
+        guard = self.options["pet_guard"]
+        return protected_target(requested, attrs.get("min_temp"), attrs.get("max_temp"),
+            attrs.get("target_temp_step"),
+            lower=convert(self.options["protected_min_c"]) if guard else None,
+            upper=convert(self.options["protected_max_c"]) if guard else None,
+            available=state is not None and state.state not in ("unknown", "unavailable"))
+
+    def _notify(self):
+        if not self.options["temperature_notifications"]:
+            return
+        status = self.monitor.status
+        if status == self.last_notification_status:
+            return
+        self.last_notification_status = status
+        notification_id = f"thermal_rhythm_{self.entry.entry_id}"
+        if status in ("normal", "not_configured"):
+            persistent_notification.async_dismiss(self.hass, notification_id)
+        else:
+            value = self.monitor.temperature_c
+            detail = f" Measured temperature: {value:.1f} °C." if value is not None else ""
+            persistent_notification.async_create(self.hass,
+                f"Temperature monitoring: {status.replace('_', ' ')}.{detail} Check the independent sensor and equipment.",
+                title="Thermal Rhythm — temperature alert", notification_id=notification_id)
 
     @callback
     def arm(self):
         state = self.hass.states.get(self.source)
+        plan = self._policy()
         if (self.closed or self.options["control_mode"] != MODE_STANDALONE
-                or not self._eligible(state) or not self._policy().permits_write
+                or not self._eligible(state) or not plan.permits_write
+                or not self._monitor_allows_write(self._monitor())
+                or self._recommendation(state, plan).target is None
                 or self.task is not None and not self.task.done()):
             return False
         result = self.guard.arm(finite_number(state.attributes.get("temperature")))
@@ -131,16 +204,15 @@ class ZoneController:
         observed = finite_number(attrs.get("temperature"))
         plan = self._policy()
         self.unit = self.hass.config.units.temperature_unit
-        requested = (TemperatureConverter.convert(plan.target_c, UnitOfTemperature.CELSIUS, self.unit)
-                     if plan.target_c is not None else None)
-        decision = reference_target(requested, attrs.get("min_temp"), attrs.get("max_temp"),
-                                    attrs.get("target_temp_step"),
-                                    available=state is not None and state.state not in ("unknown", "unavailable"))
+        self.monitor = self._monitor()
+        decision = self._recommendation(state, plan)
         self.value = decision.target
         now = monotonic()
         if self.guard.armed:
             if not self._eligible(state) or self.options["control_mode"] != MODE_STANDALONE:
                 self.guard.stop("not_in_heat_mode")
+            elif not self._monitor_allows_write(self.monitor):
+                self.guard.stop(self.monitor.status)
             elif not plan.permits_write or decision.target is None:
                 self.guard.stop(plan.reason if not plan.permits_write else decision.reason)
             elif self.guard.ready(decision.target, observed, now):
@@ -167,6 +239,14 @@ class ZoneController:
             "observed_target_high": finite_number(attrs.get("target_temp_high")),
             "observed_room_temperature": finite_number(attrs.get("current_temperature")),
             "reference_temperature_c": self.options[CONF_REFERENCE_C],
+            "requested_temperature_c": plan.target_c,
+            "pet_guard": self.options["pet_guard"],
+            "protected_min_c": self.options["protected_min_c"],
+            "protected_max_c": self.options["protected_max_c"],
+            "independent_temperature_c": self.monitor.temperature_c,
+            "monitor_status": self.monitor.status,
+            "monitor_allows_control": self._monitor_allows_write(self.monitor),
         }
+        self._notify()
         for listener in tuple(self.listeners):
             listener()
