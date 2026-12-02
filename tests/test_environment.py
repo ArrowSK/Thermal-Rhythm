@@ -48,3 +48,12 @@ class EnvironmentTests(unittest.TestCase):
         self.assertTrue(heating_peer_clear("off"))
         for mode,action in (("cool","idle"),("off","cooling"),("unavailable",None),("auto",None)):
             self.assertFalse(heating_peer_clear(mode,action))
+
+    def test_outdoor_season_biases_marginal_demand(self):
+        self.assertEqual(advise_hvac(21.5,22,25,"winter").mode,"heat")
+        self.assertEqual(advise_hvac(21.5,22,25,"summer").reason,"opposite_season_margin")
+        self.assertEqual(advise_hvac(25.5,22,25,"summer").mode,"cool")
+        self.assertEqual(advise_hvac(25.5,22,25,"winter").reason,"opposite_season_margin")
+        self.assertEqual(advise_hvac(20,22,25,"summer").mode,"heat")
+        self.assertEqual(advise_hvac(27,22,25,"winter").mode,"cool")
+        self.assertEqual(advise_hvac(18,22,25,"summer",protected_min=19,protected_max=27).reason,"protected_low")

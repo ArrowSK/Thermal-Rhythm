@@ -103,12 +103,12 @@ class HVACAdvice:
     reason: str
 
 def advise_hvac(indoor, heat_target, cool_target, season, *, deadband=2.0,
-                tolerance=0.3, protected_min=None, protected_max=None,
+                tolerance=0.3, seasonal_margin=0.5, protected_min=None, protected_max=None,
                 ventilating=False):
     """Single advisory mode. Actual changeover requires a shared actuator interlock."""
-    indoor, heat_target, cool_target, deadband, tolerance = map(
-        finite_number,(indoor,heat_target,cool_target,deadband,tolerance))
-    if None in (indoor,heat_target,cool_target,deadband,tolerance) or deadband <= 0 or tolerance < 0 or cool_target-heat_target < deadband:
+    indoor, heat_target, cool_target, deadband, tolerance, seasonal_margin = map(
+        finite_number,(indoor,heat_target,cool_target,deadband,tolerance,seasonal_margin))
+    if None in (indoor,heat_target,cool_target,deadband,tolerance,seasonal_margin) or deadband <= 0 or tolerance < 0 or seasonal_margin < 0 or cool_target-heat_target < deadband:
         return HVACAdvice("idle","invalid_comfort_band")
     if season == "off":
         return HVACAdvice("idle","season_disabled")
@@ -124,10 +124,14 @@ def advise_hvac(indoor, heat_target, cool_target, season, *, deadband=2.0,
             return HVACAdvice("cool","protected_high")
     if ventilating:
         return HVACAdvice("idle","ventilation")
-    if indoor < heat_target-tolerance:
+    heat_margin = tolerance + (seasonal_margin if season == "summer" else 0)
+    cool_margin = tolerance + (seasonal_margin if season == "winter" else 0)
+    if indoor < heat_target-heat_margin:
         return HVACAdvice("heat","indoor_heat_demand")
-    if indoor > cool_target+tolerance:
+    if indoor > cool_target+cool_margin:
         return HVACAdvice("cool","indoor_cool_demand")
+    if indoor < heat_target-tolerance or indoor > cool_target+tolerance:
+        return HVACAdvice("idle","opposite_season_margin")
     return HVACAdvice("idle","comfort_band")
 
 def heating_peer_clear(mode, action=None):
