@@ -102,6 +102,15 @@ def _options_schema(values,hass=None):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = vol.In(["heating","cooling","combined","reversible"])
     fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round","suspended"])
+    fields[vol.Required("activation_policy",default=values["activation_policy"])]=selector.SelectSelector(
+        selector.SelectSelectorConfig(options=[
+            {"value":"off","label":"Use normal climate demand"},
+            {"value":"outdoor","label":"Outdoor temperature threshold"},
+            {"value":"room","label":"Room temperature threshold"},
+            {"value":"both","label":"Both thresholds"}]))
+    fields[vol.Required("activation_outdoor_threshold_c",default=values["activation_outdoor_threshold_c"])]=vol.All(vol.Coerce(float),vol.Range(min=-10,max=40))
+    fields[vol.Required("activation_room_threshold_c",default=values["activation_room_threshold_c"])]=vol.All(vol.Coerce(float),vol.Range(min=5,max=40))
+    fields[vol.Required("activation_weather_fallback",default=values["activation_weather_fallback"])]=selector.BooleanSelector()
     fields[vol.Required("season_gate_mode",default=values["season_gate_mode"])]=vol.In(["legacy","automatic"])
     fields[vol.Required("manual_override_policy",default=values["manual_override_policy"])]=vol.In(["duration_or_bed","duration","bedtime","next_period","nightly","permanent"])
     for key in ("manual_override_enabled","manual_override_verified","manual_override_cancel_away"):
@@ -245,6 +254,10 @@ SETTINGS_GROUPS = {
     ],
     "climate": [
         "season_strategy",
+        "activation_policy",
+        "activation_outdoor_threshold_c",
+        "activation_room_threshold_c",
+        "activation_weather_fallback",
         "season_gate_mode",
         "heat_below_c",
         "cool_above_c",
@@ -541,6 +554,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 errors["cool_above_c"]="invalid_season_thresholds"
             demand_control=user_input["heating_demand_control"]
             coordinated=mode!="heating" or demand_control or bool(user_input["shared_heat_room_entities"]) or bool(user_input.get("backup_heat_entity") or user_input.get("backup_cool_entity"))
+            from .activation import configuration_valid
+            if not configuration_valid(candidate,coordinated):
+                errors["activation_policy"]="activation_configuration"
             if demand_control and (mode!="heating" or user_input["control_mode"]=="compatibility"
                     or user_input["calibration_mode"]!="off" or user_input["valve_control"] or user_input["maintenance_native"]
                     or user_input["responsive_offset_c"]>0):

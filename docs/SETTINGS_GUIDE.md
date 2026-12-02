@@ -156,6 +156,10 @@ For coordinated cooling/heating, verify independent activity feedback, safe shut
 | Setting | Initial value |
 |---|---|
 | Season policy (auto / heating / cooling / year-round) | auto |
+| Optional activation thresholds (coordinated control only) | Off |
+| Outdoor activation threshold (°C) | 15 |
+| Room activation threshold (°C) | 18 |
+| If outdoor data is missing, use indoor demand in an explicit season | Off |
 | Season control: use the existing Winter Mode helper, or ignore it | legacy |
 | Outdoor heating preference below (°C) | 15.0 |
 | Outdoor cooling preference above (°C) | 22.0 |

@@ -19,6 +19,7 @@ from .resilience import backup_devices, essential_target
 from .failover import Failover
 from .rhythm import parse_anchor, protected_target, smooth_target
 from .shared_heat import Room, aggregate_heat, compatible as shared_heat_compatible
+from .activation import restrict_demand
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -272,6 +273,9 @@ class CoordinatedScope:
                 valid=False
                 if any(r["status"]!="normal" for r in self.shared_rooms.values()):
                     advice=shared_advice
+        if valid:
+            advice,valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,
+                essential=plan.reason=="frost_after_absence" and advice.mode=="heat")
         if (valid and o["off_when_away"] and self.zone.inputs.household_home is False
                 and plan.reason in ("away","window_open","suspected_ventilation")
                 and advice.reason not in ("protected_low","protected_high")):

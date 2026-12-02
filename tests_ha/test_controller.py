@@ -1280,3 +1280,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             grouping.assert_not_called()
         call.assert_awaited_once()
         self.assertEqual(c.incidents.delivery_status["mobile:mobile_app_test"],"submitted")
+
+    async def test_activation_thresholds_use_existing_coordinator_without_unsafe_start(self):
+        c,states,call,unit=self.coordinated_scope(activation_policy="outdoor",
+            activation_outdoor_threshold_c=15,outdoor_temperature_entity="sensor.outside")
+        states["sensor.room"]=self.room("28")
+        states["sensor.outside"]=self.room("12")
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        self.assertEqual(c.attrs["hvac_decision_reason"],"outdoor_activation_threshold")
+        call.assert_not_awaited()
+        states.pop("sensor.outside")
+        await c._evaluate()
+        self.assertEqual(c.attrs["hvac_decision_reason"],"activation_outdoor_unknown")
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()

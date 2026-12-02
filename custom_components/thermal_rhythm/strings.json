@@ -262,7 +262,11 @@
           "incident_recipient_critical": "Recipients: Essential (critical only)",
           "incident_recipient_warning": "Recipients: Balanced (warnings and critical)",
           "incident_recipient_advisory": "Recipients: Detailed (all incidents)",
-          "incident_group_related": "Combine matching noncritical alerts and daily summaries across rooms"
+          "incident_group_related": "Combine matching noncritical alerts and daily summaries across rooms",
+          "activation_policy": "Optional activation thresholds (coordinated control only)",
+          "activation_outdoor_threshold_c": "Outdoor activation threshold (°C)",
+          "activation_room_threshold_c": "Room activation threshold (°C)",
+          "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season"
         }
       },
       "import_ahc": {
@@ -428,7 +432,11 @@
           "profile_script": "Existing discrete device-profile script (optional)",
           "profile_reapply_script": "Reapply verified idempotent script after target changes",
           "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device",
-          "season_gate_mode": "Season control: use the existing Winter Mode helper, or ignore it"
+          "season_gate_mode": "Season control: use the existing Winter Mode helper, or ignore it",
+          "activation_policy": "Optional activation thresholds (coordinated control only)",
+          "activation_outdoor_threshold_c": "Outdoor activation threshold (°C)",
+          "activation_room_threshold_c": "Room activation threshold (°C)",
+          "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season"
         }
       },
       "resilience": {
@@ -595,7 +603,8 @@
       "demand_control_configuration": "Use a verified coordinated heating scope, with independent activity feedback and no incompatible auxiliary controls.",
       "away_shutdown_configuration": "Away shutdown requires coordinated control and household presence entities.",
       "invalid_window_setback": "Use 0 for Eco or a fixed target between 5 °C and Comfort.",
-      "invalid_recipient_preferences": "Select only enabled destinations and assign each recipient to at most one preference group."
+      "invalid_recipient_preferences": "Select only enabled destinations and assign each recipient to at most one preference group.",
+      "activation_configuration": "Thresholds require coordinated control and an independent room sensor. Outdoor thresholds require a temperature sensor; indoor-only fallback requires an explicit season. Room thresholds cannot use only a shared-boiler reference room."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

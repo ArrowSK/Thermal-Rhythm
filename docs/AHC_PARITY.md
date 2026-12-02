@@ -72,11 +72,11 @@ Pinned source: [Blueprint at ae5100c30d80825524650cbc80579c63da058ba8](https://g
 | `input_mode_winter` | supported_mapping | `season_entity` — Supported input mapping; review policy and protection differences. |
 | `input_invert_winter_mode_value` | supported_mapping | `season_invert` — Supported input mapping; review policy and protection differences. |
 | `input_mode_outside_temperature` | partial_mapping | `outdoor_temperature_entity` — Related implementation exists; semantics differ, requires review. |
-| `input_mode_outside_temperature_threshold` | partial_mapping | Smoothed outdoor preference and explicit seasonal mode; a hard activation threshold is not identical. |
-| `input_fallback_outside_temperature_unavailable` | review_required | Unknown outdoor state suspends automatic coordinated demand. |
+| `input_mode_outside_temperature_threshold` | partial_mapping | Optional independent outdoor activation threshold is supported for verified coordinated modes; review temperature source and policy. |
+| `input_fallback_outside_temperature_unavailable` | review_required | Optional indoor-only fallback is supported with explicit Heating, Cooling or Year-round strategy; automatic seasons still suspend on unknown weather. |
 | `input_temperature_off` | partial_mapping | Verified demand controller may idle with physical off; ordinary heating uses protected targets. Explicit suspension never sends a new shutdown command. |
-| `input_mode_room_temperature` | partial_mapping | Independent room measurement and explicit demand arbitration; separate AHC activation threshold is not imported. |
-| `input_mode_room_temperature_threshold` | partial_mapping | Independent room target and hysteresis provide demand thresholds; separate AHC threshold still requires review. |
+| `input_mode_room_temperature` | partial_mapping | Optional independent room activation threshold is supported in coordinated scopes; review safety and topology. |
+| `input_mode_room_temperature_threshold` | partial_mapping | Optional room activation threshold with hysteresis is supported; configure separately from the comfort target. |
 | `input_valve_positioning_mode` | partial_mapping | Regular, optimistic and pessimistic curves supported; optional verified native valve number control. |
 | `input_fully_open_difference` | partial_mapping | Configurable temperature deficit for maximum valve request is supported. |
 | `input_valve_positioning_step_size` | partial_mapping | Configurable recommendation step and native device-grid rounding are supported. |
@@ -92,4 +92,4 @@ Pinned source: [Blueprint at ae5100c30d80825524650cbc80579c63da058ba8](https://g
 
 ## Remaining semantic differences
 
-All 85 inputs remain accounted for; mapping status is not a feature-completion percentage. The candidate now supports explicit verified heating demand, multiple heating devices in one scope, shared-boiler room demand, away shutdown, static window setback, startup grace and independent calibration enable. The original controller is never patched. Do not equate AHC's permanent helper synchronization, forced valve exercise, unrestricted HVAC modes, separate hard activation thresholds or arbitrary custom actions with the safer opt-in equivalents. Exact behaviour against the installed AHC automation must still be compared in Observe. See [shared heating](SHARED_HEATING.md) and [code review](CODE_REVIEW.md).
+All 85 inputs remain accounted for; mapping status is not a feature-completion percentage. The candidate now supports explicit verified heating demand, multiple heating devices in one scope, shared-boiler room demand, away shutdown, static window setback, startup grace and independent calibration enable. The original controller is never patched. Do not equate AHC's permanent helper synchronization, forced valve exercise, unrestricted HVAC modes, unrestricted activation fallback or arbitrary custom actions with the safer opt-in equivalents. Exact behaviour against the installed AHC automation must still be compared in Observe. See [shared heating](SHARED_HEATING.md) and [code review](CODE_REVIEW.md).

@@ -341,11 +341,11 @@ INVENTORY = {
     },
     "input_mode_outside_temperature_threshold": {
         "status": "partial_mapping",
-        "note": "Smoothed outdoor preference and explicit seasonal mode; a hard activation threshold is not identical."
+        "note": "Optional independent outdoor activation threshold is supported for verified coordinated modes; review temperature source and policy."
     },
     "input_fallback_outside_temperature_unavailable": {
         "status": "review_required",
-        "note": "Unknown outdoor state suspends automatic coordinated demand."
+        "note": "Optional indoor-only fallback is supported with explicit Heating, Cooling or Year-round strategy; automatic seasons still suspend on unknown weather."
     },
     "input_temperature_off": {
         "status": "partial_mapping",
@@ -353,11 +353,11 @@ INVENTORY = {
     },
     "input_mode_room_temperature": {
         "status": "partial_mapping",
-        "note": "Independent room measurement and explicit demand arbitration; separate AHC activation threshold is not imported."
+        "note": "Optional independent room activation threshold is supported in coordinated scopes; review safety and topology."
     },
     "input_mode_room_temperature_threshold": {
         "status": "partial_mapping",
-        "note": "Independent room target and hysteresis provide demand thresholds; separate AHC threshold still requires review."
+        "note": "Optional room activation threshold with hysteresis is supported; configure separately from the comfort target."
     },
     "input_valve_positioning_mode": {
         "status": "partial_mapping",
