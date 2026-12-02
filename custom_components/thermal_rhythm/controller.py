@@ -17,6 +17,9 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OP
 from .engine import finite_number
 from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
+from .compatibility import HelperBridge
+from .policy_inputs import PolicyInputs
+from .advanced import bounded_adjustment
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
@@ -50,6 +53,8 @@ class ZoneController:
         self.outdoor_season = OutdoorSeason()
         self.outdoor_c = None
         self.weather_preference = "unknown"
+        self.inputs = PolicyInputs(self)
+        self.bridge = HelperBridge(self) if self.options["control_mode"]=="compatibility" else None
         self.health = EquipmentHealth(self)
         self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
 
@@ -57,6 +62,8 @@ class ZoneController:
     def start(self):
         entities = {self.source, *self.options["presence_entities"], *self.options["window_entities"]}
         entities.update(self.options[k] for k in OPTIONAL_ENTITIES if self.options.get(k))
+        for key in ("schedule_entities","room_presence_entities","party_entities","force_eco_entities"):
+            entities.update(self.options[key])
         if self.coordinator:
             entities.update(self.coordinator.primary_roles)
             entities.update(self.coordinator.backup_roles)
@@ -70,6 +77,8 @@ class ZoneController:
     def stop(self):
         self.closed = True
         self.guard.stop("unloaded")
+        if self.bridge:
+            self.bridge.guard.stop("unloaded")
         if self.coordinator:
             self.coordinator.machine.stop("unloaded")
         for unsub in self.unsub:
@@ -108,7 +117,9 @@ class ZoneController:
 
     def _policy(self, *, apply_rhythm=True):
         o = self.options
-        if o.get("schedule_entity"):
+        if o["schedule_entities"]:
+            scheduled=self.inputs.schedule()
+        elif o.get("schedule_entity"):
             s = self._state(o["schedule_entity"])
             scheduled = {"on": True, "off": False}.get(s)
         elif o["daily_schedule"] and not o["rhythm_enabled"]:
@@ -122,25 +133,52 @@ class ZoneController:
         inferred = self.ventilation.suspected and not any(w == "on" for w in windows)
         if inferred:
             windows += ("on",)
-        plan = policy(o[CONF_REFERENCE_C], o["eco_temperature_c"], scheduled=scheduled,
-            presence=tuple(self._state(x) for x in o["presence_entities"]),
-            windows=windows,
-            season=self._state(o.get("season_entity"), "on"),
-            hold=self._state(o.get("hold_entity"), "off"), profile=o["profile"])
+        now=monotonic()
+        home,windows,party,force_eco=self.inputs.evaluate(now,windows)
+        comfort=self.inputs.temperature("comfort_temperature_entity",o[CONF_REFERENCE_C])
+        eco=self.inputs.temperature("eco_temperature_entity",o["eco_temperature_c"])
+        if comfort is None or eco is None or party is None or force_eco is None:
+            return Policy(None,"advanced_input_unknown",False)
+        season=self._state(o.get("season_entity"),"on")
+        if o["season_invert"] and o.get("season_entity"):
+            season={"on":"off","off":"on"}.get(season,"unknown")
+        profile="eco" if force_eco else "comfort" if party else o["profile"]
+        plan=policy(comfort,eco,scheduled=scheduled,presence=("home" if home is True else "not_home" if home is False else "unknown",),
+            windows=windows,season=season,hold=self._state(o.get("hold_entity"),"off"),profile=profile)
+        if party and not force_eco and plan.reason=="forced_comfort":
+            target=self.inputs.temperature("party_temperature_entity",o["party_temperature_c"])
+            if target is None or not 5<=target<=40:
+                return Policy(None,"party_temperature_unknown",False)
+            plan=Policy(target,"party",True)
+        if plan.reason=="window_open" and o.get("window_temperature_entity") and self.coordinator is None:
+            target=self.inputs.temperature("window_temperature_entity",eco)
+            if target is None or not 5<=target<=40:
+                return Policy(None,"window_temperature_unknown",False)
+            plan=Policy(target,"window_open",True)
+        if plan.reason=="away" and scheduled is True and o["away_offset_c"]>0 and self.coordinator is None:
+            plan=Policy(max(5,comfort-o["away_offset_c"]),"away",True)
+        if plan.reason=="away" and self.coordinator is None and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
+            plan=Policy(o["frost_temperature_c"],"frost_after_absence",True)
         if inferred and plan.reason == "window_open":
             plan = Policy(plan.target_c, "suspected_ventilation", plan.permits_write)
         if apply_rhythm and o["rhythm_enabled"] and plan.reason == "comfort_schedule":
             try:
                 wake = parse_anchor(self._state(o["wake_entity"])) if o.get("wake_entity") else None
                 bed = parse_anchor(self._state(o["bed_entity"])) if o.get("bed_entity") else None
-                target = smooth_target(dt_util.now(), o[CONF_REFERENCE_C], o["sleep_temperature_c"],
+                target = smooth_target(dt_util.now(), comfort, o["sleep_temperature_c"],
                     time.fromisoformat(o["wake_time"]), time.fromisoformat(o["bed_time"]),
                     o["rise_minutes"], o["fall_minutes"], wake, bed)
             except (TypeError, ValueError, OverflowError):
                 target = None
             if target is None:
                 return Policy(None, "rhythm_invalid", False)
-            return Policy(target, "adaptive_rhythm", True)
+            plan=Policy(target, "adaptive_rhythm", True)
+        if self.coordinator is None and o["responsive_offset_c"]>0 and plan.reason in ("comfort_schedule","adaptive_rhythm","party","forced_comfort"):
+            actual=self._monitor().temperature_c
+            target=bounded_adjustment(plan.target_c,actual,o["responsive_offset_c"],o["responsive_threshold_c"])
+            if target is None:
+                return Policy(None,"responsive_sensor_unknown",False)
+            plan=Policy(target,plan.reason,True)
         return plan
 
     def _temperature_report(self, entity, max_age):
@@ -256,13 +294,23 @@ class ZoneController:
 
     @property
     def active_guard(self):
-        return self.coordinator.machine if self.coordinator else self.guard
+        return self.bridge.guard if self.bridge else self.coordinator.machine if self.coordinator else self.guard
 
     @callback
     def arm(self):
         state = self.hass.states.get(self.source)
         self._environment(state)
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
+        if self.bridge:
+            if self.closed or self.coordinator or self.task is not None and not self.task.done():
+                return False
+            monitor=self._monitor()
+            self.health.update(plan,monitor)
+            if not self._bridge_allowed(plan,monitor):
+                return False
+            result=self.bridge.arm(self._recommendation(state,plan))
+            self.request()
+            return result
         if self.coordinator:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or self.task is not None and not self.task.done():
                 return False
@@ -290,6 +338,12 @@ class ZoneController:
             self.coordinator.failover.authorization.clear()
         self.request()
 
+    def _bridge_allowed(self,plan,monitor):
+        return (self.options["control_mode"]=="compatibility" and self.coordinator is None
+                and plan.permits_write and self._monitor_allows_write(monitor) and self._peer_clear()
+                and self.health.power_ready and not self.health.failed("heat")
+                and not conflicts(self.hass,self.entry,self.options))
+
     async def _run(self):
         while self.dirty and not self.closed:
             self.dirty = False
@@ -309,7 +363,9 @@ class ZoneController:
         now = monotonic()
         if not self.coordinator:
             self.health.update(plan,self.monitor,now=now)
-        if not self.coordinator and self.guard.armed:
+        if self.bridge:
+            await self.bridge.evaluate(decision,now,self._bridge_allowed(plan,self.monitor))
+        if not self.bridge and not self.coordinator and self.guard.armed:
             if not self.health.power_ready or self.health.failed("heat"):
                 self.guard.stop("equipment_health_suspended")
             elif conflicts(self.hass,self.entry,self.options):
@@ -335,8 +391,8 @@ class ZoneController:
                     _LOGGER.exception("Thermal Rhythm stopped after a failed temperature command")
         self.attrs = {
             "control_mode": self.options["control_mode"],
-            "armed": self.guard.armed,
-            "control_status": self.guard.status,
+            "armed": self.active_guard.armed,
+            "control_status": self.active_guard.status,
             "reason": plan.reason,
             "device_limit_reason": decision.reason,
             "source_entity": self.source,

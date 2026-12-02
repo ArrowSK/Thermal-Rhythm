@@ -136,7 +136,7 @@ class CoordinatedScope:
         o=self.o
         if plan.reason in ("away","forced_eco","eco_schedule","window_open","suspected_ventilation"):
             return o["cool_eco_c"]
-        if plan.reason=="forced_comfort" or not o["rhythm_enabled"]:
+        if plan.reason in ("forced_comfort","party") or not o["rhythm_enabled"]:
             return o["cool_comfort_c"]
         try:
             wake=parse_anchor(self.zone._state(o["wake_entity"])) if o.get("wake_entity") else None

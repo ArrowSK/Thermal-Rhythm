@@ -12,7 +12,7 @@ class HeatingControlSwitch(SwitchEntity):
     def __init__(self, entry):
         self.controller = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_heating_control"
-        self._attr_name = f"{entry.title} " + ("climate control" if self.controller.coordinator else "heating control")
+        self._attr_name = f"{entry.title} " + ("compatibility control" if self.controller.bridge else "climate control" if self.controller.coordinator else "heating control")
 
     @property
     def is_on(self):

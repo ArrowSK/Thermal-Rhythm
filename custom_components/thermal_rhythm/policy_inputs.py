@@ -69,7 +69,7 @@ class PolicyInputs:
         else:
             self.absent_since=None
         if windows:
-            raw=aggregate([{"on":True,"off":False}.get(v) for v in windows])
+            raw=None if any(v not in ("on","off") for v in windows) else "on" in windows
             # An unknown physical sensor cannot be masked by a closed reading.
             win=self.window.update(raw,now,o["window_on_seconds"],o["window_off_seconds"])
             window_states=("on" if win is True else "off" if win is False else "unknown",)

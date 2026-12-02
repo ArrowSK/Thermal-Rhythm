@@ -106,7 +106,35 @@
           "failed_start_minutes": "Maximum demand without activity (minutes)",
           "recovery_observation_minutes": "Temperature recovery / verified failback observation (minutes)",
           "restoration_grace_minutes": "Power restoration grace (minutes)",
-          "resilience_notifications": "Native HA equipment health notifications"
+          "resilience_notifications": "Native HA equipment health notifications",
+          "compatibility_target_entity": "Dedicated output input_number (same temperature unit as HA)",
+          "compatibility_verified": "I verified the external controller is sole equipment writer, consumes this dedicated target in all relevant modes and enforces protection independently",
+          "schedule_entities": "Multiple comfort schedules",
+          "schedule_selector_entity": "Schedule selector",
+          "room_presence_entities": "Room presence sensors",
+          "room_presence_schedule": "Room presence schedule",
+          "guest_entity": "Guest presence",
+          "party_entities": "Party/Boost timers or switches",
+          "party_temperature_c": "Party heating temperature (°C)",
+          "party_temperature_entity": "Dynamic party temperature",
+          "force_eco_entities": "Force Eco switches",
+          "comfort_temperature_entity": "Dynamic heating Comfort temperature",
+          "eco_temperature_entity": "Dynamic heating Eco temperature",
+          "window_temperature_entity": "Dynamic window setback temperature",
+          "presence_on_seconds": "Arrival / room presence delay (seconds)",
+          "presence_off_seconds": "Departure / room absence delay (seconds)",
+          "window_on_seconds": "Window opening delay (seconds)",
+          "window_off_seconds": "Window closing delay (seconds)",
+          "proximity_distance_entity": "Proximity distance sensor",
+          "proximity_direction_entity": "Proximity direction sensor",
+          "proximity_seconds": "Approach confirmation delay (seconds)",
+          "proximity_distance_km": "Approach distance (km)",
+          "away_offset_c": "Scheduled away setback offset (°C)",
+          "frost_temperature_c": "Extended absence frost target (°C)",
+          "frost_after_hours": "Hours away before frost target (0 = disabled)",
+          "responsive_offset_c": "Responsive heating setpoint offset (0 = disabled)",
+          "responsive_threshold_c": "Responsive heating deficit threshold (°C)",
+          "season_invert": "Invert seasonal enable signal"
         }
       }
     },
@@ -139,7 +167,11 @@
       "backup_proof_required": "Select independent power, transfer and activity evidence for coordinated backup control.",
       "distinct_backup_proof": "Power, fault, recovery, transfer and activity evidence must use distinct entities.",
       "verify_transfer": "Verify the physical transfer interlock before active control.",
-      "backup_safety_required": "Only manufacturer-approved unattended equipment may be controlled; ordinary portable heaters are excluded."
+      "backup_safety_required": "Only manufacturer-approved unattended equipment may be controlled; ordinary portable heaters are excluded.",
+      "compatibility_required": "Choose a dedicated output helper and verify the external control contract.",
+      "compatibility_heating_only": "The v0.5 helper bridge is heating-only and cannot control backups.",
+      "feedback_loop": "The output helper cannot also be a policy input.",
+      "proximity_pair_required": "Select both distance and direction sensors."
     }
   }
 }

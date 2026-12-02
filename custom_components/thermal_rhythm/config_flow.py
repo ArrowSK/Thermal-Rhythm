@@ -26,7 +26,7 @@ def _options_schema(values):
     fields = {
         vol.Required(CONF_REFERENCE_C, default=values[CONF_REFERENCE_C]): _temperature(),
         vol.Required("eco_temperature_c", default=values["eco_temperature_c"]): _temperature(),
-        vol.Required("control_mode", default=values["control_mode"]): vol.In(["observe", "standalone"]),
+        vol.Required("control_mode", default=values["control_mode"]): vol.In(["observe", "standalone", "compatibility"]),
         vol.Required("profile", default=values["profile"]): vol.In(["auto", "comfort", "eco"]),
         vol.Required("daily_schedule", default=values["daily_schedule"]): selector.BooleanSelector(),
         vol.Required("comfort_start", default=values["comfort_start"]): selector.TimeSelector(),
@@ -34,6 +34,17 @@ def _options_schema(values):
         vol.Optional("presence_entities", default=values["presence_entities"]): _entities(["person", "device_tracker"], True),
         vol.Optional("window_entities", default=values["window_entities"]): _entities("binary_sensor", True),
     }
+    for key in ("compatibility_verified","season_invert"):
+        fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
+    for key,domains in (("schedule_entities",["schedule"]),("room_presence_entities",["binary_sensor"]),("party_entities",["input_boolean","binary_sensor","timer","switch"]),("force_eco_entities",["input_boolean","binary_sensor","switch"])):
+        fields[vol.Optional(key,default=values[key])]=_entities(domains,True)
+    for key in ("party_temperature_c","frost_temperature_c"):
+        fields[vol.Required(key,default=values[key])]=_temperature()
+    for key in ("presence_on_seconds","presence_off_seconds","window_on_seconds","window_off_seconds","proximity_seconds"):
+        fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=7200))
+    fields[vol.Required("frost_after_hours",default=values["frost_after_hours"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=720))
+    for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
+        fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
     for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
@@ -55,7 +66,7 @@ def _options_schema(values):
         fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
     for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
-    for key, domains in (("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
+    for key, domains in (("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
@@ -217,7 +228,21 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                                 errors["backup_"+role+"_approved"]="backup_safety_required"
             except (ValueError,TypeError):
                 errors["failover_policy"]="invalid_backup_scope"
-            if user_input["control_mode"]=="standalone" and conflicts(self.hass,entry,candidate):
+            if user_input["control_mode"]=="compatibility":
+                target=user_input.get("compatibility_target_entity")
+                if not target or not user_input["compatibility_verified"]:
+                    errors["compatibility_verified"]="compatibility_required"
+                if mode!="heating" or user_input.get("backup_heat_entity") or user_input.get("backup_cool_entity"):
+                    errors["control_mode"]="compatibility_heating_only"
+                if target and target in [user_input.get(k) for k in ("comfort_temperature_entity","eco_temperature_entity","party_temperature_entity","window_temperature_entity","schedule_selector_entity")]:
+                    errors["compatibility_target_entity"]="feedback_loop"
+                if user_input["pet_guard"] and not user_input.get("room_temperature_entity"):
+                    errors["room_temperature_entity"]="monitor_required"
+            if bool(user_input.get("proximity_distance_entity"))!=bool(user_input.get("proximity_direction_entity")):
+                errors["proximity_distance_entity"]="proximity_pair_required"
+            if user_input["responsive_offset_c"]>0 and not user_input.get("room_temperature_entity"):
+                errors["room_temperature_entity"]="monitor_required"
+            if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
                 errors["equipment_mode"]="ownership_conflict"
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
