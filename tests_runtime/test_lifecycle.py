@@ -180,3 +180,54 @@ async def test_curve_editor_cannot_write_standalone_settings(hass:HomeAssistant,
     assert dict(e.options)==before
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_real_ahc_import_and_rollback_preserve_options_and_ids(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"sleep_temperature_c":20,
+        "eco_temperature_c":19,"manual_override_minutes":90})
+    await setup_zone(hass,e)
+    original=dict(e.options)
+    target=entity(hass,e,"sensor","recommended_temperature")
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    assert flow["step_id"]=="import_ahc"
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "ahc_json":'{"input_trvs":["climate.test"],"input_temperature_comfort_static":23,"input_temperature_eco_static":19}'})
+    assert flow["step_id"]=="review_import"
+    assert dict(e.options)==original
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["control_mode"]=="observe"
+    assert e.options["reference_temperature_c"]==23
+    assert e.options["manual_override_minutes"]==90
+    assert not e.runtime_data.active_guard.armed
+    assert entity(hass,e,"sensor","recommended_temperature")==target
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"rollback_import"})
+    assert flow["step_id"]=="rollback_import"
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert dict(e.options)=={**original,"control_mode":"observe"}
+    assert not e.runtime_data.active_guard.armed
+    assert entity(hass,e,"sensor","recommended_temperature")==target
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_real_import_rejects_stale_review(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "ahc_json":'{"input_temperature_comfort_static":23}'})
+    assert flow["step_id"]=="review_import"
+    newer={**e.options,"reference_temperature_c":24}
+    hass.config_entries.async_update_entry(e,options=newer)
+    await hass.async_block_till_done()
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="abort" and flow["reason"]=="import_changed",flow
+    assert dict(e.options)==newer
+    assert await hass.config_entries.async_unload(e.entry_id)

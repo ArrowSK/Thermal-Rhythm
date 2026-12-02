@@ -114,7 +114,7 @@ class Failover:
 
     def activate(self,role,now):
         """Switch selection, not equipment. Existing changeover still enforces dwell."""
-        if not self.scope.zone.master_enabled or self.scope.ownership_conflict() or self.scope.machine.pending or self.scope.profile_pending:
+        if not self.scope.zone.dispatch_permitted or self.scope.ownership_conflict() or self.scope.machine.pending or self.scope.profile_pending:
             return False
         self.selected=role
         self.backup_started=now
@@ -160,6 +160,6 @@ class Failover:
         return self.recovery_latched
 
     def approve(self,role,now):
-        return (self.scope.zone.master_enabled and self.o["control_mode"]=="standalone" and self.o["failover_policy"]=="manual"
+        return (self.scope.zone.dispatch_permitted and self.o["control_mode"]=="standalone" and self.o["failover_policy"]=="manual"
                 and self.health.failed(role) and self.o.get("backup_"+role+"_entity")
                 and self.authorization.approve(now,role))

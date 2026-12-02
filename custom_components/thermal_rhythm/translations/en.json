@@ -567,7 +567,8 @@
       "invalid_telegram_targets": "Select up to ten existing Telegram Bot notify entities."
     },
     "abort": {
-      "no_import_snapshot": "No previous import snapshot."
+      "no_import_snapshot": "No previous import snapshot.",
+      "import_changed": "Settings changed while you were reviewing the import. Reopen the import and review the current configuration."
     }
   }
 }

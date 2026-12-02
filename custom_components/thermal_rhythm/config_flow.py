@@ -400,6 +400,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             try:
                 self._import_preview=preview_import(user_input["ahc_json"],self.config_entry.data[CONF_CLIMATE])
+                self._import_baseline=(dict(self.config_entry.data),dict(self.config_entry.options))
                 return await self.async_step_review_import()
             except ValueError:
                 errors["ahc_json"]="invalid_ahc_json"
@@ -409,6 +410,8 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_review_import(self,user_input=None):
         preview=self._import_preview
         if user_input is not None and user_input.get("confirm"):
+            if self._import_baseline!=(dict(self.config_entry.data),dict(self.config_entry.options)):
+                return self.async_abort(reason="import_changed")
             current=dict(self.config_entry.options)
             snapshot={k:v for k,v in current.items() if k!="_import_rollback"}
             result={**current,**preview.options,"control_mode":"observe","_import_rollback":snapshot,

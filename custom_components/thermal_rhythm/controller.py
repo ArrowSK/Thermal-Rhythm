@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 from datetime import time, timedelta
 from time import monotonic
 import logging
@@ -37,6 +38,7 @@ _LOGGER = logging.getLogger(__name__)
 class ZoneController:
     def __init__(self, hass, entry):
         self.hass, self.entry = hass, entry
+        self.loaded_configuration = (deepcopy(dict(entry.data)), deepcopy(dict(entry.options)))
         self.options = {**DEFAULTS, **entry.data, **entry.options}
         if "eco_temperature_c" not in entry.options:
             self.options["eco_temperature_c"] = min(self.options[CONF_REFERENCE_C], self.options["eco_temperature_c"])
@@ -314,9 +316,17 @@ class ZoneController:
             self.manual.hold.clear("master_paused")
         self.request()
 
+    @property
+    def configuration_current(self):
+        return self.loaded_configuration == (dict(self.entry.data), dict(self.entry.options))
+
+    @property
+    def dispatch_permitted(self):
+        return self.master_enabled and not self.closed and self.configuration_current
+
     @callback
     def arm(self):
-        if not self.master_enabled:
+        if not self.dispatch_permitted:
             return False
         state = self.hass.states.get(self.source)
         self._environment(state)
@@ -408,6 +418,12 @@ class ZoneController:
             self.active_guard.stop("master_paused")
             self.trv.stop()
             self.circulation.stop()
+        if not self.configuration_current:
+            self.active_guard.stop("configuration_changed")
+            self.trv.stop()
+            self.circulation.stop()
+            if self.coordinator:
+                self.coordinator.failover.authorization.clear()
         state = self.hass.states.get(self.source)
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
@@ -457,7 +473,7 @@ class ZoneController:
                 self.guard.stop(plan.reason if not plan.permits_write else decision.reason)
             elif await self.trv.evaluate(state,self.monitor,plan,decision,now,True):
                 pass
-            elif self.master_enabled and self.guard.armed and not conflicts(self.hass,self.entry,self.options) and self.guard.ready(decision.target, observed, now):
+            elif self.dispatch_permitted and self.guard.armed and not conflicts(self.hass,self.entry,self.options) and self.guard.ready(decision.target, observed, now):
                 # No await between the current-state check and service dispatch.
                 try:
                     async with asyncio.timeout(30):

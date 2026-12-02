@@ -277,8 +277,8 @@ class CoordinatedScope:
         return result
 
     async def _call(self,domain,service,data):
-        if not self.zone.master_enabled or not self.machine.armed or self.ownership_conflict():
-            self.machine.stop("master_paused" if not self.zone.master_enabled else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
+        if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
+            self.machine.stop("master_paused" if not self.zone.master_enabled else "configuration_changed" if not self.zone.configuration_current else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
         try:
             async with asyncio.timeout(30):

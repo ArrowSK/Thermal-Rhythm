@@ -1087,3 +1087,22 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         finally:
             release.set()
             await task
+
+    async def test_changed_config_cannot_write_before_reload(self):
+        for factory in (lambda:self.make("standalone"), self.bridge_scope):
+            c,states,call=factory()
+            self.assertTrue(c.arm())
+            c.entry.options={**c.entry.options,"control_mode":"observe"}
+            self.assertFalse(c.configuration_current)
+            await c._evaluate()
+            self.assertFalse(c.active_guard.armed)
+            self.assertFalse(c.arm())
+            call.assert_not_awaited()
+
+    async def test_changed_config_blocks_coordinated_dispatch(self):
+        c,states,call,_=self.coordinated_scope()
+        self.assertTrue(c.arm())
+        c.entry.options={**c.entry.options,"control_mode":"observe"}
+        await c.coordinator._call("climate","set_temperature",{"entity_id":c.source,"temperature":24})
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()

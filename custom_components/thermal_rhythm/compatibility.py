@@ -83,7 +83,7 @@ class HelperBridge:
         target=self.target(decision)
         if not self.guard.armed:
             return
-        if not self.zone.master_enabled or not allowed or target is None:
+        if not self.zone.dispatch_permitted or not allowed or target is None:
             self.guard.stop("compatibility_suspended")
             return
         observed=self.observed(self.state())

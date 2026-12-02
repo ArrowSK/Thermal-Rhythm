@@ -73,6 +73,9 @@ def save_curve(hass,connection,msg):
     if z is None or z.closed:
         connection.send_error(msg["id"],"not_found","Zone unavailable")
         return
+    if not z.configuration_current:
+        connection.send_error(msg["id"],"stale","Configuration changed; reload the editor")
+        return
     # Observe-only editing avoids reloading while equipment/fan commands are in flight.
     if z.options["control_mode"]!="observe" or z.active_guard.armed or z.circulation.armed:
         connection.send_error(msg["id"],"observe_required","Switch to Observe Mode before editing")
