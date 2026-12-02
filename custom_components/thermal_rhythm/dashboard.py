@@ -14,6 +14,7 @@ def dashboard_spec(hass):
     health=[]
     history=[]
     equipment=[{"type":"markdown","content":"Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation."}]
+    shown_equipment=set()
     for entry in hass.config_entries.async_entries(DOMAIN):
         z=getattr(entry,"runtime_data",None)
         if z is None or z.closed:
@@ -35,9 +36,19 @@ def dashboard_spec(hass):
             (control,"Automatic control for this room"),(resume,"Resume schedule")) if available(e)]
         # Expose an everyday native dial only when a verified standalone manual hold
         # can accept changes. Never add direct HVAC mode features here.
-        native={"type":"thermostat","entity":z.source,"name":entry.title+" — appliance control","show_current_as_primary":True}
-        if available(z.source):
-            equipment.append(native)
+        # Use the configured scope rather than discovering every climate entity:
+        # multiple integrations can expose the same physical device.
+        scoped=[z.source]
+        if z.coordinator:
+            scoped.extend(z.coordinator.primary_roles)
+        for appliance in scoped:
+            if appliance in shown_equipment or not available(appliance):
+                continue
+            shown_equipment.add(appliance)
+            appliance_state=hass.states.get(appliance)
+            name=appliance_state.attributes.get("friendly_name") or appliance
+            equipment.append({"type":"thermostat","entity":appliance,
+                "name":name+" — appliance control","show_current_as_primary":True})
         if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
                 and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating" and not z.coordinator):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
