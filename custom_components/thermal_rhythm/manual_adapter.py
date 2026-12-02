@@ -94,12 +94,12 @@ class ManualControl:
         lo,hi=map(finite_number,(state.attributes.get("min_temp"),state.attributes.get("max_temp")))
         if lo is None or hi is None or not lo<=observed<=hi:
             return False
-        accepted=self._begin(self.hold,role,value,entity or self.z.source)
+        accepted=self._begin(self.hold,role,value)
         if accepted:
             self.entity=entity or self.z.source
         return accepted
 
-    def _begin(self,hold,role,value,entity):
+    def _begin(self,hold,role,value):
         local=dt_util.now()
         bed=self._anchors("bed_entity","bed_time",local)
         wake=self._anchors("wake_entity","wake_time",local)
@@ -173,7 +173,7 @@ class ManualControl:
             if scope._target(entity,value,lower,upper).target is None:
                 return False
             candidate=deepcopy(self.hold)
-            if not self._begin(candidate,role,value,entity):
+            if not self._begin(candidate,role,value):
                 return False
             if not scope.calculate(plan,monitor,override=candidate)[3]:
                 return False

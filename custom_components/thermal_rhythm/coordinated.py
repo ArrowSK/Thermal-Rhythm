@@ -273,9 +273,11 @@ class CoordinatedScope:
                 valid=False
                 if any(r["status"]!="normal" for r in self.shared_rooms.values()):
                     advice=shared_advice
-        if valid:
-            advice,valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,
-                essential=plan.reason=="frost_after_absence" and advice.mode=="heat")
+        restricted,activation_valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,
+            essential=plan.reason=="frost_after_absence" and advice.mode=="heat")
+        if valid or not activation_valid:
+            advice=restricted
+        valid=valid and activation_valid
         if (valid and o["off_when_away"] and self.zone.inputs.household_home is False
                 and plan.reason in ("away","window_open","suspected_ventilation")
                 and advice.reason not in ("protected_low","protected_high")):

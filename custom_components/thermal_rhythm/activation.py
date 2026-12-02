@@ -41,8 +41,8 @@ def restrict_demand(advice,indoor,outdoor,previous,options,*,essential=False):
     margin=tolerance if previous==advice.mode else 0
     def allowed(value,threshold):
         return value<threshold+margin if advice.mode=="heat" else value>threshold-margin
-    if mode in ("outdoor","both") and outdoor is not None and not allowed(outdoor,options["activation_outdoor_threshold_c"]):
+    if mode in ("outdoor","both") and outdoor is not None and not allowed(outdoor,finite_number(options["activation_outdoor_threshold_c"])):
         return HVACAdvice("idle","outdoor_activation_threshold"),True
-    if mode in ("room","both") and not allowed(indoor,options["activation_room_threshold_c"]):
+    if mode in ("room","both") and not allowed(indoor,finite_number(options["activation_room_threshold_c"])):
         return HVACAdvice("idle","room_activation_threshold"),True
     return advice,True

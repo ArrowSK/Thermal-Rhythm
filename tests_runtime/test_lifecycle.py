@@ -295,3 +295,38 @@ async def test_guarded_number_entity_registered_but_unavailable_disarmed(hass:Ho
     assert not await e.runtime_data.manual.request_target("cool",24)
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_guarded_native_number_service_and_read_only_permissions(hass:HomeAssistant,hass_ws_client,hass_read_only_access_token):
+    from pytest_homeassistant.common import async_mock_service
+    from custom_components.thermal_rhythm.dashboard import dashboard_spec
+    hass.states.async_set("climate.test","off",{"temperature":25,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,"hvac_modes":["off","cool"],
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("binary_sensor.cool_active","off")
+    commands=async_mock_service(hass,"climate","set_temperature")
+    mode_commands=async_mock_service(hass,"climate","set_hvac_mode")
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"cooling",
+        "season_strategy":"cooling","room_temperature_entity":"sensor.room",
+        "cool_activity_entity":"binary_sensor.cool_active","manual_override_enabled":True,
+        "manual_override_verified":True})
+    await setup_zone(hass,e)
+    assert e.runtime_data.arm()
+    await hass.async_block_till_done()
+    number=entity(hass,e,"number","temporary_target_cool")
+    assert float(hass.states.get(number).state)==25
+    cards=dashboard_spec(hass)["views"][0]["cards"]
+    assert any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
+    client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
+    await client.send_json_auto_id({"type":"call_service","domain":"number","service":"set_value",
+        "service_data":{"entity_id":number,"value":26}})
+    result=await client.receive_json()
+    assert not result["success"],result
+    assert e.runtime_data.manual.hold.role is None
+    await hass.services.async_call("number","set_value",{"entity_id":number,"value":26},blocking=True)
+    await hass.async_block_till_done()
+    assert e.runtime_data.manual.hold.role=="cool"
+    assert float(hass.states.get(number).state)==26
+    assert not commands and not mode_commands
+    assert await hass.config_entries.async_unload(e.entry_id)

@@ -39,7 +39,7 @@ def dashboard_spec(hass):
         if available(z.source):
             equipment.append(native)
         if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
-                and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating"):
+                and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating" and not z.coordinator):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
                 {"condition":"state","entity":control,"state":"on"},{"condition":"state","entity":z.source,"state":"heat"}],
                 "card":{"type":"thermostat","entity":z.source,"name":entry.title+" — adjust temperature","show_current_as_primary":True}} if available(control) else {"type":"markdown","content":"Automatic temperature adjustments are not available until this room is configured."})
