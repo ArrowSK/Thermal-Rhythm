@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 — Development milestone (unreleased)
+
+- Add independent primary/backup equipment health diagnostics, power restoration grace and fault alerts.
+- Add optional secondary heat/cool roles, essential targets, notify/manual/automatic policies, physical transfer proof and guarded backup selection inside the shared coordinator.
+- Add expiring manual approval, verified recovery with backup shutdown and explicit rearm for failback.
+- Add health, failover and restart regression tests. No portable heater automation or safety reset.
+
 ## 0.4.0 — Development milestone (unreleased)
 
 - Add optional cooling-only, combined and reversible shared-scope control.

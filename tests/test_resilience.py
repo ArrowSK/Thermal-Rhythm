@@ -1,0 +1,68 @@
+"""Fault timing, authorization and essential temperature constraints."""
+import unittest
+from custom_components.thermal_rhythm.resilience import (
+    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,essential_target,backup_devices)
+
+class HealthTests(unittest.TestCase):
+    def test_unavailable_grace_and_recovery(self):
+        h=HealthTracker()
+        self.assertEqual(h.update("heat",0,available=False).state,"suspect")
+        self.assertEqual(h.update("heat",299,available=False).state,"suspect")
+        self.assertEqual(h.update("heat",300,available=False).state,"failed")
+        self.assertEqual(h.update("heat",301,available=True).state,"normal")
+        self.assertEqual(h.update("heat",302,available=False).state,"suspect")
+    def test_lockout_and_unknown_evidence(self):
+        h=HealthTracker()
+        self.assertEqual(h.update("heat",0,available=True,fault=True).reason,"lockout")
+        self.assertEqual(h.update("heat",1,available=True,fault_required=True).reason,"fault_evidence_unknown")
+        self.assertEqual(h.update("heat",2,available=True,activity_required=True).reason,"activity_evidence_unknown")
+    def test_failed_start_and_idle(self):
+        h=HealthTracker()
+        kw=dict(available=True,activity=False,demand=True,commanded=True)
+        self.assertEqual(h.update("heat",0,**kw).state,"suspect")
+        self.assertEqual(h.update("heat",900,**kw).state,"failed")
+        self.assertEqual(h.update("heat",901,available=True,activity=False,demand=False,commanded=True).state,"normal")
+    def test_trend_is_not_failure(self):
+        h=HealthTracker()
+        kw=dict(available=True,activity=True,demand=True,commanded=True)
+        h.update("heat",0,indoor=18,report=0,**kw)
+        self.assertEqual(h.update("heat",1800,indoor=17.9,report=1800,**kw).reason,"insufficient_recovery")
+        self.assertEqual(h.update("heat",1801,indoor=17.9,report=1800,**kw).state,"suspect")
+        self.assertEqual(h.update("heat",1860,indoor=18.3,report=1860,**kw).state,"normal")
+    def test_power_restore(self):
+        p=PowerGuard()
+        self.assertEqual(p.update(0,False,300),"power_off")
+        self.assertEqual(p.update(1,None,300),"power_unknown")
+        self.assertEqual(p.update(2,True,300),"startup_grace")
+        self.assertEqual(p.update(302,True,300),"power_ready")
+        self.assertEqual(p.update(303,False,300),"power_off")
+        self.assertEqual(p.update(304,True,300),"startup_grace")
+
+class BackupTests(unittest.TestCase):
+    def test_policy_and_all_gates(self):
+        health=Health("failed","lockout")
+        args=dict(policy="automatic",authorized=True,eligible=True,transfer=True,primary_off=True,
+            backup_off=True,power_ready=True,plan_valid=True,demand_present=True,session_armed=True)
+        self.assertEqual(select_backup("heat",health,**args),"backup_ready")
+        for key in ("authorized","eligible","transfer","primary_off","backup_off","power_ready","plan_valid","demand_present","session_armed"):
+            self.assertNotEqual(select_backup("heat",health,**{**args,key:False}),"backup_ready",key)
+        self.assertEqual(select_backup("heat",health,**{**args,"policy":"notify"}),"notify_only")
+        self.assertEqual(select_backup("heat",Health("suspect","unavailable"),**args),"normal")
+    def test_manual_approval_expires_and_is_role_specific(self):
+        a=BackupAuthorization()
+        self.assertFalse(a.allowed(0,"heat","manual"))
+        a.approve(0,"heat")
+        self.assertTrue(a.allowed(600,"heat","manual"))
+        self.assertFalse(a.allowed(601,"heat","manual"))
+        self.assertFalse(a.allowed(1,"cool","manual"))
+        a.clear()
+        self.assertFalse(a.allowed(1,"heat","manual"))
+    def test_essential_target(self):
+        self.assertEqual(essential_target("heat",22,19,19.5,27),19.5)
+        self.assertEqual(essential_target("heat",18,20,19.5,27),19.5)
+        self.assertEqual(essential_target("cool",24,28,19.5,27),27)
+        self.assertIsNone(essential_target("heat",22,20,27,19))
+    def test_backup_roles(self):
+        self.assertEqual(backup_devices({"backup_heat_entity":"climate.fixed"}),{"climate.fixed":frozenset(("heat",))})
+        with self.assertRaises(ValueError):
+            backup_devices({"backup_heat_entity":"climate.both","backup_cool_entity":"climate.both"})

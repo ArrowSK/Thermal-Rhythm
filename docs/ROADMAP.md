@@ -29,7 +29,7 @@ Adaptive curve, dated helper, inward quantization, monitoring and simulated adap
 
 ### Implementation status
 
-v0.1–v0.4 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
+v0.1–v0.4.1 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
 
 ## v0.3.1 refinement
 
@@ -41,4 +41,8 @@ Shared-scope cooling/combined/reversible controller; one independent room refere
 
 ## Additional pre-v1.0 requirements
 
-See [equipment resilience and air circulation](RESILIENCE.md) for the proposed failover and fan design and acceptance checklist. These requirements are not implemented by v0.4.0. v0.4.1 should extend the coordinator rather than introduce a competing fallback controller. Air Circulation is optional; equipment health and unserved-protection diagnostics are core functionality.
+See [equipment resilience and air circulation](RESILIENCE.md) for the proposed failover and fan design and acceptance checklist. v0.4.1 adds core health diagnostics and a guarded single secondary per heating/cooling role; extended priorities, automatic physical transfer, multi-room aggregation, fan management and full validation remain open. v0.4.1 should extend the coordinator rather than introduce a competing fallback controller. Air Circulation is optional; equipment health and unserved-protection diagnostics are core functionality.
+
+## v0.4.1 acceptance
+
+Verify failure grace, power restoration, notify-only default, manual approval, confirmed isolation, no-start on stale evidence, essential targets, interlock ownership, verified shutdown and manual rearm on recovery. Physical hardware and common-mode failures require later validation; no automatic recovery after HA restart.

@@ -1,6 +1,6 @@
 # Equipment resilience and air circulation — proposed pre-v1.0 requirements
 
-Status: design specification, not implemented. No production installation before v1.0.
+Status: v0.4.1 core implementation, with remaining requirements tracked below. No production installation before v1.0.
 
 ## Equipment roles and ownership
 
@@ -40,3 +40,15 @@ Support existing HA fan entities and verified on/off/percentage actions, not pro
 - [ ] Physical appliance and manufacturer suitability verification before production enablement.
 
 References: Home Assistant climate entity documentation (https://www.home-assistant.io/integrations/climate); Electrical Safety First portable heater safety (https://www.electricalsafetyfirst.org.uk/safety-advice/products-and-appliances/heating-cooling/portable-heaters/); AHAM space heater safety (https://www.aham.org/AHAM/News/Latest_News/Space_Heater_Safety.aspx); US DOE fan cooling guidance (https://www.energy.gov/energysaver/fans-cooling). These do not validate any particular installation or numeric threshold.
+
+## v0.4.1 implementation boundaries and setup
+
+All primary and backup devices are reserved by the same scope. One secondary climate entity per existing heating/cooling role is supported. A heating-only scope with a backup uses the shared coordinator instead of the legacy setpoint-only path. Without backup, existing heating-only behavior is retained except optional health/power safety inputs. Prioritized cascades beyond one secondary, auxiliary load sharing, reversible backup device shared by both roles, and per-room arbitration remain future work.
+
+Use independent binary sensors for mains (on = present), fault/lockout (on = fault), primary and backup physical activity (on = active), and a verified physical transfer interlock. Transfer on means all primaries are independently prevented from restarting space heating/cooling and the selected backup is permitted by a verified electrical interlock; transfer off means backups are isolated and primaries permitted. A software flag, inferred climate state or user confirmation alone is not hardware proof. Transfer hardware must remain safe if HA, network or electricity fail. Thermal Rhythm reads this evidence, never operates the transfer hardware or resets an appliance safety switch. Require fresh distinct sensors, explicit safe space-heating shutdown, independent room temperature, valid device limits, and eligible unattended fixed/approved equipment. Ordinary portable heaters are excluded even under remote manual approval.
+
+Notify-only is default; optional manual approval is role-specific, expires in 10 minutes, is non-persistent and does not itself arm equipment. Automatic selection needs a previously armed session (or explicit rearm), a confirmed fault and essential temperature demand, valid plan, verified transfer, all primary activity off, backup reported and physically off, power ready and full changeover dwell. No backup starts on an unacknowledged in-flight command. An armed session can wait without writes through power interruption and restoration grace if no command was in flight; restart always disarms. Missing or contradictory safety evidence blocks new commands; external transfer safety is essential because disarming is not physical shutdown.
+
+The health sensor reports state/reason by primary and backup role, power status, selected backup, severity and control state even if the thermostat becomes unavailable. Optional persistent notifications are on by default and deduplicate severity/reason changes. Health reports detect unavailable after grace, explicit lockout, missing evidence, demand with no independent activity, and a suspect lack of thermal improvement. No automatic transfer from temperature trend alone. Native alerts are local; remote delivery requires a configured HA automation. Backup targets are essential setpoints bounded by Pet Guard and device increments. Automatic selection cannot guarantee actual thermal recovery.
+
+Failback is intentionally operator-controlled: a fresh independent primary-recovery verification signal, known safe standby and stable normal primary health over the configured period request backup shutdown through the existing coordinator. After confirmed off and dwell, control disarms and reports recovery_ready; operator must verify the physical transfer is back in primary position and explicitly arm. There is no autonomous physical transfer, primary power cycling, or silent re-arm after restart. Recovery state is session-only; HA Recorder may retain diagnostic history. If primary recovery proof is absent, backup remains selected subject to safety and demand. Air Circulation remains scheduled for v0.6.

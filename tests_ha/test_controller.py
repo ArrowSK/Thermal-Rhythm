@@ -332,3 +332,148 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.arm())
         await c._evaluate()
         call.assert_not_awaited()
+
+    def resilient_scope(self,mode="standalone",**options):
+        config=dict(backup_heat_entity="climate.fixed_backup",backup_heat_approved=True,
+            backup_heat_activity_entity="binary_sensor.backup_active",mains_power_entity="binary_sensor.mains",
+            backup_transfer_entity="binary_sensor.transfer",transfer_interlock_verified=True,
+            heat_fault_entity="binary_sensor.boiler_fault",primary_recovery_entity="binary_sensor.recovered",
+            failover_policy="automatic",restoration_grace_minutes=1,fault_grace_minutes=1,
+            resilience_notifications=False)
+        config.update(options)
+        c,states,call,unit=self.coordinated_scope(mode,**config)
+        states["climate.fixed_backup"]=unit("off",19.5)
+        states["sensor.room"]=self.room("18")
+        for key in ("backup_active","mains","transfer","boiler_fault","recovered"):
+            states["binary_sensor."+key]=SimpleNamespace(state="on" if key=="mains" else "off",last_reported=datetime.now(timezone.utc))
+        return c,states,call,unit
+
+    async def resilient_tick(self,c,states,at):
+        # Keep independent physical reports fresh; a test can remove one explicitly.
+        stamp=datetime.now(timezone.utc)
+        for key,state in states.items():
+            if key.startswith("binary_sensor.") or key=="sensor.room":
+                state.last_reported=stamp
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=at):
+            await c._evaluate()
+
+    async def resilient_arm(self,c,states,at):
+        await self.resilient_tick(c,states,at)
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=at):
+            return c.arm()
+
+    async def test_resilience_observe_never_acts(self):
+        c,states,call,_=self.resilient_scope("observe")
+        states["binary_sensor.boiler_fault"].state="on"
+        states["binary_sensor.transfer"].state="on"
+        await self.resilient_tick(c,states,0)
+        await self.resilient_tick(c,states,61)
+        self.assertFalse(c.arm())
+        self.assertEqual(c.attrs["equipment_health"]["primary_heat"]["state"],"failed")
+        call.assert_not_awaited()
+
+    async def test_automatic_backup_waits_for_isolation_and_dwell(self):
+        c,states,call,unit=self.resilient_scope()
+        states["climate.test"]=unit("heat",22)
+        await self.resilient_tick(c,states,0)
+        self.assertTrue(await self.resilient_arm(c,states,61))
+        states["climate.test"]=SimpleNamespace(state="unavailable",attributes={})
+        await self.resilient_tick(c,states,70)
+        await self.resilient_tick(c,states,131)
+        self.assertTrue(c.active_guard.armed)
+        self.assertEqual(c.attrs["failover_phase"],"waiting_for_confirmation")
+        call.assert_not_awaited()
+        states["binary_sensor.transfer"].state="on"
+        await self.resilient_tick(c,states,160)
+        self.assertEqual(c.attrs["selected_backup"],"heat")
+        call.assert_not_awaited()
+        await self.resilient_tick(c,states,460)
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.fixed_backup","temperature":19.5,"hvac_mode":"heat"},blocking=True)
+        states["climate.fixed_backup"]=unit("heat",19.5)
+        await self.resilient_tick(c,states,490)
+        states["binary_sensor.transfer"].state="off"
+        await self.resilient_tick(c,states,520)
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(c.attrs["failover_phase"],"transfer_lost")
+        self.assertEqual(call.await_count,1)
+
+    async def test_power_outage_while_ha_running(self):
+        c,states,call,unit=self.resilient_scope()
+        states["climate.test"]=unit("heat",22)
+        await self.resilient_tick(c,states,0)
+        self.assertTrue(await self.resilient_arm(c,states,61))
+        states["binary_sensor.mains"].state="off"
+        states["climate.test"]=SimpleNamespace(state="unavailable",attributes={})
+        await self.resilient_tick(c,states,70)
+        self.assertTrue(c.active_guard.armed)
+        states["binary_sensor.mains"].state="on"
+        states["binary_sensor.transfer"].state="on"
+        states["binary_sensor.boiler_fault"].state="on"
+        await self.resilient_tick(c,states,100)
+        self.assertEqual(c.attrs["power_status"],"startup_grace")
+        call.assert_not_awaited()
+        await self.resilient_tick(c,states,161)
+        self.assertEqual(c.attrs["selected_backup"],"heat")
+        await self.resilient_tick(c,states,461)
+        self.assertEqual(call.await_args.args[2]["entity_id"],"climate.fixed_backup")
+
+    async def test_no_backup_without_approval_or_physical_off(self):
+        c,states,call,unit=self.resilient_scope(failover_policy="manual")
+        states["climate.test"]=unit("heat",22)
+        await self.resilient_tick(c,states,0)
+        self.assertTrue(await self.resilient_arm(c,states,61))
+        states["binary_sensor.boiler_fault"].state="on"
+        states["binary_sensor.transfer"].state="on"
+        await self.resilient_tick(c,states,70)
+        self.assertEqual(c.attrs["failover_phase"],"approval_required")
+        self.assertTrue(c.coordinator.failover.approve("heat",70))
+        states["binary_sensor.heat_active"].state="on"
+        await self.resilient_tick(c,states,80)
+        self.assertEqual(c.attrs["failover_phase"],"waiting_for_confirmation")
+        call.assert_not_awaited()
+        states["binary_sensor.heat_active"].state="off"
+        await self.resilient_tick(c,states,90)
+        self.assertEqual(c.attrs["selected_backup"],"heat")
+        call.assert_not_awaited()
+
+    async def test_unapproved_backup_and_restart(self):
+        c,states,call,_=self.resilient_scope(backup_heat_approved=False)
+        states["binary_sensor.boiler_fault"].state="on"
+        states["binary_sensor.transfer"].state="on"
+        await self.resilient_tick(c,states,0)
+        self.assertFalse(await self.resilient_arm(c,states,61))
+        call.assert_not_awaited()
+        new,states2,call2,_=self.resilient_scope()
+        states2["binary_sensor.boiler_fault"].state="on"
+        states2["binary_sensor.transfer"].state="on"
+        await self.resilient_tick(new,states2,0)
+        await self.resilient_tick(new,states2,400)
+        self.assertFalse(new.active_guard.armed)
+        call2.assert_not_awaited()
+
+    async def test_recovery_requires_verified_signal_and_safe_stop(self):
+        c,states,call,unit=self.resilient_scope(recovery_observation_minutes=5)
+        states["binary_sensor.boiler_fault"].state="on"
+        states["binary_sensor.transfer"].state="on"
+        await self.resilient_tick(c,states,0)
+        self.assertTrue(await self.resilient_arm(c,states,61))
+        await self.resilient_tick(c,states,62)
+        await self.resilient_tick(c,states,362)
+        states["climate.fixed_backup"]=unit("heat",19.5)
+        await self.resilient_tick(c,states,392)
+        states["binary_sensor.boiler_fault"].state="off"
+        await self.resilient_tick(c,states,450)
+        self.assertEqual(c.attrs["failover_phase"],"backup_active")
+        states["binary_sensor.recovered"].state="on"
+        await self.resilient_tick(c,states,500)
+        await self.resilient_tick(c,states,801)
+        self.assertEqual(call.await_args.args,("climate","set_hvac_mode",{"entity_id":"climate.fixed_backup","hvac_mode":"off"}))
+        states["climate.fixed_backup"]=unit("off",19.5)
+        await self.resilient_tick(c,states,831)
+        await self.resilient_tick(c,states,1132)
+        self.assertEqual(c.attrs["failover_phase"],"recovery_ready")
+        self.assertFalse(c.active_guard.armed)
+        call_count=call.await_count
+        await self.resilient_tick(c,states,1162)
+        self.assertEqual(call.await_count,call_count)
