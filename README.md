@@ -42,6 +42,8 @@ Do not install pre-1.0 builds in a production system. Catalog submission and fir
 
 ## Development
 
+Before modifying this repository, read [AGENTS.md](AGENTS.md), the repository-wide engineering, regression and safety contract. Preserve working components and make the smallest justified change.
+
 Run the pure decision-engine tests with Python:
 ```sh
 python -m unittest discover -s tests -v
