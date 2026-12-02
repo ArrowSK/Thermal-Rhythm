@@ -1,0 +1,21 @@
+"""Explicit, expiring backup approval; does not dispatch an equipment command."""
+from time import monotonic
+from homeassistant.components.button import ButtonEntity
+from homeassistant.exceptions import HomeAssistantError
+
+async def async_setup_entry(hass,entry,async_add_entities):
+    controller=entry.runtime_data
+    if controller.coordinator and controller.options["failover_policy"]=="manual":
+        async_add_entities([BackupApproval(entry,role) for role in ("heat","cool") if controller.options.get("backup_"+role+"_entity")])
+
+class BackupApproval(ButtonEntity):
+    def __init__(self,entry,role):
+        self.controller=entry.runtime_data
+        self.role=role
+        self._attr_unique_id=f"{entry.entry_id}_approve_backup_{role}"
+        self._attr_name=f"{entry.title} approve backup {role}"
+
+    async def async_press(self):
+        if self.controller.closed or not self.controller.coordinator.failover.approve(self.role,monotonic()):
+            raise HomeAssistantError("Backup approval requires a confirmed current primary fault and manual failover policy.")
+        self.controller.request()

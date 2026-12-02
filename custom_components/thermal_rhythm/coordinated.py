@@ -221,7 +221,7 @@ class CoordinatedScope:
 
     def arm(self,plan,monitor):
         now=monotonic()
-        if self.machine.armed:
+        if self.machine.armed or self.o["control_mode"]!=MODE_STANDALONE:
             return False
         self.zone.health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now)
         self.failover.selected=None
@@ -233,7 +233,7 @@ class CoordinatedScope:
                 return bool(role and self.failover.activate(role,now))
             if not self.failover.primary_ready(now):
                 return False
-        if any(self.zone.health.failed(role) for role in set().union(*self.primary_roles.values())):
+        if any(v.state=="failed" or v.reason in ("fault_evidence_unknown","activity_evidence_unknown") for k,v in self.zone.health.status.items() if k.startswith("primary_")):
             return False
         _,_,_,valid=self.calculate(plan,monitor)
         if not valid or not self.eligible() or set(self.proof(now))!=set().union(*self.roles.values()):
@@ -346,11 +346,24 @@ class CoordinatedScope:
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("power_interrupted_command")
             self.machine.quiet_since=None
+        elif fail.configured and any(v.state=="suspect" and v.reason=="unavailable" for k,v in health.status.items() if k.startswith("primary_")):
+            # Preserve a previously granted session during the failure-detection
+            # grace period, but never dispatch or retry while state is unknown.
+            suspended=True
+            fail.phase="suspect"
+            self.machine.quiet_since=None
+            if self.machine.pending or self.profile_pending:
+                self.machine.stop("fault_during_pending_command")
+                fail.phase="manual_intervention"
         elif any(health.failed(role) for role in set().union(*self.primary_roles.values())):
             fail.waiting_fault=True
             role=fail.choose(plan,monitor,now,self.machine.armed)
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("fault_during_pending_command")
+                fail.phase="manual_intervention"
+                suspended=True
+            elif self.machine.armed and not fail.waiting_changes_safe(now):
+                self.machine.stop("external_change_during_fault")
                 fail.phase="manual_intervention"
                 suspended=True
             elif role and self.machine.armed and fail.activate(role,now):
@@ -360,6 +373,10 @@ class CoordinatedScope:
                 self.machine.quiet_since=None
                 if self.o["failover_policy"]=="notify" or not fail.configured:
                     self.machine.stop("primary_fault")
+        elif any(v.reason in ("fault_evidence_unknown","activity_evidence_unknown") for k,v in health.status.items() if k.startswith("primary_")):
+            self.machine.stop("health_evidence_unknown")
+            fail.phase="manual_intervention"
+            suspended=True
         elif fail.waiting_fault:
             self.machine.stop("primary_recovered_rearm_required")
             fail.phase="manual_intervention"
@@ -370,7 +387,7 @@ class CoordinatedScope:
             suspended=True
         else:
             fail.phase="normal"
-        if self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict()):
+        if self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict() or self.o["control_mode"]!=MODE_STANDALONE):
             self.machine.stop("scope_suspended")
             suspended=True
         advice,heat,cool,valid=self.calculate(plan,monitor)

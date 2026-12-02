@@ -95,16 +95,18 @@ class EquipmentHealth:
         bad=[k for k,v in self.status.items() if v.state=="failed"]
         suspect=[k for k,v in self.status.items() if v.state=="suspect" and v.reason!="startup_grace"]
         if self.o["pet_guard"] and monitor.status in ("too_cold","too_hot"):
+            if not armed or phase in ("backup_failed","transfer_lost","backup_ineligible","manual_intervention","notify_only"):
+                return "emergency","protected_temperature_unserved"
             return "critical","protected_temperature_breached"
         if self.o["pet_guard"] and monitor.temperature_c is not None and (monitor.temperature_c<=self.o["protected_min_c"]+0.5 or monitor.temperature_c>=self.o["protected_max_c"]-0.5) and (bad or suspect or not self.power_ready):
             return "critical","protected_temperature_approaching"
-        if phase in ("waiting_for_confirmation","backup_ineligible","backup_failed","transfer_lost","manual_intervention","recovery_ready","approval_required"):
+        if phase in ("waiting_for_confirmation","backup_ineligible","backup_failed","transfer_lost","manual_intervention","recovery_ready","approval_required","notify_only","failed_no_demand"):
             return "warning",phase
         if not self.power_ready:
             return "warning",self.power_status
         if bad:
             return "warning","equipment_failed"
-        if guard_status in ("command_failed","ack_timeout","physical_shutdown_timeout","equipment_state_unknown_or_conflicting","external_hvac_conflict","physical_activity_conflict"):
+        if guard_status in ("command_failed","ack_timeout","physical_shutdown_timeout","equipment_state_unknown_or_conflicting","external_hvac_conflict","physical_activity_conflict","fault_during_pending_command","external_change_during_fault","backup_safety_evidence_lost","health_evidence_unknown","power_interrupted_command"):
             return "warning",guard_status
         if suspect:
             return "information","equipment_suspect"

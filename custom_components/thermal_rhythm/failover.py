@@ -1,6 +1,7 @@
 """Guarded equipment selection inside the existing climate coordinator."""
 from .coordination import Changeover
 from .resilience import BackupAuthorization, essential_target, select_backup
+from .heating import same
 
 class Failover:
     def __init__(self,scope):
@@ -22,14 +23,44 @@ class Failover:
     def transfer(self,now):
         return self.health.value("backup_transfer_entity",now)
 
+    def configuration_safe(self):
+        roles=set().union(*self.health.primary.values())
+        backup_roles=set().union(*self.health.backups.values()) if self.health.backups else set()
+        keys=["mains_power_entity","backup_transfer_entity"]
+        keys += [r+"_activity_entity" for r in roles]
+        keys += ["backup_"+r+"_activity_entity" for r in backup_roles]
+        values=[self.o.get(k) for k in keys]
+        optional=[self.o.get(k) for k in ("heat_fault_entity","cool_fault_entity","backup_heat_fault_entity","backup_cool_fault_entity","primary_recovery_entity") if self.o.get(k)]
+        return (not set(self.health.primary)&set(self.health.backups) and backup_roles<=roles
+                and all(values) and len(values+optional)==len(set(values+optional))
+                and ("heat" not in roles or self.o["space_heating_off_safe"])
+                and self.o["transfer_interlock_verified"])
+
+    def waiting_changes_safe(self,now):
+        """Don't silently adopt a changed live setpoint during a fault.
+        Loss of communication is allowed only as a frozen state. A physically
+        isolated device may report off or its previous desired mode.
+        """
+        for entity,state in self.scope.states().items():
+            old=self.scope.machine.baseline.get(entity)
+            if old is None:
+                return False
+            if state.mode in ("unknown","unavailable"):
+                continue
+            if state.mode=="off" and self.transfer(now) is True:
+                continue
+            if state.mode!=old.mode or (state.mode!="off" and not same(state.target,old.target)):
+                return False
+        return True
+
     def primary_ready(self,now):
         return (not self.configured or
-                self.o["transfer_interlock_verified"] and self.transfer(now) is False
+                self.configuration_safe() and self.transfer(now) is False
                 and self.health.backups_off(now))
 
     def eligible_backup(self,role,now):
         entity=self.o.get("backup_"+role+"_entity")
-        if not entity or not self.o["backup_"+role+"_approved"] or not self.o["transfer_interlock_verified"]:
+        if not entity or not self.o["backup_"+role+"_approved"] or not self.configuration_safe():
             return False
         if not self.o.get("mains_power_entity") or not self.health.power_ready:
             return False
@@ -102,9 +133,10 @@ class Failover:
     def backup_safe(self,now):
         role=self.selected
         status=self.health.status.get("backup_"+role) if role else None
-        return (role is not None and self.o["transfer_interlock_verified"] and self.o["backup_"+role+"_approved"]
+        return (role is not None and self.configuration_safe() and self.o["backup_"+role+"_approved"]
                 and self.transfer(now) is True and self.health.primary_off(now)
                 and self.health.power_ready and status is not None and status.state!="failed"
+                and status.reason not in ("fault_evidence_unknown","activity_evidence_unknown","unavailable")
                 and self.scope.backup_other_inactive(role,now)
                 and not self.scope.ownership_conflict())
 

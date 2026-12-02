@@ -22,7 +22,7 @@
     "step": {
       "init": {
         "title": "Heating settings",
-        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold and season still suspend writes. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation.",
+        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold and season still suspend writes. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation. Backup control requires verified independent hardware transfer evidence, not an assumed or software-only off state. Default is notify-only.",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -84,7 +84,29 @@
           "profile_script": "Existing discrete device-profile script (optional)",
           "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device",
           "profile_reapply_script": "Reapply verified idempotent script after target changes",
-          "shutdown_timeout_minutes": "Maximum time waiting for physical shutdown confirmation (minutes)"
+          "shutdown_timeout_minutes": "Maximum time waiting for physical shutdown confirmation (minutes)",
+          "failover_policy": "Backup policy (notify only / manual approval / automatic)",
+          "backup_heat_entity": "Secondary heating climate entity",
+          "backup_cool_entity": "Secondary cooling climate entity",
+          "backup_heat_target_c": "Essential backup heating temperature (°C)",
+          "backup_cool_target_c": "Essential backup cooling temperature (°C)",
+          "backup_heat_approved": "I verified backup heating is fixed or manufacturer-approved for unattended use; not a portable space heater",
+          "backup_cool_approved": "I verified backup cooling is approved for unattended operation",
+          "transfer_interlock_verified": "I verified an independent hardware interlock isolates primaries or backups and prevents uncontrolled simultaneous loads",
+          "backup_heat_activity_entity": "Independent backup heating activity (on = active)",
+          "backup_cool_activity_entity": "Independent backup cooling activity (on = active)",
+          "heat_fault_entity": "Primary heating fault/lockout (on = fault)",
+          "cool_fault_entity": "Primary cooling fault (on = fault)",
+          "backup_heat_fault_entity": "Backup heating fault (on = fault)",
+          "backup_cool_fault_entity": "Backup cooling fault (on = fault)",
+          "mains_power_entity": "Independent mains available (on = available)",
+          "backup_transfer_entity": "Hardware transfer proof (on = primary isolated/backup permitted; off = backup isolated/primary permitted)",
+          "primary_recovery_entity": "Independent verified primary recovery and safe standby (on = verified)",
+          "fault_grace_minutes": "Unavailable equipment fault grace (minutes)",
+          "failed_start_minutes": "Maximum demand without activity (minutes)",
+          "recovery_observation_minutes": "Temperature recovery / verified failback observation (minutes)",
+          "restoration_grace_minutes": "Power restoration grace (minutes)",
+          "resilience_notifications": "Native HA equipment health notifications"
         }
       }
     },
@@ -111,7 +133,13 @@
       "profile_device_required": "Select the cooling device for this profile.",
       "verify_script": "Verify the script is discrete, safe and limited to the selected device.",
       "invalid_deadband": "Heating and cooling targets must remain separated, including after protection limits.",
-      "ownership_conflict": "Another active Thermal Rhythm configuration owns a device in this scope."
+      "ownership_conflict": "Another active Thermal Rhythm configuration owns a device in this scope.",
+      "invalid_backup_scope": "Backup equipment must be distinct and serve an existing primary role.",
+      "backup_required": "Select backup equipment or use notify-only.",
+      "backup_proof_required": "Select independent power, transfer and activity evidence for coordinated backup control.",
+      "distinct_backup_proof": "Power, fault, recovery, transfer and activity evidence must use distinct entities.",
+      "verify_transfer": "Verify the physical transfer interlock before active control.",
+      "backup_safety_required": "Only manufacturer-approved unattended equipment may be controlled; ordinary portable heaters are excluded."
     }
   }
 }

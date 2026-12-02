@@ -11,6 +11,7 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, 
 from .rhythm import smooth_target
 from .coordination import scope_devices
 from .coordinated import conflicts
+from .resilience import backup_devices
 
 def _temperature():
     return vol.All(vol.Coerce(float), vol.Range(min=5, max=40))
@@ -33,6 +34,9 @@ def _options_schema(values):
         vol.Optional("presence_entities", default=values["presence_entities"]): _entities(["person", "device_tracker"], True),
         vol.Optional("window_entities", default=values["window_entities"]): _entities("binary_sensor", True),
     }
+    fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
+    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
+        fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = vol.In(["heating","cooling","combined","reversible"])
     fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round"])
     for key in ("additional_heating_entities","additional_cooling_entities"):
@@ -43,15 +47,15 @@ def _options_schema(values):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     for key in ("rhythm_enabled", "pet_guard", "temperature_notifications", "thermal_window_detection"):
         fields[vol.Required(key, default=values[key])] = selector.BooleanSelector()
-    for key in ("sleep_temperature_c", "protected_min_c", "protected_max_c", "cool_comfort_c", "cool_sleep_c", "cool_eco_c"):
+    for key in ("sleep_temperature_c", "protected_min_c", "protected_max_c", "cool_comfort_c", "cool_sleep_c", "cool_eco_c", "backup_heat_target_c", "backup_cool_target_c"):
         fields[vol.Required(key, default=values[key])] = _temperature()
     for key, low, high in (("window_drop_c",0.2,3.0), ("window_outdoor_gap_c",1.0,20.0), ("heat_below_c",-10.0,30.0), ("cool_above_c",5.0,40.0), ("hvac_deadband_c",1.0,10.0), ("demand_tolerance_c",0.1,2.0), ("opposite_season_margin_c",0.0,3.0)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     for key in ("wake_time", "bed_time"):
         fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
-    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120)):
+    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
-    for key, domains in (("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
+    for key, domains in (("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
@@ -177,6 +181,42 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                         errors["hvac_deadband_c"]="invalid_deadband"
             elif user_input.get("additional_heating_entities") or user_input.get("additional_cooling_entities"):
                 errors["equipment_mode"]="invalid_scope"
+            try:
+                primary=scope_devices(candidate)
+                backup=backup_devices(candidate)
+                roles=set().union(*primary.values())
+                backup_roles=set().union(*backup.values()) if backup else set()
+                if set(primary)&set(backup) or not backup_roles<=roles or user_input.get("cooling_peer_entity") in backup:
+                    errors["failover_policy"]="invalid_backup_scope"
+                if user_input["failover_policy"]!="notify" and not backup:
+                    errors["failover_policy"]="backup_required"
+                if backup and user_input["control_mode"]=="standalone":
+                    keys=["mains_power_entity","backup_transfer_entity"]
+                    keys += [r+"_activity_entity" for r in roles]
+                    keys += ["backup_"+r+"_activity_entity" for r in backup_roles]
+                    values_proof=[]
+                    for key in keys:
+                        if not user_input.get(key):
+                            errors[key]="backup_proof_required"
+                        else:
+                            values_proof.append(user_input[key])
+                    values_proof += [user_input[k] for k in ("heat_fault_entity","cool_fault_entity","backup_heat_fault_entity","backup_cool_fault_entity","primary_recovery_entity") if user_input.get(k)]
+                    if len(values_proof)!=len(set(values_proof)):
+                        errors["backup_transfer_entity"]="distinct_backup_proof"
+                    if not user_input["transfer_interlock_verified"]:
+                        errors["transfer_interlock_verified"]="verify_transfer"
+                    if not user_input.get("room_temperature_entity"):
+                        errors["room_temperature_entity"]="monitor_required"
+                    if user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
+                        errors["outdoor_temperature_entity"]="outdoor_required"
+                    if "heat" in roles and not user_input["space_heating_off_safe"]:
+                        errors["space_heating_off_safe"]="space_heat_confirmation"
+                    if user_input["failover_policy"]!="notify":
+                        for role in backup_roles:
+                            if not user_input["backup_"+role+"_approved"]:
+                                errors["backup_"+role+"_approved"]="backup_safety_required"
+            except (ValueError,TypeError):
+                errors["failover_policy"]="invalid_backup_scope"
             if user_input["control_mode"]=="standalone" and conflicts(self.hass,entry,candidate):
                 errors["equipment_mode"]="ownership_conflict"
             if not errors:

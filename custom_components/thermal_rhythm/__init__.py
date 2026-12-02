@@ -17,6 +17,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
     if controller.options["control_mode"] == MODE_STANDALONE:
         platforms.append(Platform.SWITCH)
+        if controller.coordinator and controller.health.backups and controller.options["failover_policy"]=="manual":
+            platforms.append(Platform.BUTTON)
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     controller.start()
@@ -33,4 +35,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR]
     if controller.options["control_mode"] == MODE_STANDALONE:
         platforms.append(Platform.SWITCH)
+        if controller.coordinator and controller.health.backups and controller.options["failover_policy"]=="manual":
+            platforms.append(Platform.BUTTON)
     return await hass.config_entries.async_unload_platforms(entry, platforms)
