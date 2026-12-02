@@ -31,6 +31,11 @@ def dashboard_spec(hass):
         cool=entity("sensor","recommended_cooling_temperature")
         control=entity("switch","heating_control")
         resume=entity("button","resume_adaptive")
+        overview.append({"type":"custom:thermal-rhythm-household-card",
+            "name":entry.title,"indoor":indoor,"status":status,"heat":target,
+            "cool":cool,"master":master,
+            "heat_control":entity("number","temporary_target_heat"),
+            "cool_control":entity("number","temporary_target_cool")})
         rows=[row(e,n) for e,n in ((status,"Climate status"),(indoor,"Room temperature"),
             (target,"Scheduled / effective target"),(cool,"Cooling target"),
             (control,"Automatic control for this room"),(resume,"Resume schedule")) if available(e)]
@@ -77,4 +82,6 @@ def dashboard_spec(hass):
         {"title":"Overview","path":"overview","icon":"mdi:thermometer-auto","cards":overview},
         {"title":"History","path":"history","icon":"mdi:chart-line","cards":history or [{"type":"markdown","content":"No temperature history yet."}]},
         {"title":"Health","path":"health","icon":"mdi:shield-check","cards":health or [{"type":"markdown","content":"No loaded zone health entities."}]},
-        {"title":"Equipment","path":"equipment","icon":"mdi:cog","cards":equipment}]}
+        {"title":"Equipment","path":"equipment","icon":"mdi:devices","cards":equipment},
+        {"title":"Configuration","path":"configuration","icon":"mdi:cog",
+         "cards":[{"type":"custom:thermal-rhythm-admin-card"}]}]}

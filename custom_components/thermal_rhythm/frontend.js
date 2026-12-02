@@ -56,11 +56,32 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
+   const resource="/thermal_rhythm/frontend-v090ui.js";
+   const resources=await this._hass.callWS({type:"lovelace/resources"});
+   if(!resources.some(r=>r.url===resource))
+    await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
-   if(existing.some(d=>d.url_path===path)){window.location.assign("/"+path+"/overview");return}
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
+   if(existing.some(d=>d.url_path===path)){
+    const current=await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});
+    if(!Array.isArray(current.views))throw Error("Dashboard configuration is not editable. No changes were made.");
+    const original=JSON.stringify(current);
+    const overview=current.views.find(v=>v.path==="overview");
+    const generated=config.views.find(v=>v.path==="overview");
+    if(!overview||!Array.isArray(overview.cards)||!generated)throw Error("Overview uses a custom layout. No dashboard changes were made.");
+    const controls=generated.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card");
+    const present=new Set(overview.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card").map(c=>c.status));
+    overview.cards.unshift(...controls.filter(c=>!present.has(c.status)));
+    const admin=config.views.find(v=>v.path==="configuration");
+    const existingAdmin=current.views.find(v=>v.path==="configuration");
+    if(existingAdmin&&!existingAdmin.cards?.some(c=>c.type==="custom:thermal-rhythm-admin-card"))throw Error("A different Configuration view already exists. No dashboard changes were made.");
+    if(!existingAdmin)current.views.push(admin);
+    const latest=await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});
+    if(JSON.stringify(latest)!==original)throw Error("Dashboard changed during the update. Please retry; your changes were preserved.");
+    await this._hass.callWS({type:"lovelace/config/save",url_path:path,config:current});
+    window.location.assign("/"+path+"/overview");return;
+   }
    await this._hass.callWS({type:"lovelace/dashboards/create",title:"Climate Control",url_path:path,icon:"mdi:thermometer-auto",show_in_sidebar:true,require_admin:false,mode:"storage"});
-   // Never save over a dashboard that already has a configuration.
    let present=false;
    try{await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});present=true}catch(e){if(e.code!=="config_not_found")throw e}
    if(present)throw Error("A dashboard configuration already exists. It was not overwritten.");
@@ -73,7 +94,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const main=E("main");root.append(main);main.append(E("h1","Thermal Rhythm"),E("p","Adaptive climate management","muted"));
   if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{this.draft=null;this.refresh()};actions.append(refresh);
-  const config=E("a","Integration settings");config.href="/config/integrations";actions.append(config);const dashboard=E("button","Create / open Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
+  const config=E("a","Integration settings");config.href="/config/integrations";actions.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
   const chooser=E("label","Zone");const select=E("select");for(const z of this.zones){const opt=E("option",z.title+" · "+z.mode);opt.value=z.id;opt.selected=z.id===this.selected;select.append(opt)}select.onchange=()=>{this.selected=select.value;this.draft=null;this.error="";this.render()};chooser.append(select);main.append(chooser);
   const z=this.zones.find(v=>v.id===this.selected);if(!z){main.append(E("p","No loaded zones. Add Thermal Rhythm under Settings → Devices & services."));return}
   const summary=E("section",undefined,"card");summary.append(E("h2","Overview"));const grid=E("div",undefined,"grid");
@@ -114,6 +135,58 @@ class ThermalRhythmPanel extends HTMLElement{
  }
 }
 if(!customElements.get("thermal-rhythm-panel"))customElements.define("thermal-rhythm-panel",ThermalRhythmPanel);
+
+class ThermalRhythmHouseholdCard extends HTMLElement{
+ constructor(){super();this.attachShadow({mode:"open"})}
+ setConfig(config){this.config=config;this.signature=null;this.render()}
+ set hass(value){this._hass=value;this.render()}
+ getCardSize(){return 4}
+ render(){
+  if(!this.config||!this._hass)return;
+  const c=this.config,h=this._hass,root=this.shadowRoot;
+  const signature=JSON.stringify([c.name,...[c.indoor,c.status,c.heat,c.cool,c.heat_control,c.cool_control].map(id=>id&&h.states[id])]);
+  if(signature===this.signature)return;this.signature=signature;
+  root.replaceChildren(E("style",style+
+   "ha-card{display:block;overflow:hidden}.climate{padding:24px}.eyebrow{color:var(--secondary-text-color);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.temperature{font-size:clamp(42px,8vw,64px);font-weight:650;line-height:1;letter-spacing:-.05em;margin:20px 0 8px}.status{color:var(--secondary-text-color);line-height:1.4;margin:0 0 22px}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.target{border:1px solid var(--divider-color);border-radius:14px;padding:14px}.value{font-size:23px;font-weight:600;margin:8px 0}.target-buttons{display:flex;gap:8px}.target-buttons button{flex:1;min-width:44px;font-size:20px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.45;margin:16px 0 0}"));
+  const card=E("ha-card"),wrap=E("section",undefined,"climate");
+  wrap.append(E("div","Your climate","eyebrow"),E("h2",c.name||"Home"));
+  const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};
+  wrap.append(E("div",format(c.indoor),"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
+  const targets=E("div",undefined,"targets");
+  const note=E("p","Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
+  for(const [label,sensor,control] of [["Heating",c.heat,c.heat_control],["Cooling",c.cool,c.cool_control]]){
+   if(!sensor&&!control)continue;
+   const box=E("div",undefined,"target"),current=control&&h.states[control];
+   const valid=current&&!["unavailable","unknown"].includes(current.state);
+   box.append(E("div",label,"eyebrow"),E("div",format(valid?control:sensor),"value"));
+   if(control){const buttons=E("div",undefined,"target-buttons");for(const [text,sign] of [["−",-1],["+",1]]){
+    const button=E("button",text);button.type="button";button.setAttribute("aria-label",(sign<0?"Decrease ":"Increase ")+label.toLowerCase()+" target");
+    button.disabled=!valid;button.onclick=async()=>{
+     const state=h.states[control],value=Number(state?.state),step=Number(state?.attributes?.step),min=Number(state?.attributes?.min),max=Number(state?.attributes?.max);
+     if(!Number.isFinite(value)||!Number.isFinite(step)||step<=0||!Number.isFinite(min)||!Number.isFinite(max))return;
+     const next=Math.min(max,Math.max(min,value+sign*step));button.disabled=true;
+     try{await h.callService("number","set_value",{entity_id:control,value:next})}catch(err){note.textContent=err.message||"Temperature request could not be accepted."}finally{button.disabled=false}
+    };buttons.append(button)}box.append(buttons)}
+   targets.append(box)
+  }
+  wrap.append(targets,note);card.append(wrap);root.append(card)
+ }
+}
+if(!customElements.get("thermal-rhythm-household-card"))customElements.define("thermal-rhythm-household-card",ThermalRhythmHouseholdCard);
+class ThermalRhythmAdminCard extends HTMLElement{
+ constructor(){super();this.attachShadow({mode:"open"})}
+ setConfig(config){this.config=config;this.render()}
+ set hass(hass){this._hass=hass;this.render()}
+ getCardSize(){return 8}
+ render(){
+  if(!this._hass||!this.config)return;
+  if(!this._hass.user?.is_admin){this.shadowRoot.replaceChildren(E("p","Configuration is available to Home Assistant administrators."));return}
+  let panel=this.shadowRoot.querySelector("thermal-rhythm-panel");
+  if(!panel){panel=E("thermal-rhythm-panel");this.shadowRoot.replaceChildren(panel)}
+  panel.hass=this._hass;
+ }
+}
+if(!customElements.get("thermal-rhythm-admin-card"))customElements.define("thermal-rhythm-admin-card",ThermalRhythmAdminCard);
 class ThermalRhythmCard extends HTMLElement{
  constructor(){super();this.attachShadow({mode:"open"})}
  setConfig(config){if(!config.entity)throw Error("Select the Thermal Rhythm recommendation sensor");this.config=config}
