@@ -91,6 +91,17 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     result=await client.receive_json()
     assert result["success"],result
     assert result["result"]==config
+    await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
+    result=await client.receive_json()
+    assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v090ui.js"})
+    result=await client.receive_json()
+    assert result["success"],result
+    await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
+    result=await client.receive_json()
+    assert result["success"] and result["result"]["sidebar_hidden"],result
+    from homeassistant.components.frontend import DATA_PANELS
+    assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
     assert await hass.config_entries.async_unload(e.entry_id)
 
 async def test_two_independent_observers(hass:HomeAssistant):
@@ -129,7 +140,8 @@ async def test_read_only_user_cannot_create_or_edit_configuration(hass:HomeAssis
     e=entry(hass)
     await setup_zone(hass,e)
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
-    for msg in ({"type":"thermal_rhythm/dashboard_spec"},
+    for msg in ({"type":"thermal_rhythm/finish_dashboard"},
+                {"type":"thermal_rhythm/dashboard_spec"},
                 {"type":"thermal_rhythm/zones"},
                 {"type":"thermal_rhythm/curve","entry_id":e.entry_id},
                 {"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":{},"patch":{}},

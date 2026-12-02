@@ -79,13 +79,15 @@ class ThermalRhythmPanel extends HTMLElement{
     const latest=await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});
     if(JSON.stringify(latest)!==original)throw Error("Dashboard changed during the update. Please retry; your changes were preserved.");
     await this._hass.callWS({type:"lovelace/config/save",url_path:path,config:current});
-    window.location.assign("/"+path+"/overview");return;
+    await this._hass.callWS({type:"thermal_rhythm/finish_dashboard"});
+   window.location.assign("/"+path+"/overview");return;
    }
    await this._hass.callWS({type:"lovelace/dashboards/create",title:"Climate Control",url_path:path,icon:"mdi:thermometer-auto",show_in_sidebar:true,require_admin:false,mode:"storage"});
    let present=false;
    try{await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});present=true}catch(e){if(e.code!=="config_not_found")throw e}
    if(present)throw Error("A dashboard configuration already exists. It was not overwritten.");
    await this._hass.callWS({type:"lovelace/config/save",url_path:path,config});
+   await this._hass.callWS({type:"thermal_rhythm/finish_dashboard"});
    window.location.assign("/"+path+"/overview");
   }catch(e){this.error=e.message||String(e);this.render()}finally{this.creating=false}
  }
