@@ -23,8 +23,8 @@ INVENTORY = {
         "note": "Supported input mapping; review policy and protection differences."
     },
     "input_temperature_comfort_static_entity": {
-        "status": "review_required",
-        "note": "Dynamic fallback chain not imported; unknown input suspends."
+        "status": "partial_mapping",
+        "note": "Optional Comfort fallback source is supported; enable dynamic fallback explicitly."
     },
     "input_temperature_comfort": {
         "status": "supported_mapping",
@@ -43,8 +43,8 @@ INVENTORY = {
         "note": "Supported input mapping; review policy and protection differences."
     },
     "input_temperature_eco_static_entity": {
-        "status": "review_required",
-        "note": "Dynamic fallback chain not imported; unknown input suspends."
+        "status": "partial_mapping",
+        "note": "Optional Eco fallback source is supported; enable dynamic fallback explicitly."
     },
     "input_temperature_eco": {
         "status": "supported_mapping",
@@ -117,24 +117,28 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_presence_reaction_on_time": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "supported_mapping",
+        "target": "room_on_seconds",
+        "kind": "duration",
+        "note": "Independent room presence delay is supported."
     },
     "input_presence_reaction_off_time": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "supported_mapping",
+        "target": "room_off_seconds",
+        "kind": "duration",
+        "note": "Independent room absence delay is supported."
     },
     "input_adjustments": {
-        "status": "review_required",
-        "note": "Per-day/time modifiers not yet implemented."
+        "status": "partial_mapping",
+        "note": "Declarative weekday/time temperature rules are supported; AHC-specific modifier syntax still needs conversion."
     },
     "input_sync_adjustments_with_entities": {
         "status": "review_required",
         "note": "No automatic helper synchronization."
     },
     "input_force_max_temperature": {
-        "status": "review_required",
-        "note": "No direct force-max valve operation."
+        "status": "partial_mapping",
+        "note": "Explicit bounded Force Max temperature input is supported; native safety and Pet Guard take precedence."
     },
     "input_force_eco_temperature": {
         "status": "supported_mapping",
@@ -197,16 +201,16 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_away_scheduler_mode": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Separate schedule-away offset is supported."
     },
     "input_away_presence_mode": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Separate room-away offset is supported."
     },
     "input_away_presence_ignor_people": {
-        "status": "review_required",
-        "note": "No automatic equivalent; review before migration."
+        "status": "partial_mapping",
+        "note": "Optional room-away offset regardless of household absence is supported."
     },
     "input_windows": {
         "status": "supported_mapping",
@@ -241,32 +245,32 @@ INVENTORY = {
         "note": "Normal policy recalculated."
     },
     "input_is_calibration_enabled": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Generic or native calibration supported; requires explicit opt-in and device verification."
     },
     "input_calibration_key_word": {
         "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "note": "Select the actual native offset number entity; keyword guessing is intentionally not used."
     },
     "input_calibration_timeout": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable native calibration interval is supported; review timing semantics."
     },
     "input_calibration_delta": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable calibration error threshold is supported."
     },
     "input_calibration_step_size": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Native number increment and bounded rounding are used rather than guessing a step."
     },
     "input_calibration_generic": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Generic bounded target compensation is supported."
     },
     "input_generic_calibration_offset": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable maximum calibration offset is supported."
     },
     "input_aggressive_mode_range": {
         "status": "partial_mapping",
@@ -281,8 +285,8 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_aggressive_mode_calibration": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Responsive setpoints and calibration are separate; concurrent direct auxiliary modes are restricted."
     },
     "input_frost_protection_temp": {
         "status": "partial_mapping",
@@ -297,24 +301,24 @@ INVENTORY = {
         "note": "Related implementation exists; semantics differ, requires review."
     },
     "input_liming_protection": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Weekly reminder or verified manufacturer-native exercise button; never generic forced-open heating."
     },
     "input_liming_protection_day": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable local weekday for native exercise/reminder."
     },
     "input_liming_protection_time": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable local time for native exercise/reminder."
     },
     "input_liming_protection_duration": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Native self-terminating exercise duration must be verified; configured quiet period is supported."
     },
     "input_liming_in_winter": {
         "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "note": "Native exercise is restricted to armed heating mode with valid policy; off-season exercise is not automated."
     },
     "input_mode_winter": {
         "status": "supported_mapping",
@@ -355,28 +359,28 @@ INVENTORY = {
         "note": "No automatic equivalent; review before migration."
     },
     "input_valve_positioning_mode": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Regular, optimistic and pessimistic curves supported; optional verified native valve number control."
     },
     "input_fully_open_difference": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable temperature deficit for maximum valve request is supported."
     },
     "input_valve_positioning_step_size": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable recommendation step and native device-grid rounding are supported."
     },
     "input_valve_positioning_max_opening": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable bounded maximum opening is supported."
     },
     "input_valve_positioning_timeout": {
-        "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "status": "partial_mapping",
+        "note": "Configurable command interval is supported; acknowledgement timeout remains fixed."
     },
     "input_valve_opening_keyword": {
         "status": "review_required",
-        "note": "Device-specific control deferred; use external verified controller."
+        "note": "Explicit manufacturer-supported percentage number required; no keyword guessing."
     },
     "input_action_call_delay": {
         "status": "review_required",
@@ -388,7 +392,7 @@ INVENTORY = {
     },
     "input_custom_action": {
         "status": "review_required",
-        "note": "Imported arbitrary actions never executed."
+        "note": "Use existing HA automations triggered by native recommendation, mode, reason or maintenance entities; arbitrary imported actions are never executed."
     },
     "input_custom_condition": {
         "status": "review_required",
@@ -396,7 +400,7 @@ INVENTORY = {
     },
     "input_custom_condition_calibration": {
         "status": "review_required",
-        "note": "No imported arbitrary conditions."
+        "note": "Use the reviewed external boolean gate; no arbitrary imported condition execution."
     },
     "input_log_level": {
         "status": "review_required",

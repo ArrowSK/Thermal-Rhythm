@@ -332,6 +332,7 @@ class ZoneController:
         if self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
             return False
         self.dependency_report=live_dependencies(self.hass,_claims(self.options))
+        self.last_audit=monotonic()
         if self.dependency_report["references"] and not self.options["dependency_review_confirmed"]:
             return False
         if self.bridge:
@@ -469,7 +470,14 @@ class ZoneController:
             self.trv.stop()
         self.attrs.update(self.trv.diagnostics(state,self.monitor,plan,dt_util.now()))
         if self.last_audit is None or now-self.last_audit>=300:
+            previous={(r["entity_id"],r["consumer"]) for r in self.dependency_report["references"]}
             self.dependency_report=live_dependencies(self.hass,_claims(self.options))
+            current={(r["entity_id"],r["consumer"]) for r in self.dependency_report["references"]}
+            if self.active_guard.armed and current-previous:
+                self.active_guard.stop("new_external_dependency")
+                self.trv.stop()
+                self.attrs["armed"]=False
+                self.attrs["control_status"]="new_external_dependency"
             self.last_audit=now
         self.attrs["dependency_audit"]=self.dependency_report
         self.attrs["compatibility_controller"]=self.options["compatibility_controller"] if self.bridge else None

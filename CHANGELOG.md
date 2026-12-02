@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1 — Advanced equipment control (unreleased)
+
+- Add bounded native and generic calibration, native valve recommendations/requests and scheduled verified device-native exercise with persistent at-most-once attempt history.
+- Add protected Force Max, separate schedule/room-away offsets and read-only dependency reference audit.
+- Add AHC automation-aware helper bridge and registry-verified Better Thermostat / Versatile Thermostat virtual-climate transport.
+- Refresh the AHC input inventory; retain Observe-only import and local rollback.
+- Native auxiliary operations require explicit verification; no raw boiler/relay control, arbitrary imported actions or generic forced-open maintenance.
+- Full physical, external controller and migration validation remain release gates.
+
 ## 0.5.0 — Development milestone (unreleased)
 
 - Add advanced schedule and occupancy inputs, guest/party/force Eco, dynamic temperatures, proximity and partial frost/responsive policies.

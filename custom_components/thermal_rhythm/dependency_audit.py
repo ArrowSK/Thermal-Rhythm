@@ -26,15 +26,39 @@ def live_dependencies(hass,targets):
     """Use HA's automation/script reference index where exposed. No configuration edits."""
     found=set()
     missing=[]
-    for domain,lookup in (("automation","automations_with_entity"),("script","scripts_with_entity")):
+    # Resolve device/area/label targeting where registry information is present.
+    scopes={e:[("entity",e)] for e in targets}
+    try:
+        from homeassistant.helpers import entity_registry as er, device_registry as dr
+        entities=er.async_get(hass)
+        devices=dr.async_get(hass)
+        for entity in targets:
+            entry=entities.async_get(entity)
+            if entry is None:
+                continue
+            device=devices.async_get(entry.device_id) if entry.device_id else None
+            if entry.device_id:
+                scopes[entity].append(("device",entry.device_id))
+            area=entry.area_id or (device.area_id if device else None)
+            if area:
+                scopes[entity].append(("area",area))
+            labels=set(getattr(entry,"labels",()) or ()) | set(getattr(device,"labels",()) or ())
+            scopes[entity].extend(("label",label) for label in labels)
+    except (AttributeError,TypeError,KeyError,ImportError):
+        missing.append("registry_scopes")
+    for domain,prefix in (("automation","automations"),("script","scripts")):
         try:
             from importlib import import_module
             module=import_module("homeassistant.components."+domain)
-            fn=getattr(module,lookup)
             for entity in targets:
-                for ref in fn(hass,entity):
-                    found.add((entity,str(ref)))
+                for kind,value in scopes[entity]:
+                    fn=getattr(module,prefix+"_with_"+kind,None)
+                    if fn is None:
+                        missing.append(domain+"_"+kind)
+                        continue
+                    for ref in fn(hass,value):
+                        found.add((entity,str(ref)))
         except (ImportError,AttributeError,TypeError,RuntimeError,KeyError):
             missing.append(domain)
     return {"references":[{"entity_id":e,"consumer":r} for e,r in sorted(found)],
-            "unavailable_indexes":missing,"complete":False}
+            "unavailable_indexes":sorted(set(missing)),"complete":False}

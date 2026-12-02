@@ -23,6 +23,7 @@ class TRVAdapter:
         self.store=None
         self.storage_ready=False
         self.maintenance_until=None
+        self.maintenance_quiet_until=None
         self.maintenance_status="not_requested"
 
     @property
@@ -82,6 +83,9 @@ class TRVAdapter:
             if value is not None and not isinstance(value,dict):
                 return
             self.last_maintenance=value.get("last_attempt") if value else None
+            self.maintenance_quiet_until=finite_number(value.get("quiet_until")) if value else None
+            if value and "quiet_until" in value and self.maintenance_quiet_until is None:
+                return
             self.storage_ready=True
         except Exception:
             self.storage_ready=False
@@ -96,7 +100,7 @@ class TRVAdapter:
         if self.o["maintenance_native"]:
             entity=self.o.get("maintenance_button_entity","")
             state=self.z.hass.states.get(entity)
-            if (kind or not self.o["maintenance_enabled"] or not self.o["maintenance_verified"]
+            if (kind or self.o["calibration_mode"]!="off" or (self.maintenance_quiet_until is not None and dt_util.utcnow().timestamp()<self.maintenance_quiet_until) or not self.o["maintenance_enabled"] or not self.o["maintenance_verified"]
                     or not self.storage_ready or not entity.startswith("button.") or state is None
                     or state.state in ("unavailable","unknown") or not self.o.get("room_temperature_entity")
                     or self.z.coordinator or self.z.bridge):
@@ -194,12 +198,14 @@ class TRVAdapter:
             return False
         # Record before sending, so a failed or uncertain request cannot be retried on restart.
         try:
-            await self.store.async_save({"last_attempt":key})
+            quiet_until=dt_util.utcnow().timestamp()+self.o["maintenance_duration_minutes"]*60+30
+            await self.store.async_save({"last_attempt":key,"quiet_until":quiet_until})
         except Exception:
             self.storage_ready=False
             self.maintenance_status="history_unavailable"
             return False
         self.last_maintenance=key
+        self.maintenance_quiet_until=quiet_until
         if not self.z.guard.armed or self.z.closed:
             self.maintenance_status="cancelled_before_dispatch"
             return True
@@ -209,13 +215,17 @@ class TRVAdapter:
         current=self.z._policy()
         actual=self.z._monitor()
         desired=self.z._recommendation(live,current)
-        if (not self.z._eligible(live) or not current.permits_write or actual.status!="normal"
+        self.z.health.update(current,actual)
+        from .coordinated import conflicts
+        if (conflicts(self.z.hass,self.z.entry,self.o) or self.z.health.failed("heat")
+                or not self.z._eligible(live) or not current.permits_write or actual.status!="normal"
                 or current.reason in ("window_open","suspected_ventilation")
                 or not self.z._peer_clear() or not self.z.health.power_ready
-                or not same(finite_number(live.attributes.get("temperature")),desired.target)):
+                or not same(finite_number(live.attributes.get("temperature")),desired.target)
+                or not self.z.guard.inspect(finite_number(live.attributes.get("temperature")),now)):
             self.maintenance_status="cancelled_before_dispatch"
             return True
-        self.maintenance_until=now+self.o["maintenance_duration_minutes"]*60
+        self.maintenance_until=now+self.o["maintenance_duration_minutes"]*60+30
         self.maintenance_status="requested_unverified"
         try:
             async with asyncio.timeout(30):

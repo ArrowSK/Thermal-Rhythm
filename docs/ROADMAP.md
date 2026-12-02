@@ -8,6 +8,7 @@ Each milestone must pass its own tests before advancing. No production installat
 - [ ] v0.4 — Optional cooling, shared heat/cool arbiter, outdoor sensor and seasonal policy, break-before-make with confirmed off, deadband, compressor protections, Device Profiles and IR assumptions.
 - [ ] v0.4.1 — Equipment resilience: prioritized backup heat/cool, health monitoring, eligible failover, alerting, power restoration and verified failback; no automatic portable heater operation.
 - [ ] v0.5 — Version-pinned AHC parity matrix and remaining functionality: proximity, guest/party/force modes, calibration, responsive mode, valve positioning/maintenance, frost protection, custom actions; adapters, migration and rollback.
+- [ ] v0.5.1 — Advanced equipment control: calibration, bounded valve requests, native exercise, protected Force Max, external controller adapters and dependency review.
 - [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility; optional Air Circulation module and configuration.
 - [ ] v0.7 — Integration tests against HA, device simulation, failure handling, multi-zone coordination, compatibility and update/migration tests.
 - [ ] v0.8 — Documentation, security, localization, performance, release validation, review.
@@ -29,7 +30,7 @@ Adaptive curve, dated helper, inward quantization, monitoring and simulated adap
 
 ### Implementation status
 
-v0.1–v0.4.1 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
+v0.1–v0.5.1 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
 
 ## v0.3.1 refinement
 
@@ -50,3 +51,7 @@ Verify failure grace, power restoration, notify-only default, manual approval, c
 ## v0.5 implementation and outstanding gates
 
 AHC 5.5.10 inventory, advanced policy inputs, heating-only helper bridge, Observe import and snapshot rollback implemented. The full parity milestone remains open: calibration, valve positioning/liming, native controller adapters, full AHC adjustment semantics, detailed away modes, automatic dependency discovery and end-to-end migration/rollback testing are unresolved. See AHC_PARITY.md. No production installation.
+
+## v0.5.1 implementation and release gates
+
+Generic/native calibration, bounded Force Max, separate away offsets, native valve requests, weekly manufacturer-native exercise and initial dependency discovery are implemented as optional restricted paths. Compatibility adds AHC enabled-automation checks and virtual climate transports for Better Thermostat and Versatile Thermostat. See TRV_CONTROL.md and COMPATIBILITY.md. These are engineering implementations, not verified physical-device compatibility. The remaining AHC semantic differences are explicitly tracked in AHC_PARITY.md; arbitrary imported actions and generic forced-open maintenance are intentionally excluded. Full dependency audit, native third-party runtime tests, physical equipment, migration/rollback tests and all Marketplace validation remain release gates. v0.6 may proceed as development, not as release acceptance. No production installation.

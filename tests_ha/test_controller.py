@@ -627,7 +627,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.trv_adapter.dt_util.now",return_value=datetime(2026,12,7,12,5,tzinfo=timezone.utc)):
             await c._evaluate()
             await c._evaluate()
-        c.trv.store.async_save.assert_awaited_once_with({"last_attempt":"2026-W50"})
+        c.trv.store.async_save.assert_awaited_once()
+        saved=c.trv.store.async_save.await_args.args[0]
+        self.assertEqual(saved["last_attempt"],"2026-W50")
+        self.assertGreater(saved["quiet_until"],datetime.now(timezone.utc).timestamp())
         call.assert_awaited_once_with("button","press",{"entity_id":"button.exercise"},blocking=True)
 
     async def test_native_virtual_compatibility_only_virtual_writer(self):
@@ -657,3 +660,14 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(c.arm())
         await c._evaluate()
         self.assertEqual(call.await_args.args[0:2],("input_number","set_value"))
+
+    async def test_native_maintenance_quiet_period_blocks_rearm(self):
+        c,states,call=self.make("standalone",maintenance_enabled=True,maintenance_native=True,
+            maintenance_verified=True,maintenance_button_entity="button.exercise",
+            room_temperature_entity="sensor.room",resilience_notifications=False)
+        states["button.exercise"]=SimpleNamespace(state="2026-11-30T12:00:00+00:00")
+        states["sensor.room"]=self.room("21")
+        c.trv.storage_ready=True
+        c.trv.maintenance_quiet_until=datetime.now(timezone.utc).timestamp()+300
+        self.assertFalse(c.arm())
+        call.assert_not_awaited()
