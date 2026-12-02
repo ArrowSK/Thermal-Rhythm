@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.5 — Easier Advanced Heating Control import
+
+- Select a UI-editable Advanced Heating Control automation instead of copying its YAML. The existing paste option remains for other configurations.
+- Recognize the installed `panhans/heating_control.yaml` blueprint path; preview mappings and recheck the selected source before applying.
+- Explain verification switches and control modes while preserving their existing safety gates.
+- This prerelease is for Observe-mode testing; imported settings require review and do not provide full AHC parity.
+
 ## 0.9.4 — Clearer setup and thermostat step
 
 - Put equipment first in essentials and replace technical equipment-mode names with plain language.

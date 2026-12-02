@@ -8,7 +8,7 @@ Export the existing AHC automation and its blueprint inputs, save HA's backup, a
 
 ## Import without changing equipment
 
-Create an Observe entry with the intended climate entity. In options, choose Import AHC. Paste the exported automation YAML or its JSON input object. Review the displayed mapped and unresolved inputs. Confirm only after checking the values and units.
+Create an Observe entry with the intended climate entity. In options, choose Import AHC and select the existing UI-editable automation. If it is not editable or cannot be read, paste the exported automation YAML or JSON input object instead. Review the mapped and unresolved inputs, then confirm only after checking values and units. The selected automation is read again before applying the preview; if it changed, restart the import.
 
 The importer reads a bounded data document; it does not execute YAML or imported actions. It retains the selected climate and writes only the reviewed mapping to Thermal Rhythm options, with Observe enforced. Unspecified upstream defaults are not inferred. The original AHC automation is not disabled or edited. One prior options snapshot is retained; repeated imports replace that snapshot.
 

@@ -419,3 +419,38 @@ async def test_user_selected_primary_step_works_in_combined_observe_mode(hass:Ho
     assert float(hass.states.get(heat).state)==22
     assert e.runtime_data.attrs["cooling_targets"]["climate.cooling"]==25
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_selected_ahc_import_and_stale_source(hass:HomeAssistant):
+    from pathlib import Path
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    reg=er.async_get(hass)
+    automation=reg.async_get_or_create("automation","automation","ahc-test-id",suggested_object_id="ahc_test")
+    hass.states.async_set(automation.entity_id,"on",{"id":"ahc-test-id"})
+    path=Path(hass.config.path("automations.yaml"))
+    original='- id: ahc-test-id\n  alias: Existing AHC\n  use_blueprint:\n    path: panhans/heating_control.yaml\n    input:\n      input_trvs: [climate.test]\n      input_temperature_comfort_static: 23\n'
+    await hass.async_add_executor_job(path.write_text,original)
+    before=dict(e.options)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":automation.entity_id})
+    assert flow["step_id"]=="review_import",flow
+    assert dict(e.options)==before
+    await hass.async_add_executor_job(path.write_text,original.replace('static: 23','static: 24'))
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="abort" and flow["reason"]=="import_changed",flow
+    assert dict(e.options)==before
+    await hass.async_add_executor_job(path.write_text,original)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":automation.entity_id})
+    assert flow["step_id"]=="review_import",flow
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["reference_temperature_c"]==23
+    assert e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.async_add_executor_job(path.read_text)==original
+    assert await hass.config_entries.async_unload(e.entry_id)

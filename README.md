@@ -23,7 +23,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Test prerelease (v0.9.4).** This build is intended for evaluation in Observe mode. It is not accepted for automatic equipment control. A passing validation workflow does not imply catalogue admission or physical equipment acceptance.
+> **Test prerelease (v0.9.5).** This build is intended for evaluation in Observe mode. It is not accepted for automatic equipment control. A passing validation workflow does not imply catalogue admission or physical equipment acceptance.
 
 Thermal Rhythm helps your home follow a comfortable daily temperature routine. It works through your existing Home Assistant thermostats and compatible climate devices, rather than replacing their manufacturer integrations. You can start with one radiator or boiler, and add cooling, presence, pet protection and other features as needed.
 

@@ -273,14 +273,33 @@
           "primary_step_c": "Primary thermostat temperature step (°C)"
         },
         "data_description": {
-          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control."
+          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
+          "space_heating_off_safe": "Needed only when allowing Thermal Rhythm to switch heating off. Confirm that doing so cannot disable hot water or required safety functions. Leave off if unsure.",
+          "profile_script_verified": "Needed only for a custom air-conditioner profile script. It must not change power, heating/cooling mode or target; test it against the selected device first.",
+          "backup_heat_approved": "Needed only for automatic or approved backup heating. Confirm that the fixed or manufacturer-approved equipment is suitable for unattended use. Do not select for portable heaters.",
+          "backup_cool_approved": "Needed only when backup cooling may run unattended. Check the manufacturer instructions and safety features first.",
+          "transfer_interlock_verified": "Needed for controlled backup transfer. Confirm that independent hardware prevents unsafe simultaneous operation, even if software fails.",
+          "compatibility_verified": "Needed only when another controller is the sole equipment writer. Verify that it consumes the dedicated target in every relevant mode and enforces protection itself.",
+          "migration_review_confirmed": "Needed before leaving Observe after importing. Review every unmapped setting and dependency; an import does not establish full behavioural parity.",
+          "dependency_review_confirmed": "Needed before automatic control. Review automations, scripts and external controllers that may write to the same equipment; disable conflicts only after a deliberate migration.",
+          "calibration_verified": "Needed only for native thermostat calibration. Verify the device, units, sign, resulting temperature and its built-in safety before using it.",
+          "valve_verified": "Needed only for direct valve percentage control. Confirm the actuator supports it, retains local protections and has an independent communication-failure fallback.",
+          "maintenance_verified": "Needed only for automatic valve exercise. Verify the selected button is documented and self-terminating and cannot trigger the boiler or bypass protection.",
+          "fan_verified": "Needed only for automatic circulation fans. Use ordinary circulation fans with reliable explicit on/off and unattended safety; never use a fan heater.",
+          "manual_override_verified": "Needed only for detecting manual thermostat changes as temporary holds. Confirm that changes are reported reliably and competing automatic writers are excluded.",
+          "shared_heat_verified": "Needed only for shared-boiler demand control. Confirm independent room regulation, safe boiler demand and hydraulic protections."
         }
       },
       "import_ahc": {
-        "title": "AHC import preview",
-        "description": "Paste an AHC automation from the YAML editor or its JSON input mapping. No existing automation will be edited.",
+        "title": "Import an existing heating automation",
+        "description": "Select an editable Advanced Heating Control automation, or paste its YAML or JSON if it is not editable. The next screen previews the mapping. The original automation is not changed.",
         "data": {
-          "ahc_json": "AHC YAML or JSON"
+          "ahc_json": "Or paste automation YAML or JSON",
+          "ahc_automation": "Existing heating automation"
+        },
+        "data_description": {
+          "ahc_automation": "Choose the automation that uses Advanced Heating Control. You do not need to paste anything when it can be read.",
+          "ahc_json": "Fallback only: use this if the automation is not available in the editor."
         }
       },
       "review_import": {
@@ -326,7 +345,12 @@
           "primary_step_c": "Primary thermostat temperature step (°C)"
         },
         "data_description": {
-          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control."
+          "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
+          "space_heating_off_safe": "Needed only when allowing Thermal Rhythm to switch heating off. Confirm that doing so cannot disable hot water or required safety functions. Leave off if unsure.",
+          "compatibility_verified": "Needed only when another controller is the sole equipment writer. Verify that it consumes the dedicated target in every relevant mode and enforces protection itself.",
+          "migration_review_confirmed": "Needed before leaving Observe after importing. Review every unmapped setting and dependency; an import does not establish full behavioural parity.",
+          "dependency_review_confirmed": "Needed before automatic control. Review automations, scripts and external controllers that may write to the same equipment; disable conflicts only after a deliberate migration.",
+          "shared_heat_verified": "Needed only for shared-boiler demand control. Confirm independent room regulation, safe boiler demand and hydraulic protections."
         }
       },
       "comfort": {
@@ -361,6 +385,9 @@
           "manual_override_return_minutes": "Gradual return to the schedule (minutes; 0 = immediate)",
           "manual_override_reset_time": "Nightly reset local time",
           "manual_override_cancel_away": "Cancel temporary hold when everyone leaves"
+        },
+        "data_description": {
+          "manual_override_verified": "Needed only for detecting manual thermostat changes as temporary holds. Confirm that changes are reported reliably and competing automatic writers are excluded."
         }
       },
       "household": {
@@ -448,6 +475,9 @@
           "activation_outdoor_threshold_c": "Outdoor activation threshold (°C)",
           "activation_room_threshold_c": "Room activation threshold (°C)",
           "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season"
+        },
+        "data_description": {
+          "profile_script_verified": "Needed only for a custom air-conditioner profile script. It must not change power, heating/cooling mode or target; test it against the selected device first."
         }
       },
       "resilience": {
@@ -476,6 +506,11 @@
           "recovery_observation_minutes": "Temperature recovery / verified failback observation (minutes)",
           "restoration_grace_minutes": "Power restoration grace (minutes)",
           "resilience_notifications": "Native HA equipment health notifications"
+        },
+        "data_description": {
+          "backup_heat_approved": "Needed only for automatic or approved backup heating. Confirm that the fixed or manufacturer-approved equipment is suitable for unattended use. Do not select for portable heaters.",
+          "backup_cool_approved": "Needed only when backup cooling may run unattended. Check the manufacturer instructions and safety features first.",
+          "transfer_interlock_verified": "Needed for controlled backup transfer. Confirm that independent hardware prevents unsafe simultaneous operation, even if software fails."
         }
       },
       "circulation": {
@@ -494,6 +529,9 @@
           "fan_hysteresis_c": "Circulation hysteresis (°C)",
           "fan_max_minutes": "Maximum continuous automatic run (minutes)",
           "fan_secondary_sensor": "Second independent temperature sensor"
+        },
+        "data_description": {
+          "fan_verified": "Needed only for automatic circulation fans. Use ordinary circulation fans with reliable explicit on/off and unattended safety; never use a fan heater."
         }
       },
       "advanced": {
@@ -530,6 +568,11 @@
           "maintenance_time": "Maintenance reminder time",
           "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)",
           "calibration_enable_entity": "Optional independent calibration enable helper"
+        },
+        "data_description": {
+          "calibration_verified": "Needed only for native thermostat calibration. Verify the device, units, sign, resulting temperature and its built-in safety before using it.",
+          "valve_verified": "Needed only for direct valve percentage control. Confirm the actuator supports it, retains local protections and has an independent communication-failure fallback.",
+          "maintenance_verified": "Needed only for automatic valve exercise. Verify the selected button is documented and self-terminating and cannot trigger the boiler or bypass protection."
         }
       },
       "notifications": {
@@ -660,7 +703,9 @@
       "invalid_window_setback": "Use 0 for Eco or a fixed target between 5 °C and Comfort.",
       "invalid_recipient_preferences": "Select only enabled destinations and assign each recipient to at most one preference group.",
       "activation_configuration": "Thresholds require coordinated control and an independent room sensor. Outdoor thresholds require a temperature sensor; indoor-only fallback requires an explicit season. Room thresholds cannot use only a shared-boiler reference room.",
-      "other_settings_require_review": "Other existing settings need attention. Open the relevant advanced settings to resolve them; no changes have been saved."
+      "other_settings_require_review": "Other existing settings need attention. Open the relevant advanced settings to resolve them; no changes have been saved.",
+      "select_import_source": "Choose one automation or paste a configuration, not both.",
+      "automation_import_unavailable": "This automation could not be read as a supported Advanced Heating Control blueprint. Check its source or use the paste option."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",
