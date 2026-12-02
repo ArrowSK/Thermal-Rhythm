@@ -18,9 +18,14 @@ class Circulation:
         if (self.armed or self.o["control_mode"]=="observe" or not self.o["fan_verified"]
                 or self.o["fan_mode"]=="off" or not self.sessions
                 or conflicts(self.z.hass,self.z.entry,self.o)
-                or not self.z.options.get("room_temperature_entity")
+                or self.z.closed or not self.z.options.get("room_temperature_entity")
                 or not (self.o["presence_entities"] or self.o["room_presence_entities"])
                 or (self.o["fan_mode"]=="balance" and not self.o.get("fan_secondary_sensor"))):
+            return False
+        if self.z.options.get("migration_review") and not self.o["migration_review_confirmed"]:
+            return False
+        from .dependency_audit import live_dependencies
+        if live_dependencies(self.z.hass,set(self.sessions))["references"] and not self.o["dependency_review_confirmed"]:
             return False
         for e,s in self.sessions.items():
             state=self.z.hass.states.get(e)
@@ -59,6 +64,8 @@ class Circulation:
             active=activity in ("heating","cooling") if activity in ("heating","cooling","idle","off") else None
         safe=plan.permits_write and monitor.status=="normal" and self.z.health.power_ready and plan.reason not in ("window_open","suspected_ventilation")
         permitted=o["control_mode"]!="observe" and o["fan_verified"] and not conflicts(self.z.hass,self.z.entry,o)
+        if o.get("migration_review") and not o["migration_review_confirmed"]:
+            permitted=False
         if not permitted:
             self.armed=False
         wants=[]

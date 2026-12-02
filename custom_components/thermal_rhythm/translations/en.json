@@ -8,11 +8,35 @@
           "climate_entity": "Climate entity",
           "reference_temperature_c": "Reference temperature (°C)"
         }
+      },
+      "equipment": {
+        "title": "Select your equipment",
+        "description": "Start in Observe Mode. Select independent temperature sensors for combined climate or protection features.",
+        "data": {
+          "equipment_mode": "Equipment configuration",
+          "additional_cooling_entities": "Additional cooling equipment (combined only)",
+          "room_temperature_entity": "Independent indoor temperature sensor",
+          "outdoor_temperature_entity": "Outdoor temperature sensor"
+        }
+      },
+      "household": {
+        "title": "Household & protection",
+        "description": "Optional presence and protected temperature limits. No equipment will be operated by the wizard.",
+        "data": {
+          "presence_entities": "People or device trackers",
+          "pet_guard": "Enable Pet Guard",
+          "protected_min_c": "Minimum protected temperature (°C)",
+          "protected_max_c": "Maximum protected temperature (°C)"
+        }
       }
     },
     "error": {
       "invalid_climate": "Select an existing climate entity.",
-      "invalid_temperature": "Enter a finite temperature between 5 and 40 °C."
+      "invalid_temperature": "Enter a finite temperature between 5 and 40 °C.",
+      "cooling_required": "Select at least one separate cooling climate entity.",
+      "monitor_required": "Standalone Pet Guard requires an independent temperature sensor.",
+      "invalid_scope": "Equipment must be distinct and belong to the selected shared scope.",
+      "invalid_protection": "The protected maximum must be higher than the minimum."
     },
     "abort": {
       "already_configured": "This climate entity is already configured."
@@ -23,9 +47,17 @@
       "init": {
         "title": "Thermal Rhythm",
         "menu_options": {
-          "settings": "Climate settings",
+          "settings": "All settings (advanced)",
           "import_ahc": "Import Advanced Heating Control",
-          "rollback_import": "Rollback previous import"
+          "rollback_import": "Rollback previous import",
+          "equipment": "Equipment & operating mode",
+          "comfort": "Comfort & daily rhythm",
+          "household": "Household & presence",
+          "protection": "Protection & ventilation",
+          "climate": "Climate coordination & device profiles",
+          "resilience": "Equipment resilience",
+          "circulation": "Air circulation",
+          "advanced": "Advanced thermostat settings"
         }
       },
       "settings": {
@@ -216,6 +248,217 @@
         "description": "Restores the last local snapshot in Observe Mode; never edits AHC.",
         "data": {
           "confirm": "Restore snapshot"
+        }
+      },
+      "equipment": {
+        "title": "Equipment & operating mode",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "control_mode": "Control mode",
+          "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
+          "additional_heating_entities": "Additional space-heating devices in this shared scope",
+          "additional_cooling_entities": "Additional cooling devices in this shared scope",
+          "room_temperature_entity": "Independent room temperature sensor (optional)",
+          "outdoor_temperature_entity": "Outdoor temperature sensor (optional)",
+          "cooling_peer_entity": "Paired cooling climate entity — heating write interlock (optional)",
+          "space_heating_off_safe": "I verified that switching these climate entities off stops only space heating, not domestic hot water or required protections",
+          "heat_activity_entity": "Independent heating activity sensor (on = active)",
+          "cool_activity_entity": "Independent cooling activity sensor (on = active)",
+          "dependency_review_confirmed": "I reviewed discovered and indirect external dependencies; no competing writer",
+          "migration_review_confirmed": "I reviewed the import warnings, unresolved differences and external dependencies",
+          "compatibility_controller": "Existing controller (generic / AHC / Better Thermostat / Versatile Thermostat)",
+          "compatibility_transport": "External controller transport (dedicated helper / verified virtual climate)",
+          "compatibility_verified": "I verified the external controller is sole equipment writer, consumes this dedicated target in all relevant modes and enforces protection independently",
+          "compatibility_target_entity": "Dedicated output input_number (same temperature unit as HA)",
+          "compatibility_automation_entity": "Existing enabled AHC automation",
+          "compatibility_underlying_entities": "Physical climate entities owned by the virtual thermostat (reserved, never written directly)"
+        }
+      },
+      "comfort": {
+        "title": "Comfort & daily rhythm",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "reference_temperature_c": "Comfort temperature (°C)",
+          "eco_temperature_c": "Eco temperature (°C)",
+          "sleep_temperature_c": "Sleep temperature (°C)",
+          "cool_comfort_c": "Cooling comfort (°C)",
+          "cool_sleep_c": "Cooling sleep (°C)",
+          "cool_eco_c": "Cooling Eco (°C)",
+          "profile": "Temperature profile",
+          "rhythm_enabled": "Use smooth daily rhythm (replaces daily comfort period)",
+          "wake_time": "Default wake-up time",
+          "bed_time": "Default bedtime",
+          "rise_minutes": "Minutes to warm up before waking",
+          "fall_minutes": "Minutes to lower temperature before bedtime",
+          "wake_entity": "Dynamic wake-up input_datetime (optional)",
+          "bed_entity": "Dynamic bedtime input_datetime (optional)",
+          "daily_schedule": "Use daily comfort period",
+          "comfort_start": "Comfort starts",
+          "comfort_end": "Comfort ends",
+          "schedule_entity": "External comfort schedule (optional)",
+          "schedule_entities": "Multiple comfort schedules",
+          "schedule_selector_entity": "Schedule selector",
+          "weekly_adjustments_text": "Weekly adjustments (JSON rules, days 0=Monday to 6=Sunday; time, comfort and/or eco; optional)"
+        }
+      },
+      "household": {
+        "title": "Household & presence",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "presence_entities": "Household presence",
+          "room_presence_entities": "Room presence sensors",
+          "room_presence_schedule": "Room presence schedule",
+          "guest_entity": "Guest presence",
+          "party_entities": "Party/Boost timers or switches",
+          "party_temperature_c": "Party heating temperature (°C)",
+          "party_temperature_entity": "Dynamic party temperature",
+          "force_eco_entities": "Force Eco switches",
+          "force_max_entity": "Force elevated heating target input (optional)",
+          "force_max_temperature_c": "Maximum requested heating target (°C), still protected",
+          "presence_on_seconds": "Arrival / room presence delay (seconds)",
+          "presence_off_seconds": "Departure / room absence delay (seconds)",
+          "room_on_seconds": "Room presence activation delay (seconds)",
+          "room_off_seconds": "Room absence delay (seconds)",
+          "proximity_distance_entity": "Proximity distance sensor",
+          "proximity_direction_entity": "Proximity direction sensor",
+          "proximity_seconds": "Approach confirmation delay (seconds)",
+          "proximity_distance_km": "Approach distance (km)",
+          "away_offset_c": "Scheduled away setback offset (°C)",
+          "away_schedule_offset": "Apply offset during scheduled household absence",
+          "away_room_offset": "Apply offset during room absence",
+          "away_room_ignore_people": "Allow room-away offset even when nobody is home"
+        }
+      },
+      "protection": {
+        "title": "Protection & ventilation",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "pet_guard": "Pet Guard — enforce protected setpoint range",
+          "protected_min_c": "Protected minimum (°C)",
+          "protected_max_c": "Protected maximum (°C)",
+          "sensor_max_age_minutes": "Maximum sensor age (minutes)",
+          "temperature_notifications": "Show Home Assistant temperature notifications",
+          "window_entities": "Open-window sensors",
+          "window_on_seconds": "Window opening delay (seconds)",
+          "window_off_seconds": "Window closing delay (seconds)",
+          "window_temperature_entity": "Dynamic window setback temperature",
+          "thermal_window_detection": "Infer ventilation from temperature changes (optional)",
+          "window_drop_c": "Minimum indoor temperature drop (°C)",
+          "window_period_minutes": "Temperature drop observation period (minutes)",
+          "window_outdoor_gap_c": "Minimum indoor/outdoor temperature difference (°C)",
+          "window_max_minutes": "Maximum inferred ventilation duration (minutes)",
+          "frost_temperature_c": "Extended absence frost target (°C)",
+          "frost_after_hours": "Hours away before frost target (0 = disabled)",
+          "hold_entity": "Suspend automatic control (optional)",
+          "custom_enable_entity": "Reviewed external condition (on = enable)",
+          "season_entity": "Heating season enabled (optional)",
+          "season_invert": "Invert seasonal enable signal"
+        }
+      },
+      "climate": {
+        "title": "Climate coordination & device profiles",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "season_strategy": "Season policy (auto / heating / cooling / year-round)",
+          "heat_below_c": "Outdoor heating preference below (°C)",
+          "cool_above_c": "Outdoor cooling preference above (°C)",
+          "outdoor_max_age_minutes": "Maximum outdoor sensor age (minutes)",
+          "hvac_deadband_c": "Minimum separation between heating and cooling (°C)",
+          "demand_tolerance_c": "Indoor demand tolerance (°C)",
+          "opposite_season_margin_c": "Additional opposite-season tolerance (°C)",
+          "changeover_minutes": "Minimum all-off changeover time (minutes)",
+          "compressor_off_minutes": "Minimum compressor off time (minutes)",
+          "compressor_run_minutes": "Minimum cooling run time (minutes)",
+          "activity_max_age_minutes": "Maximum activity report age (minutes)",
+          "shutdown_timeout_minutes": "Maximum time waiting for physical shutdown confirmation (minutes)",
+          "profile_device": "Cooling device for optional profile",
+          "profile_preset": "Native preset name (optional)",
+          "profile_fan": "Native fan mode (optional)",
+          "profile_swing": "Native swing mode (optional)",
+          "profile_script": "Existing discrete device-profile script (optional)",
+          "profile_reapply_script": "Reapply verified idempotent script after target changes",
+          "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device"
+        }
+      },
+      "resilience": {
+        "title": "Equipment resilience",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "failover_policy": "Backup policy (notify only / manual approval / automatic)",
+          "backup_heat_entity": "Secondary heating climate entity",
+          "backup_cool_entity": "Secondary cooling climate entity",
+          "backup_heat_target_c": "Essential backup heating temperature (°C)",
+          "backup_cool_target_c": "Essential backup cooling temperature (°C)",
+          "backup_heat_approved": "I verified backup heating is fixed or manufacturer-approved for unattended use; not a portable space heater",
+          "backup_cool_approved": "I verified backup cooling is approved for unattended operation",
+          "transfer_interlock_verified": "I verified an independent hardware interlock isolates primaries or backups and prevents uncontrolled simultaneous loads",
+          "backup_heat_activity_entity": "Independent backup heating activity (on = active)",
+          "backup_cool_activity_entity": "Independent backup cooling activity (on = active)",
+          "heat_fault_entity": "Primary heating fault/lockout (on = fault)",
+          "cool_fault_entity": "Primary cooling fault (on = fault)",
+          "backup_heat_fault_entity": "Backup heating fault (on = fault)",
+          "backup_cool_fault_entity": "Backup cooling fault (on = fault)",
+          "mains_power_entity": "Independent mains available (on = available)",
+          "backup_transfer_entity": "Hardware transfer proof (on = primary isolated/backup permitted; off = backup isolated/primary permitted)",
+          "primary_recovery_entity": "Independent verified primary recovery and safe standby (on = verified)",
+          "fault_grace_minutes": "Unavailable equipment fault grace (minutes)",
+          "failed_start_minutes": "Maximum demand without activity (minutes)",
+          "recovery_observation_minutes": "Temperature recovery / verified failback observation (minutes)",
+          "restoration_grace_minutes": "Power restoration grace (minutes)",
+          "resilience_notifications": "Native HA equipment health notifications"
+        }
+      },
+      "circulation": {
+        "title": "Air circulation",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "fan_entities": "Existing circulation-only fan entities",
+          "fan_mode": "Air circulation mode",
+          "fan_verified": "I verified these are safe circulation-only fans with reliable explicit on/off commands and native unattended safety",
+          "fan_allow_empty": "Allow unoccupied HVAC-follow or temperature balancing",
+          "fan_quiet_enabled": "Respect quiet hours",
+          "fan_quiet_start": "Quiet hours start",
+          "fan_quiet_end": "Quiet hours end",
+          "fan_comfort_c": "Comfort fan activation temperature (°C)",
+          "fan_gradient_c": "Temperature balancing threshold (°C)",
+          "fan_hysteresis_c": "Circulation hysteresis (°C)",
+          "fan_max_minutes": "Maximum continuous automatic run (minutes)",
+          "fan_secondary_sensor": "Second independent temperature sensor"
+        }
+      },
+      "advanced": {
+        "title": "Advanced thermostat settings",
+        "description": "Changes reload the zone and require explicit rearming. Other settings are preserved.",
+        "data": {
+          "dynamic_fallback": "Use configured static/fallback temperature if dynamic input is unavailable",
+          "comfort_temperature_entity": "Dynamic heating Comfort temperature",
+          "eco_temperature_entity": "Dynamic heating Eco temperature",
+          "comfort_fallback_entity": "Fallback Comfort temperature source",
+          "eco_fallback_entity": "Fallback Eco temperature source",
+          "responsive_offset_c": "Responsive heating setpoint offset (0 = disabled)",
+          "responsive_threshold_c": "Responsive heating deficit threshold (°C)",
+          "calibration_mode": "Thermostat calibration (off / generic target compensation / native offset)",
+          "calibration_entity": "Native TRV offset number entity (°C or K difference)",
+          "calibration_verified": "I verified the native offset belongs to this TRV, sign, units, corrected temperature reporting and native safety",
+          "calibration_sign": "Offset sign (1 = increases reported temperature, -1 = decreases)",
+          "calibration_limit_c": "Maximum absolute calibration offset (°C)",
+          "calibration_threshold_c": "Minimum temperature error (°C)",
+          "calibration_interval_minutes": "Minimum calibration interval (minutes)",
+          "valve_curve": "Advisory valve curve (off / linear / optimistic / pessimistic)",
+          "valve_full_difference_c": "Temperature deficit for maximum valve recommendation (°C)",
+          "valve_max_percent": "Maximum recommended valve opening (%)",
+          "valve_step_percent": "Valve recommendation step (%)",
+          "valve_control": "Enable native valve positioning (experimental, off by default)",
+          "valve_verified": "I verified the native actuator accepts percentage requests, retains local thermostat and safety authority, and has an independent fallback on communication failure",
+          "valve_entity": "Native valve request number entity (%)",
+          "valve_interval_minutes": "Minimum valve command interval (minutes)",
+          "maintenance_enabled": "Weekly valve maintenance reminder (no actuation)",
+          "maintenance_native": "Enable scheduled native valve exercise (experimental)",
+          "maintenance_verified": "I verified this button is a documented self-terminating valve exercise, not a reset, and cannot bypass local protection or activate the boiler",
+          "maintenance_button_entity": "Manufacturer-native valve exercise button",
+          "maintenance_weekday": "Maintenance weekday (0 Monday – 6 Sunday)",
+          "maintenance_time": "Maintenance reminder time",
+          "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)"
         }
       }
     },

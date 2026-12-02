@@ -98,6 +98,200 @@ def _options_schema(values):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
+SETTINGS_GROUPS = {
+    "equipment": [
+        "control_mode",
+        "equipment_mode",
+        "additional_heating_entities",
+        "additional_cooling_entities",
+        "room_temperature_entity",
+        "outdoor_temperature_entity",
+        "cooling_peer_entity",
+        "space_heating_off_safe",
+        "heat_activity_entity",
+        "cool_activity_entity",
+        "dependency_review_confirmed",
+        "migration_review_confirmed",
+        "compatibility_controller",
+        "compatibility_transport",
+        "compatibility_verified",
+        "compatibility_target_entity",
+        "compatibility_automation_entity",
+        "compatibility_underlying_entities"
+    ],
+    "comfort": [
+        "reference_temperature_c",
+        "eco_temperature_c",
+        "sleep_temperature_c",
+        "cool_comfort_c",
+        "cool_sleep_c",
+        "cool_eco_c",
+        "profile",
+        "rhythm_enabled",
+        "wake_time",
+        "bed_time",
+        "rise_minutes",
+        "fall_minutes",
+        "wake_entity",
+        "bed_entity",
+        "daily_schedule",
+        "comfort_start",
+        "comfort_end",
+        "schedule_entity",
+        "schedule_entities",
+        "schedule_selector_entity",
+        "weekly_adjustments_text"
+    ],
+    "household": [
+        "presence_entities",
+        "room_presence_entities",
+        "room_presence_schedule",
+        "guest_entity",
+        "party_entities",
+        "party_temperature_c",
+        "party_temperature_entity",
+        "force_eco_entities",
+        "force_max_entity",
+        "force_max_temperature_c",
+        "presence_on_seconds",
+        "presence_off_seconds",
+        "room_on_seconds",
+        "room_off_seconds",
+        "proximity_distance_entity",
+        "proximity_direction_entity",
+        "proximity_seconds",
+        "proximity_distance_km",
+        "away_offset_c",
+        "away_schedule_offset",
+        "away_room_offset",
+        "away_room_ignore_people"
+    ],
+    "protection": [
+        "pet_guard",
+        "protected_min_c",
+        "protected_max_c",
+        "sensor_max_age_minutes",
+        "temperature_notifications",
+        "window_entities",
+        "window_on_seconds",
+        "window_off_seconds",
+        "window_temperature_entity",
+        "thermal_window_detection",
+        "window_drop_c",
+        "window_period_minutes",
+        "window_outdoor_gap_c",
+        "window_max_minutes",
+        "frost_temperature_c",
+        "frost_after_hours",
+        "hold_entity",
+        "custom_enable_entity",
+        "season_entity",
+        "season_invert"
+    ],
+    "climate": [
+        "season_strategy",
+        "heat_below_c",
+        "cool_above_c",
+        "outdoor_max_age_minutes",
+        "hvac_deadband_c",
+        "demand_tolerance_c",
+        "opposite_season_margin_c",
+        "changeover_minutes",
+        "compressor_off_minutes",
+        "compressor_run_minutes",
+        "activity_max_age_minutes",
+        "shutdown_timeout_minutes",
+        "profile_device",
+        "profile_preset",
+        "profile_fan",
+        "profile_swing",
+        "profile_script",
+        "profile_reapply_script",
+        "profile_script_verified"
+    ],
+    "resilience": [
+        "failover_policy",
+        "backup_heat_entity",
+        "backup_cool_entity",
+        "backup_heat_target_c",
+        "backup_cool_target_c",
+        "backup_heat_approved",
+        "backup_cool_approved",
+        "transfer_interlock_verified",
+        "backup_heat_activity_entity",
+        "backup_cool_activity_entity",
+        "heat_fault_entity",
+        "cool_fault_entity",
+        "backup_heat_fault_entity",
+        "backup_cool_fault_entity",
+        "mains_power_entity",
+        "backup_transfer_entity",
+        "primary_recovery_entity",
+        "fault_grace_minutes",
+        "failed_start_minutes",
+        "recovery_observation_minutes",
+        "restoration_grace_minutes",
+        "resilience_notifications"
+    ],
+    "circulation": [
+        "fan_entities",
+        "fan_mode",
+        "fan_verified",
+        "fan_allow_empty",
+        "fan_quiet_enabled",
+        "fan_quiet_start",
+        "fan_quiet_end",
+        "fan_comfort_c",
+        "fan_gradient_c",
+        "fan_hysteresis_c",
+        "fan_max_minutes",
+        "fan_secondary_sensor"
+    ],
+    "advanced": [
+        "dynamic_fallback",
+        "comfort_temperature_entity",
+        "eco_temperature_entity",
+        "comfort_fallback_entity",
+        "eco_fallback_entity",
+        "responsive_offset_c",
+        "responsive_threshold_c",
+        "calibration_mode",
+        "calibration_entity",
+        "calibration_verified",
+        "calibration_sign",
+        "calibration_limit_c",
+        "calibration_threshold_c",
+        "calibration_interval_minutes",
+        "valve_curve",
+        "valve_full_difference_c",
+        "valve_max_percent",
+        "valve_step_percent",
+        "valve_control",
+        "valve_verified",
+        "valve_entity",
+        "valve_interval_minutes",
+        "maintenance_enabled",
+        "maintenance_native",
+        "maintenance_verified",
+        "maintenance_button_entity",
+        "maintenance_weekday",
+        "maintenance_time",
+        "maintenance_duration_minutes"
+    ]
+}
+
+def _section_schema(values,section):
+    fields=_options_schema(values).schema
+    keys=SETTINGS_GROUPS[section]
+    return vol.Schema({key:validator for key,validator in fields.items() if key.schema in keys})
+
+def _merge_section(values,section,submitted):
+    # Clearing an optional selector removes its prior value, not other sections.
+    result={k:v for k,v in values.items() if k not in SETTINGS_GROUPS[section]}
+    result.update(submitted)
+    result.setdefault("weekly_adjustments_text",json.dumps(values.get("weekly_adjustments",[])))
+    return result
+
 class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -114,12 +308,49 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(entity_id)
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(title=state.name, data={
-                    CONF_CLIMATE: entity_id, CONF_REFERENCE_C: value,
-                })
+                self._initial={CONF_CLIMATE:entity_id,CONF_REFERENCE_C:value}
+                self._title=state.name
+                return await self.async_step_equipment()
         schema = vol.Schema({vol.Required(CONF_CLIMATE): _entities("climate")}).extend(
             _reference_schema(DEFAULT_REFERENCE_C).schema)
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_equipment(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            mode=user_input["equipment_mode"]
+            if mode=="combined" and not user_input.get("additional_cooling_entities"):
+                errors["additional_cooling_entities"]="cooling_required"
+            elif mode!="heating" and not user_input.get("room_temperature_entity"):
+                errors["room_temperature_entity"]="monitor_required"
+            elif self._initial[CONF_CLIMATE] in user_input.get("additional_cooling_entities",[]):
+                errors["additional_cooling_entities"]="invalid_scope"
+            else:
+                self._initial.update(user_input)
+                self._initial["control_mode"]="observe"
+                return await self.async_step_household()
+        return self.async_show_form(step_id="equipment",data_schema=vol.Schema({
+            vol.Required("equipment_mode",default="heating"):vol.In(["heating","cooling","combined","reversible"]),
+            vol.Optional("additional_cooling_entities",default=[]):_entities("climate",True),
+            vol.Optional("room_temperature_entity"):_entities("sensor"),
+            vol.Optional("outdoor_temperature_entity"):_entities("sensor")}),errors=errors)
+
+    async def async_step_household(self,user_input=None):
+        errors={}
+        if user_input is not None:
+            if user_input["pet_guard"] and not self._initial.get("room_temperature_entity"):
+                errors["pet_guard"]="monitor_required"
+            elif user_input["protected_min_c"]>=user_input["protected_max_c"]:
+                errors["protected_max_c"]="invalid_protection"
+            else:
+                options={**self._initial,**user_input}
+                data={k:options.pop(k) for k in (CONF_CLIMATE,CONF_REFERENCE_C)}
+                return self.async_create_entry(title=self._title,data=data,options=options)
+        return self.async_show_form(step_id="household",data_schema=vol.Schema({
+            vol.Optional("presence_entities",default=[]):_entities(["person","device_tracker"],True),
+            vol.Required("pet_guard",default=False):selector.BooleanSelector(),
+            vol.Required("protected_min_c",default=19.5):_temperature(),
+            vol.Required("protected_max_c",default=27):_temperature()}),errors=errors)
 
     @staticmethod
     def async_get_options_flow(config_entry):
@@ -127,7 +358,7 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init",menu_options=["settings","import_ahc","rollback_import"])
+        return self.async_show_menu(step_id="init",menu_options=[*SETTINGS_GROUPS,"settings","import_ahc","rollback_import"])
 
     async def async_step_import_ahc(self,user_input=None):
         errors={}
@@ -162,7 +393,31 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(step_id="rollback_import",data_schema=vol.Schema({
             vol.Required("confirm",default=False):selector.BooleanSelector()}))
 
-    async def async_step_settings(self, user_input=None):
+    async def async_step_equipment(self,user_input=None):
+        return await self.async_step_settings(user_input,section="equipment")
+
+    async def async_step_comfort(self,user_input=None):
+        return await self.async_step_settings(user_input,section="comfort")
+
+    async def async_step_household(self,user_input=None):
+        return await self.async_step_settings(user_input,section="household")
+
+    async def async_step_protection(self,user_input=None):
+        return await self.async_step_settings(user_input,section="protection")
+
+    async def async_step_climate(self,user_input=None):
+        return await self.async_step_settings(user_input,section="climate")
+
+    async def async_step_resilience(self,user_input=None):
+        return await self.async_step_settings(user_input,section="resilience")
+
+    async def async_step_circulation(self,user_input=None):
+        return await self.async_step_settings(user_input,section="circulation")
+
+    async def async_step_advanced(self,user_input=None):
+        return await self.async_step_settings(user_input,section="advanced")
+
+    async def async_step_settings(self, user_input=None, *, section=None):
         entry = self.config_entry
         values = {**DEFAULTS, **entry.data, **entry.options}
         if "eco_temperature_c" not in entry.options:
@@ -171,6 +426,8 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             values["sleep_temperature_c"] = min(values[CONF_REFERENCE_C], values["sleep_temperature_c"])
         errors = {}
         if user_input is not None:
+            if section:
+                user_input=_merge_section(values,section,user_input)
             try:
                 user_input["weekly_adjustments"]=parse_adjustments(user_input.pop("weekly_adjustments_text","[]"))
             except (ValueError,TypeError,KeyError,OverflowError):
@@ -369,4 +626,6 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
+        if section and (not errors or all(k in SETTINGS_GROUPS[section] or k=="base" for k in errors)):
+            return self.async_show_form(step_id=section,data_schema=_section_schema(values,section),errors=errors)
         return self.async_show_form(step_id="settings", data_schema=_options_schema(values), errors=errors)
