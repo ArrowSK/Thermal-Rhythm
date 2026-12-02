@@ -522,6 +522,8 @@ class ZoneController:
         except Exception:
             # Notification failures must not interrupt the control or sensor lifecycle.
             _LOGGER.exception("Thermal Rhythm could not publish a temperature notification")
+        if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:
+            self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())
         await self.manual.save()
         for listener in tuple(self.listeners):

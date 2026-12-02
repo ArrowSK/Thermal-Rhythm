@@ -11,7 +11,7 @@ def next_boundary(now,anchors):
     if now.tzinfo is None:
         raise ValueError("timezone required")
     choices=[]
-    for offset in range(3):
+    for offset in range(8):
         day=now.date()+timedelta(days=offset)
         for anchor in anchors:
             clock=anchor.clock if hasattr(anchor,"clock") else anchor
@@ -30,7 +30,7 @@ def expiry(now,policy,minutes,bed,periods,reset):
         return None
     if policy=="duration":
         return duration
-    anchors=[bed] if policy in ("bedtime","duration_or_bed") else periods if policy=="next_period" else [reset]
+    anchors=(bed if isinstance(bed,list) else [bed]) if policy in ("bedtime","duration_or_bed") else periods if policy=="next_period" else [reset]
     boundary=next_boundary(now,anchors)
     if boundary is None:
         return duration

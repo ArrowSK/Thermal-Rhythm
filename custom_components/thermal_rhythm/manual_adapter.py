@@ -18,6 +18,7 @@ class ManualControl:
         self.hold=ManualOverride()
         self.store=None
         self.saved={}
+        self.entity=None
         self.storage_status="disabled"
 
     @property
@@ -31,15 +32,16 @@ class ManualControl:
             from homeassistant.helpers.storage import Store
             self.store=Store(self.z.hass,1,"thermal_rhythm.manual."+self.z.entry.entry_id)
             value=await self.store.async_load()
-            if self.hold.restore(value,dt_util.utcnow().timestamp()):
-                self.saved=self.hold.snapshot()
+            if isinstance(value,dict) and value.get("source")==self.z.source and isinstance(value.get("entity"),str) and self.hold.restore(value.get("hold"),dt_util.utcnow().timestamp()):
+                self.entity=value["entity"]
+                self.saved=value
             self.storage_status="ready"
         except Exception:
             self.storage_status="unavailable"
             _LOGGER.exception("Thermal Rhythm manual override history unavailable")
 
     async def save(self):
-        value=self.hold.snapshot()
+        value={"source":self.z.source,"entity":self.entity,"hold":self.hold.snapshot()} if self.hold.role else {}
         if self.store is None or value==self.saved:
             return
         try:
@@ -60,18 +62,21 @@ class ManualControl:
                 and not (self.o["pet_guard"] and monitor.status in ("too_cold","too_hot"))
                 and not (self.o["manual_override_cancel_away"] and self.z.inputs.household_home is False))
 
-    def _anchor(self,key,default,now):
+    def _anchors(self,key,default,now):
         base=time.fromisoformat(self.o[default])
+        a=None
         if self.o.get(key):
             try:
                 a=parse_anchor(self.z._state(self.o[key]))
-                if a.day is None or a.day==now.date() and a.clock>now.time():
-                    return a
             except (TypeError,ValueError):
                 pass
-        return Anchor(base)
+        result=[]
+        for offset in range(8):
+            day=now.date()+timedelta(days=offset)
+            result.append(Anchor(a.clock if a and a.day in (None,day) else base,day))
+        return result
 
-    def accept(self,state,role,observed,plan,monitor):
+    def accept(self,state,role,observed,plan,monitor,entity=None):
         """Only callers with a known armed, settled command guard may accept."""
         if not self.permitted(plan,monitor) or state is None or state.state!=role:
             return False
@@ -88,9 +93,9 @@ class ManualControl:
         if lo is None or hi is None or not lo<=observed<=hi:
             return False
         local=dt_util.now()
-        bed=self._anchor("bed_entity","bed_time",local)
-        wake=self._anchor("wake_entity","wake_time",local)
-        periods=[bed,wake] if self.o["rhythm_enabled"] else [time.fromisoformat(self.o["comfort_start"]),time.fromisoformat(self.o["comfort_end"])]
+        bed=self._anchors("bed_entity","bed_time",local)
+        wake=self._anchors("wake_entity","wake_time",local)
+        periods=[*bed,*wake] if self.o["rhythm_enabled"] else [time.fromisoformat(self.o["comfort_start"]),time.fromisoformat(self.o["comfort_end"])] if self.o["daily_schedule"] else []
         # For weekly rules, include the next local occurrence of a matching rule.
         for rule in self.o["weekly_adjustments"]:
             for offset in range(8):
@@ -101,13 +106,25 @@ class ManualControl:
                     break
         try:
             end=expiry(local,self.o["manual_override_policy"],self.o["manual_override_minutes"],bed,periods,time.fromisoformat(self.o["manual_override_reset_time"]))
-            return self.hold.begin(role,value,local.timestamp(),end,self.o["manual_override_return_minutes"])
+            accepted=self.hold.begin(role,value,local.timestamp(),end,self.o["manual_override_return_minutes"])
+            if accepted:
+                self.entity=entity or self.z.source
+            return accepted
         except (ValueError,TypeError,OverflowError):
             return False
 
     def reconcile_arm(self,state):
         """After restart/reload, never reapply a stale or changed hold on explicit arm."""
         if self.hold.role is None:
+            return
+        if self.z.coordinator:
+            scope=self.z.coordinator
+            if scope.failover.selected or self.entity not in scope.primary_roles or self.hold.role not in scope.primary_roles[self.entity] or sum(self.hold.role in rs for rs in scope.primary_roles.values())!=1:
+                self.hold.clear("restore_not_matching")
+                return
+            state=self.z.hass.states.get(self.entity)
+        elif self.entity!=self.z.source:
+            self.hold.clear("restore_not_matching")
             return
         observed=self.celsius(state.attributes.get("temperature")) if state else None
         now=dt_util.utcnow().timestamp()
@@ -141,7 +158,7 @@ class ManualControl:
         hold=self.hold
         now=dt_util.utcnow().timestamp()
         return {"manual_override_status":hold.status if self.z.active_guard.armed or hold.role is None else "disarmed_hold",
-                "manual_override_role":hold.role,"manual_override_target_c":hold.target,
+                "manual_override_role":hold.role,"manual_override_entity":self.entity if hold.role else None,"manual_override_target_c":hold.target,
                 "manual_override_until":hold.until,
                 "manual_override_remaining_seconds":max(0,int(hold.until-now)) if hold.until is not None else None,
                 "manual_override_storage":self.storage_status}

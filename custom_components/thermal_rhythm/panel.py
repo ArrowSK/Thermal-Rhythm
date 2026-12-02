@@ -9,7 +9,8 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .curve_editor import preview_curve,validate_curve
 
-PATH="/thermal_rhythm/frontend-v060.js"
+PATH="/thermal_rhythm/frontend-v061.js"
+LEGACY_PATH="/thermal_rhythm/frontend-v060.js"
 
 def _zone(hass,entry_id):
     entry=hass.config_entries.async_get_entry(entry_id)
@@ -31,6 +32,8 @@ def zones(hass,connection,msg):
             "target":z.value,"unit":str(z.unit),"armed":z.active_guard.armed,
             "indoor":z.monitor.temperature_c,"outdoor":z.outdoor_c,
             "reason":a.get("reason"),"status":a.get("control_status"),
+            "manual_override":z.manual.details(),"adaptive_reference_c":a.get("adaptive_reference_c"),
+            "season_gate_mode":z.options["season_gate_mode"],
             "health":a.get("resilience_severity"),"health_reason":a.get("resilience_reason"),
             "season":a.get("weather_season_preference"),"fan_status":a.get("fan_status",{}),
             "fan_reason":a.get("fan_reason"),"migration_review":z.options.get("migration_review",[]),
@@ -85,11 +88,21 @@ def save_curve(hass,connection,msg):
     hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":"observe"})
     connection.send_result(msg["id"],{"saved":True})
 
+@websocket_api.websocket_command({"type":"thermal_rhythm/resume_adaptive",vol.Required("entry_id"):str})
+@websocket_api.require_admin
+def resume_adaptive(hass,connection,msg):
+    z=_zone(hass,msg["entry_id"])
+    if z is None or z.closed:
+        connection.send_error(msg["id"],"not_found","Zone unavailable")
+        return
+    z.manual.resume()
+    connection.send_result(msg["id"],{"cancelled":True})
+
 async def async_setup_panel(hass):
     marker=hass.data.setdefault(DOMAIN+"_panel",{})
     if not marker.get("registered"):
-        await hass.http.async_register_static_paths([StaticPathConfig(PATH,str(Path(__file__).parent/"frontend.js"),False)])
-        for handler in (zones,curve,save_curve):
+        await hass.http.async_register_static_paths([StaticPathConfig(url,str(Path(__file__).parent/"frontend.js"),False) for url in (PATH,LEGACY_PATH)])
+        for handler in (zones,curve,save_curve,resume_adaptive):
             websocket_api.async_register_command(hass,handler)
         marker["registered"]=True
     if not frontend.async_panel_exists(hass,DOMAIN):

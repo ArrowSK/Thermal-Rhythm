@@ -77,7 +77,14 @@ def _options_schema(values):
     for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = vol.In(["heating","cooling","combined","reversible"])
-    fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round"])
+    fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round","suspended"])
+    fields[vol.Required("season_gate_mode",default=values["season_gate_mode"])]=vol.In(["legacy","automatic"])
+    fields[vol.Required("manual_override_policy",default=values["manual_override_policy"])]=vol.In(["duration_or_bed","duration","bedtime","next_period","nightly","permanent"])
+    for key in ("manual_override_enabled","manual_override_verified","manual_override_cancel_away"):
+        fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
+    fields[vol.Required("manual_override_minutes",default=values["manual_override_minutes"])]=vol.All(vol.Coerce(int),vol.Range(min=1,max=1440))
+    fields[vol.Required("manual_override_return_minutes",default=values["manual_override_return_minutes"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=120))
+    fields[vol.Required("manual_override_reset_time",default=values["manual_override_reset_time"])]=selector.TimeSelector()
     for key in ("additional_heating_entities","additional_cooling_entities"):
         fields[vol.Optional(key,default=values[key])] = _entities("climate",True)
     for key in ("profile_preset","profile_fan","profile_swing"):
@@ -140,7 +147,14 @@ SETTINGS_GROUPS = {
         "schedule_entity",
         "schedule_entities",
         "schedule_selector_entity",
-        "weekly_adjustments_text"
+        "weekly_adjustments_text",
+        "manual_override_enabled",
+        "manual_override_verified",
+        "manual_override_policy",
+        "manual_override_minutes",
+        "manual_override_return_minutes",
+        "manual_override_reset_time",
+        "manual_override_cancel_away"
     ],
     "household": [
         "presence_entities",
@@ -190,6 +204,7 @@ SETTINGS_GROUPS = {
     ],
     "climate": [
         "season_strategy",
+        "season_gate_mode",
         "heat_below_c",
         "cool_above_c",
         "outdoor_max_age_minutes",
@@ -442,7 +457,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if not isfinite(c) or not isfinite(e) or e > c:
                 errors["eco_temperature_c"] = "invalid_eco"
             try:
-                for key in ("comfort_start", "comfort_end", "wake_time", "bed_time", "maintenance_time"):
+                for key in ("comfort_start", "comfort_end", "wake_time", "bed_time", "maintenance_time", "manual_override_reset_time"):
                     time.fromisoformat(user_input[key])
             except (TypeError, ValueError):
                 errors["base"] = "invalid_time"
@@ -625,6 +640,11 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                         errors["fan_secondary_sensor"]="fan_sensor_required"
                 if user_input["fan_hysteresis_c"]>=user_input["fan_gradient_c"]:
                     errors["fan_hysteresis_c"]="fan_hysteresis_invalid"
+            if user_input["manual_override_enabled"]:
+                if not user_input["manual_override_verified"]:
+                    errors["manual_override_verified"]="manual_verification"
+                if user_input["control_mode"]=="compatibility" or user_input["calibration_mode"]!="off" or user_input["valve_control"] or user_input["maintenance_native"]:
+                    errors["manual_override_enabled"]="manual_incompatible"
             if entry.options.get("migration_review") and user_input["control_mode"]!="observe" and not user_input["migration_review_confirmed"]:
                 errors["migration_review_confirmed"]="migration_review_required"
             if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):

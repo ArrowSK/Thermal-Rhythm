@@ -228,7 +228,15 @@
           "fan_gradient_c": "Temperature balancing threshold (°C)",
           "fan_hysteresis_c": "Circulation hysteresis (°C)",
           "fan_max_minutes": "Maximum continuous automatic run (minutes)",
-          "fan_secondary_sensor": "Second independent temperature sensor"
+          "fan_secondary_sensor": "Second independent temperature sensor",
+          "manual_override_enabled": "Accept temporary manual thermostat changes",
+          "manual_override_verified": "I verified the selected thermostat reports deliberate setpoint changes reliably and competing writers are disabled",
+          "manual_override_policy": "Override expiry (duration or bedtime / duration / bedtime / next fixed period / nightly / permanent)",
+          "manual_override_minutes": "Temporary hold duration (minutes)",
+          "manual_override_return_minutes": "Gradual return duration (minutes; 0 = immediate)",
+          "manual_override_reset_time": "Nightly reset local time",
+          "manual_override_cancel_away": "Cancel temporary hold when everyone leaves",
+          "season_gate_mode": "Season gate (legacy helper / automatic — ignore optional legacy Winter Mode helper)"
         }
       },
       "import_ahc": {
@@ -300,7 +308,14 @@
           "schedule_entity": "External comfort schedule (optional)",
           "schedule_entities": "Multiple comfort schedules",
           "schedule_selector_entity": "Schedule selector",
-          "weekly_adjustments_text": "Weekly adjustments (JSON rules, days 0=Monday to 6=Sunday; time, comfort and/or eco; optional)"
+          "weekly_adjustments_text": "Weekly adjustments (JSON rules, days 0=Monday to 6=Sunday; time, comfort and/or eco; optional)",
+          "manual_override_enabled": "Accept temporary manual thermostat changes",
+          "manual_override_verified": "I verified the selected thermostat reports deliberate setpoint changes reliably and competing writers are disabled",
+          "manual_override_policy": "Override expiry (duration or bedtime / duration / bedtime / next fixed period / nightly / permanent)",
+          "manual_override_minutes": "Temporary hold duration (minutes)",
+          "manual_override_return_minutes": "Gradual return duration (minutes; 0 = immediate)",
+          "manual_override_reset_time": "Nightly reset local time",
+          "manual_override_cancel_away": "Cancel temporary hold when everyone leaves"
         }
       },
       "household": {
@@ -379,7 +394,8 @@
           "profile_swing": "Native swing mode (optional)",
           "profile_script": "Existing discrete device-profile script (optional)",
           "profile_reapply_script": "Reapply verified idempotent script after target changes",
-          "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device"
+          "profile_script_verified": "I verified the script does not toggle power, HVAC mode or target, and only affects the selected device",
+          "season_gate_mode": "Season gate (legacy helper / automatic — ignore optional legacy Winter Mode helper)"
         }
       },
       "resilience": {
@@ -513,7 +529,9 @@
       "fan_verification": "Select and verify circulation-only fans.",
       "fan_presence_required": "Select household or room occupancy sensors.",
       "fan_sensor_required": "Select a distinct temperature sensor for balancing.",
-      "fan_hysteresis_invalid": "Hysteresis must be smaller than the balancing threshold."
+      "fan_hysteresis_invalid": "Hysteresis must be smaller than the balancing threshold.",
+      "manual_verification": "Verify reliable thermostat setpoint feedback and exclusive control before accepting manual changes.",
+      "manual_incompatible": "Manual override currently requires Standalone or Observe settings without calibration, native valve or native exercise control."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot."

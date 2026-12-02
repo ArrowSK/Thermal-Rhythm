@@ -172,6 +172,9 @@ class CoordinatedScope:
         upper=o["protected_max_c"] if o["pet_guard"] else 40
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
+        if self.machine.armed and not self.failover.selected:
+            h=self.zone.manual.target("heat",h,plan,monitor)
+            c=self.zone.manual.target("cool",c,plan,monitor)
         if self.failover.selected=="heat":
             h=essential_target("heat",h,o["backup_heat_target_c"],lower,upper)
         elif self.failover.selected=="cool":
@@ -330,6 +333,38 @@ class CoordinatedScope:
             return
         self.profile_status="applied" if not script else "script_sent_unverified"
 
+    def _accept_manual(self,plan,monitor,now):
+        """Accept only a single primary setpoint change, never a mode change."""
+        m=self.machine
+        if (not m.armed or m.pending or m.stopping_role or self.profile_pending or self.failover.selected
+                or not self.zone.manual.permitted(plan,monitor) or not self.eligible()):
+            return
+        states=self.states()
+        if not m._valid(states,self.roles) or set(states)!=set(m.baseline):
+            return
+        changed=[e for e,s in states.items() if not m._same_state(s,m.baseline[e])]
+        if len(changed)!=1:
+            return
+        entity=changed[0]
+        state=states[entity]
+        if state.mode not in ("heat","cool") or state.mode!=m.baseline[entity].mode or state.mode!=m.active_role:
+            return
+        if sum(state.mode in rs for rs in self.roles.values())!=1 or any(s.mode not in ("off",state.mode) for s in states.values()):
+            return
+        proof=self.proof(now)
+        if set(proof)!=set().union(*self.roles.values()) or any(v[0] for r,v in proof.items() if r!=state.mode):
+            return
+        manual=self.zone.manual
+        if not manual.accept(self.hass.states.get(entity),state.mode,state.target,plan,monitor,entity):
+            return
+        # Never accept an override that would collapse the physical, rounded band.
+        _,_,_,valid=self.calculate(plan,monitor)
+        if not valid:
+            manual.hold.clear("manual_band_conflict")
+            return
+        m.baseline=dict(states)
+        m.status="manual_override"
+
     async def evaluate(self,plan,monitor):
         now=monotonic()
         health=self.zone.health
@@ -398,6 +433,10 @@ class CoordinatedScope:
         if self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict() or self.o["control_mode"]!=MODE_STANDALONE):
             self.machine.stop("scope_suspended")
             suspended=True
+        if fail.selected:
+            self.zone.manual.hold.clear("cancelled_failover")
+        if not suspended and fail.phase=="normal":
+            self._accept_manual(plan,monitor,now)
         advice,heat,cool,valid=self.calculate(plan,monitor)
         if fail.selected and fail.recovery_latched:
             from .environment import HVACAdvice
