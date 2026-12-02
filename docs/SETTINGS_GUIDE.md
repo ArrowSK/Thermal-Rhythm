@@ -12,6 +12,12 @@ Start with no destinations or Warning (Balanced). Select only private, existing 
 | Existing Telegram notify entities | None |
 | Companion minimum severity (off / critical / warning / advisory) | warning |
 | Telegram minimum severity | warning |
+| Recipients: no notifications | None |
+| Recipients: Essential (critical only) | None |
+| Recipients: Balanced (warnings and critical) | None |
+| Recipients: Detailed (all incidents) | None |
+
+Recipient preferences override the channel default for selected destinations only. Leave a recipient out of these four groups to use the channel default. Assign each recipient to at most one group. Remove its override when deselecting a destination.
 | Defer noncritical alerts during quiet hours | On |
 | Quiet hours start | 22:00:00 |
 | Quiet hours end | 07:00:00 |

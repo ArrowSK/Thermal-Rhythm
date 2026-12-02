@@ -1258,3 +1258,14 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states.pop("binary_sensor.heat_active")
         self.assertFalse(await c.manual.request_target("cool",23))
         self.assertEqual(c.manual.hold.target,24)
+
+    async def test_recipient_preferences_override_channel_not_destinations(self):
+        c,states,call=self.make(incident_mobile_services=["mobile_app_one","mobile_app_two"],
+            incident_mobile_minimum="warning",incident_recipient_off=["mobile:mobile_app_one"],
+            incident_recipient_critical=["mobile:mobile_app_two"])
+        c.hass.services.has_service=lambda d,s: True
+        self.assertEqual(c.incidents.routes(),[("mobile:mobile_app_one","off","mobile_app_one"),
+            ("mobile:mobile_app_two","critical","mobile_app_two")])
+        c.options["incident_recipient_advisory"]=["mobile:mobile_app_two"]
+        self.assertEqual(c.incidents.routes(),[])
+        call.assert_not_awaited()

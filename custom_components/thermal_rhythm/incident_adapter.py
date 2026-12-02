@@ -8,6 +8,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from .incidents import Incident,assess,RANK
 from .heating import in_period
+from .notification_preferences import preferences
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -77,9 +78,15 @@ class IncidentAdapter:
 
     def routes(self):
         result=[]
+        try:
+            overrides=preferences(self.o)
+        except ValueError:
+            self.delivery_status["preferences"]="invalid_preferences"
+            return result
+        self.delivery_status.pop("preferences",None)
         for service in dict.fromkeys(self.o["incident_mobile_services"][:10]):
             if isinstance(service,str) and service.startswith("mobile_app_") and self.hass.services.has_service("notify",service):
-                result.append(("mobile:"+service,self.o["incident_mobile_minimum"],service))
+                result.append(("mobile:"+service,overrides.get("mobile:"+service,self.o["incident_mobile_minimum"]),service))
             elif isinstance(service,str):
                 self.delivery_status["mobile:"+service]="destination_unavailable"
         for entity in dict.fromkeys(self.o["incident_telegram_entities"][:10]):
@@ -87,7 +94,7 @@ class IncidentAdapter:
                 continue
             entry=er.async_get(self.hass).async_get(entity)
             if entry is not None and entry.platform=="telegram_bot":
-                result.append(("telegram:"+entity,self.o["incident_telegram_minimum"],entity))
+                result.append(("telegram:"+entity,overrides.get("telegram:"+entity,self.o["incident_telegram_minimum"]),entity))
             else:
                 self.delivery_status["telegram:"+entity]="destination_unavailable"
         return result

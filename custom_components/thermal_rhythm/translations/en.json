@@ -257,7 +257,11 @@
           "off_when_away": "Stop automatic demand when everyone is away (protection takes precedence)",
           "window_open_action": "Open-window behaviour (default / reduced target / verified shutdown)",
           "window_setback_c": "Fixed open-window heating target (0 = use Eco)",
-          "calibration_enable_entity": "Optional independent calibration enable helper"
+          "calibration_enable_entity": "Optional independent calibration enable helper",
+          "incident_recipient_off": "Recipients: no notifications",
+          "incident_recipient_critical": "Recipients: Essential (critical only)",
+          "incident_recipient_warning": "Recipients: Balanced (warnings and critical)",
+          "incident_recipient_advisory": "Recipients: Detailed (all incidents)"
         }
       },
       "import_ahc": {
@@ -523,7 +527,11 @@
           "incident_digest": "Optional daily summary at 08:00",
           "incident_breach_seconds": "Protected temperature breach confirmation (seconds)",
           "incident_sensor_seconds": "Missing protection sensor confirmation (seconds)",
-          "incident_recovery_seconds": "Stable recovery confirmation (seconds)"
+          "incident_recovery_seconds": "Stable recovery confirmation (seconds)",
+          "incident_recipient_off": "Recipients: no notifications",
+          "incident_recipient_critical": "Recipients: Essential (critical only)",
+          "incident_recipient_warning": "Recipients: Balanced (warnings and critical)",
+          "incident_recipient_advisory": "Recipients: Detailed (all incidents)"
         }
       }
     },
@@ -584,7 +592,8 @@
       "shared_heat_configuration": "Shared heating requires one boiler, independent room and activity sensors, verified safe off and local regulation, no backup, manual hold, responsive offset or auxiliary control.",
       "demand_control_configuration": "Use a verified coordinated heating scope, with independent activity feedback and no incompatible auxiliary controls.",
       "away_shutdown_configuration": "Away shutdown requires coordinated control and household presence entities.",
-      "invalid_window_setback": "Use 0 for Eco or a fixed target between 5 °C and Comfort."
+      "invalid_window_setback": "Use 0 for Eco or a fixed target between 5 °C and Comfort.",
+      "invalid_recipient_preferences": "Select only enabled destinations and assign each recipient to at most one preference group."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

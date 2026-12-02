@@ -42,6 +42,17 @@ def _options_schema(values,hass=None):
         names.update(k for k in hass.services.async_services().get("notify",{}) if k.startswith("mobile_app_"))
     fields[vol.Optional("incident_mobile_services",default=values["incident_mobile_services"])]=selector.SelectSelector(selector.SelectSelectorConfig(options=sorted(names),multiple=True))
     fields[vol.Optional("incident_telegram_entities",default=values["incident_telegram_entities"])]=_entities("notify",True)
+    from .notification_preferences import KEYS
+    from homeassistant.helpers import entity_registry as er
+    destinations={"mobile:"+name for name in names}
+    destinations.update("telegram:"+entity for entity in values["incident_telegram_entities"])
+    if hass is not None:
+        registry=er.async_get(hass)
+        destinations.update("telegram:"+state.entity_id for state in hass.states.async_all("notify")
+            if (registered:=registry.async_get(state.entity_id)) is not None and registered.platform=="telegram_bot")
+    for key in KEYS:
+        fields[vol.Optional(key,default=values[key])]=selector.SelectSelector(
+            selector.SelectSelectorConfig(options=sorted(destinations),multiple=True))
     for key in ("incident_mobile_minimum","incident_telegram_minimum"):
         fields[vol.Required(key,default=values[key])]=vol.In(["off","critical","warning","advisory"])
     for key in ("incident_quiet","incident_recovery","incident_digest"):
@@ -128,7 +139,7 @@ def _options_schema(values,hass=None):
     return vol.Schema(fields)
 
 SETTINGS_GROUPS = {
-    "notifications": ["incident_mobile_services","incident_telegram_entities","incident_mobile_minimum","incident_telegram_minimum","incident_quiet","incident_quiet_start","incident_quiet_end","incident_recovery","incident_digest","incident_breach_seconds","incident_sensor_seconds","incident_recovery_seconds"],
+    "notifications": ["incident_mobile_services","incident_telegram_entities","incident_mobile_minimum","incident_telegram_minimum","incident_recipient_off","incident_recipient_critical","incident_recipient_warning","incident_recipient_advisory","incident_quiet","incident_quiet_start","incident_quiet_end","incident_recovery","incident_digest","incident_breach_seconds","incident_sensor_seconds","incident_recovery_seconds"],
     "equipment": [
         "control_mode",
         "equipment_mode",
@@ -709,6 +720,13 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 registry=er.async_get(self.hass)
                 if len(telegram)>10 or any((e:=registry.async_get(k)) is None or e.platform!="telegram_bot" for k in telegram):
                     errors["incident_telegram_entities"]="invalid_telegram_targets"
+            from .notification_preferences import KEYS, preferences
+            for key in KEYS:
+                user_input.setdefault(key,[])
+            try:
+                preferences(user_input)
+            except ValueError:
+                errors["incident_recipient_off"]="invalid_recipient_preferences"
             if entry.options.get("migration_review") and user_input["control_mode"]!="observe" and not user_input["migration_review_confirmed"]:
                 errors["migration_review_confirmed"]="migration_review_required"
             if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
