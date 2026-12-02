@@ -6,8 +6,9 @@ Each milestone must pass its own tests before advancing. No production installat
 - [ ] v0.2 — Heating control: comfort/eco, schedules, presence, overrides, safe ownership, windows and seasonal behavior.
 - [ ] v0.3 — Adaptive temperature curves, dynamic wake/bedtime, Pet Guard lower/upper boundaries, independent temperature monitoring and safety.
 - [ ] v0.4 — Optional cooling, shared heat/cool arbiter, outdoor sensor and seasonal policy, break-before-make with confirmed off, deadband, compressor protections, Device Profiles and IR assumptions.
+- [ ] v0.4.1 — Equipment resilience: prioritized backup heat/cool, health monitoring, eligible failover, alerting, power restoration and verified failback; no automatic portable heater operation.
 - [ ] v0.5 — Version-pinned AHC parity matrix and remaining functionality: proximity, guest/party/force modes, calibration, responsive mode, valve positioning/maintenance, frost protection, custom actions; adapters, migration and rollback.
-- [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility.
+- [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility; optional Air Circulation module and configuration.
 - [ ] v0.7 — Integration tests against HA, device simulation, failure handling, multi-zone coordination, compatibility and update/migration tests.
 - [ ] v0.8 — Documentation, security, localization, performance, release validation, review.
 - [ ] v0.9 — Isolated release-candidate testing and regression/rollback acceptance; no production installation.
@@ -37,3 +38,7 @@ Optional outdoor-aware ventilation inference, bounded duration, cooldown, physic
 ## v0.4 scope and acceptance
 
 Shared-scope cooling/combined/reversible controller; one independent room reference per scope, no separate controller may own the same equipment. Simulated changeover, physical activity proof, compressor timing, protected quantization, profile validation and no-write Observe tests required. Individual room demand aggregation, independently controlled cooling profiles per device, humidity/dry arbitration and physical-device validation remain open for subsequent milestones. No installation before v1.0.
+
+## Additional pre-v1.0 requirements
+
+See [equipment resilience and air circulation](RESILIENCE.md) for the proposed failover and fan design and acceptance checklist. These requirements are not implemented by v0.4.0. v0.4.1 should extend the coordinator rather than introduce a competing fallback controller. Air Circulation is optional; equipment health and unserved-protection diagnostics are core functionality.
