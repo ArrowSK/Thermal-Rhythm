@@ -1306,3 +1306,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         preview=preview_import('{"<img>":"untrusted","input_temperature_comfort_static":23}',"climate.test")
         self.assertEqual(preview.options["reference_temperature_c"],23)
         self.assertNotIn("<img>"," ".join(preview.review))
+
+    async def test_safe_yaml_composition_preserves_duplicate_and_scalar_key_checks(self):
+        from custom_components.thermal_rhythm.migration import preview_import
+        for raw in ('a: 1\\n"a": 2','x: {a: 1, a: 2}','true: 1','x: {1: 2}','x: {<<: {a: 1}}'):
+            with self.subTest(raw=raw),self.assertRaises(ValueError):
+                preview_import(raw,"climate.test")
+        preview=preview_import('input_temperature_comfort_static: 23\\nunknown_field: "'+'['*30+'"',"climate.test")
+        self.assertEqual(preview.options["reference_temperature_c"],23)
