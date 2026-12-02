@@ -49,10 +49,21 @@ DEFAULTS = {
     "activity_max_age_minutes": 10,
     "shutdown_timeout_minutes": 15,
     "space_heating_off_safe": False,
+    "failover_policy": "notify",
+    "backup_heat_target_c": 19.5,
+    "backup_cool_target_c": 27.0,
+    "backup_heat_approved": False,
+    "backup_cool_approved": False,
+    "transfer_interlock_verified": False,
+    "fault_grace_minutes": 5,
+    "failed_start_minutes": 15,
+    "recovery_observation_minutes": 30,
+    "restoration_grace_minutes": 5,
+    "resilience_notifications": True,
     "profile_preset": "",
     "profile_fan": "",
     "profile_swing": "",
     "profile_reapply_script": False,
     "profile_script_verified": False,
 }
-OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity", "heat_activity_entity", "cool_activity_entity", "profile_device", "profile_script")
+OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity", "heat_activity_entity", "cool_activity_entity", "profile_device", "profile_script", "backup_heat_entity", "backup_cool_entity", "backup_heat_activity_entity", "backup_cool_activity_entity", "heat_fault_entity", "cool_fault_entity", "backup_heat_fault_entity", "backup_cool_fault_entity", "mains_power_entity", "backup_transfer_entity", "primary_recovery_entity")

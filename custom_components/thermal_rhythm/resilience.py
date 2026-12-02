@@ -1,0 +1,141 @@
+"""Pure equipment health, fault timing and conservative backup authorization."""
+from dataclasses import dataclass, field
+from .engine import finite_number
+
+FAILURES=("unavailable","lockout","failed_start")
+
+def backup_devices(options):
+    result={}
+    for role in ("heat","cool"):
+        entity=options.get("backup_"+role+"_entity")
+        if entity:
+            if entity in result:
+                raise ValueError("backup roles must use distinct entities")
+            result[entity]=frozenset((role,))
+    return result
+
+@dataclass(frozen=True)
+class Health:
+    state: str
+    reason: str
+    since: float | None = None
+
+@dataclass
+class HealthTracker:
+    """Thermal deficit without activity is evidence, not proof of isolation."""
+    started: dict = field(default_factory=dict)
+    demand_since: dict = field(default_factory=dict)
+    trend: dict = field(default_factory=dict)
+    last: dict = field(default_factory=dict)
+
+    def update(self,role,now,*,available, fault=None, fault_required=False,
+               activity=None, activity_required=False, demand=False,
+               commanded=False, indoor=None, report=None, grace=300,
+               start_timeout=900, trend_timeout=1800, suppress=False):
+        if suppress:
+            self.started.pop(role,None); self.demand_since.pop(role,None); self.trend.pop(role,None)
+            result=Health("suspect","startup_grace")
+        elif fault is True:
+            result=Health("failed","lockout",self.started.setdefault((role,"lockout"),now))
+        elif not available:
+            start=self.started.setdefault((role,"unavailable"),now)
+            result=Health("failed" if now-start>=grace else "suspect","unavailable",start)
+        elif fault_required and fault is None:
+            result=Health("suspect","fault_evidence_unknown")
+        elif activity_required and activity is None:
+            result=Health("suspect","activity_evidence_unknown")
+        elif demand and commanded and activity is False:
+            start=self.demand_since.setdefault(role,now)
+            result=Health("failed" if now-start>=start_timeout else "suspect","failed_start",start)
+        elif demand and commanded and activity is True and indoor is not None and report is not None:
+            self.demand_since.pop(role,None)
+            old=self.trend.get(role)
+            if old is None:
+                self.trend[role]=(now,indoor,report)
+                result=Health("normal","active")
+            elif now-old[0]>=trend_timeout and report>old[2]:
+                progress=(indoor-old[1])*(1 if role=="heat" else -1)
+                result=Health("suspect" if progress<0.2 else "normal","insufficient_recovery" if progress<0.2 else "active",old[0])
+                # Keep the deficient baseline until actual progress or demand ends.
+                if progress>=0.2:
+                    self.trend[role]=(now,indoor,report)
+            else:
+                result=self.last.get(role,Health("normal","active"))
+                if result.reason!="insufficient_recovery":
+                    result=Health("normal","active")
+        else:
+            result=Health("normal","available")
+        for reason in ("lockout","unavailable"):
+            if result.reason!=reason:
+                self.started.pop((role,reason),None)
+        if result.reason!="failed_start":
+            self.demand_since.pop(role,None)
+        if result.reason not in ("active","insufficient_recovery"):
+            self.trend.pop(role,None)
+        self.last[role]=result
+        return result
+
+@dataclass
+class PowerGuard:
+    """On = mains available. Unknown is never restored power."""
+    last: bool | None = None
+    restored: float | None = None
+
+    def update(self,now,value,grace,*,configured=True):
+        if not configured:
+            return "not_configured"
+        if value is not True:
+            self.last=value
+            self.restored=None
+            return "power_off" if value is False else "power_unknown"
+        if self.last is not True:
+            self.restored=now
+        self.last=True
+        return "startup_grace" if now-self.restored<grace else "power_ready"
+
+@dataclass
+class BackupAuthorization:
+    approval_until: float | None = None
+    approval_role: str | None = None
+
+    def clear(self):
+        self.approval_until=self.approval_role=None
+
+    def approve(self,now,role):
+        if role not in ("heat","cool"):
+            return False
+        self.approval_role=role
+        self.approval_until=now+600
+        return True
+
+    def allowed(self,now,role,policy):
+        return policy=="automatic" or (policy=="manual" and self.approval_role==role
+            and self.approval_until is not None and now<=self.approval_until)
+
+def select_backup(role,health,*,policy,authorized,eligible,transfer,primary_off,backup_off,
+                  power_ready,plan_valid,demand_present,session_armed):
+    """No actuator output. Transfer evidence must physically prevent primary restart."""
+    if role not in ("heat","cool") or health.state!="failed":
+        return "normal"
+    if not demand_present:
+        return "failed_no_demand"
+    if policy=="notify":
+        return "notify_only"
+    if not session_armed:
+        return "manual_intervention"
+    if not authorized:
+        return "approval_required"
+    if not eligible or not plan_valid or not power_ready:
+        return "backup_ineligible"
+    if transfer is not True or not primary_off or not backup_off:
+        return "waiting_for_confirmation"
+    return "backup_ready"
+
+def essential_target(role,requested,essential,lower,upper):
+    """Backup uses essential demand only and respects Pet Guard."""
+    values=list(map(finite_number,(requested,essential,lower,upper)))
+    if None in values or values[2]>=values[3] or role not in ("heat","cool"):
+        return None
+    requested,essential,lower,upper=values
+    value=min(requested,essential) if role=="heat" else max(requested,essential)
+    return min(upper,max(lower,value))
