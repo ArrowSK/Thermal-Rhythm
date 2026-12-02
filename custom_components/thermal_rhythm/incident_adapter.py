@@ -116,7 +116,10 @@ class IncidentAdapter:
     def publish(self):
         # Do not request a control evaluation from the notification worker.
         for listener in tuple(self.z.listeners):
-            listener()
+            try:
+                listener()
+            except Exception:
+                _LOGGER.exception("Thermal Rhythm incident listener failed")
 
     def local(self):
         i=self.incident

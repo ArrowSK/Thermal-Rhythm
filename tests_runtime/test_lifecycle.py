@@ -35,7 +35,7 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     target=entity(hass,e,"sensor","recommended_temperature")
     status=entity(hass,e,"sensor","household_status")
     assert target and status
-    assert hass.states.get(target).state=="22"
+    assert float(hass.states.get(target).state)==22
     assert hass.states.get(status).state=="Monitoring only"
     assert entity(hass,e,"switch","heating_control") is None
     assert await hass.config_entries.async_reload(e.entry_id)
@@ -110,3 +110,19 @@ async def test_two_independent_observers(hass:HomeAssistant):
     assert len(master.zones)==1
     assert await hass.config_entries.async_unload(b.entry_id)
     assert not master.zones
+
+async def test_read_only_user_cannot_create_or_edit_configuration(hass:HomeAssistant,hass_ws_client,hass_read_only_access_token):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
+    for msg in ({"type":"thermal_rhythm/dashboard_spec"},
+                {"type":"thermal_rhythm/zones"},
+                {"type":"thermal_rhythm/test_notifications","entry_id":e.entry_id},
+                {"type":"thermal_rhythm/resume_adaptive","entry_id":e.entry_id},
+                {"type":"lovelace/dashboards/create","url_path":"unauthorized-climate","title":"Unauthorized"}):
+        await client.send_json_auto_id(msg)
+        result=await client.receive_json()
+        assert not result["success"],result
+        assert result["error"]["code"]=="unauthorized",result
+    assert await hass.config_entries.async_unload(e.entry_id)
