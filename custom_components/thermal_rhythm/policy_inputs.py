@@ -13,6 +13,9 @@ class PolicyInputs:
         self.window=DelayedState()
         self.proximity=DelayedState()
         self.absent_since=None
+        self.household_home=True
+        self.room_home=None
+        self.room_gate=True
 
     def state(self,key):
         return self.z.hass.states.get(self.o.get(key)) if self.o.get(key) else None
@@ -66,11 +69,16 @@ class PolicyInputs:
             near=proximity_home(distance*factor if distance is not None and factor else None,d.state if d else None,o["proximity_distance_km"])
             people.append(self.proximity.update(near,now,o["proximity_seconds"],0))
         home=self.presence.update(aggregate(people),now,o["presence_on_seconds"],o["presence_off_seconds"]) if people else True
+        self.household_home=home
+        self.room_home=None
+        self.room_gate=True
         if o["room_presence_entities"]:
             room=self.room.update(aggregate([self.boolean(e) for e in o["room_presence_entities"]]),now,o["room_on_seconds"],o["room_off_seconds"])
             if o.get("room_presence_schedule"):
                 gate=self.boolean(o["room_presence_schedule"])
+                self.room_gate=gate
                 room=room if gate is True else False if gate is False else None
+            self.room_home=room
             if home is True:
                 home=room
         if home is False:

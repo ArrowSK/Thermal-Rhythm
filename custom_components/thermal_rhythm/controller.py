@@ -17,6 +17,10 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OP
 from .engine import finite_number
 from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
+from .trv_adapter import TRVAdapter
+from .trv import compensated_target
+from .dependency_audit import live_dependencies
+from .coordinated import _claims
 from .compatibility import HelperBridge
 from .policy_inputs import PolicyInputs
 from .advanced import bounded_adjustment, adjusted_temperatures
@@ -54,6 +58,9 @@ class ZoneController:
         self.outdoor_c = None
         self.weather_preference = "unknown"
         self.inputs = PolicyInputs(self)
+        self.trv = TRVAdapter(self)
+        self.dependency_report={"references":[],"complete":False}
+        self.last_audit=None
         self.bridge = HelperBridge(self) if self.options["control_mode"]=="compatibility" else None
         self.health = EquipmentHealth(self)
         self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
@@ -77,6 +84,7 @@ class ZoneController:
     def stop(self):
         self.closed = True
         self.guard.stop("unloaded")
+        self.trv.stop()
         if self.bridge:
             self.bridge.guard.stop("unloaded")
         if self.coordinator:
@@ -157,8 +165,18 @@ class ZoneController:
             if target is None or not 5<=target<=40:
                 return Policy(None,"window_temperature_unknown",False)
             plan=Policy(target,"window_open",True)
-        if plan.reason=="away" and scheduled is True and o["away_offset_c"]>0 and self.coordinator is None:
-            plan=Policy(max(5,comfort-o["away_offset_c"]),"away",True)
+        if plan.reason=="away" and o["away_offset_c"]>0 and self.coordinator is None:
+            schedule_away=o["away_schedule_offset"] and scheduled is True and self.inputs.household_home is False
+            room_away=o["away_room_offset"] and self.inputs.room_home is False and self.inputs.room_gate is True and (self.inputs.household_home is True or o["away_room_ignore_people"] and self.inputs.household_home is False)
+            if schedule_away or room_away:
+                plan=Policy(max(5,comfort-o["away_offset_c"]),"away",True)
+        if self.coordinator is None and o.get("force_max_entity") and self.inputs.boolean(o["force_max_entity"]) is True and plan.reason in ("comfort_schedule","adaptive_rhythm","forced_comfort"):
+            # Force maximum remains a temperature request, not a valve override.
+            state=self.hass.states.get(self.source)
+            maximum=finite_number(state.attributes.get("max_temp")) if state else None
+            if maximum is not None:
+                maximum=TemperatureConverter.convert(maximum,self.unit,UnitOfTemperature.CELSIUS)
+                plan=Policy(min(40,maximum),"force_max",True)
         if plan.reason=="away" and self.coordinator is None and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
             plan=Policy(o["frost_temperature_c"],"frost_after_absence",True)
         if inferred and plan.reason == "window_open":
@@ -180,6 +198,14 @@ class ZoneController:
             target=bounded_adjustment(plan.target_c,actual,o["responsive_offset_c"],o["responsive_threshold_c"])
             if target is None:
                 return Policy(None,"responsive_sensor_unknown",False)
+            plan=Policy(target,plan.reason,True)
+        if self.coordinator is None and o["calibration_mode"]=="generic" and plan.reason in ("comfort_schedule","adaptive_rhythm","forced_comfort","party"):
+            state=self.hass.states.get(self.source)
+            raw=finite_number(state.attributes.get("current_temperature")) if state else None
+            reported=TemperatureConverter.convert(raw,self.unit,UnitOfTemperature.CELSIUS) if raw is not None else None
+            target=compensated_target(plan.target_c,self._monitor().temperature_c,reported,o["calibration_limit_c"])
+            if target is None:
+                return Policy(None,"calibration_input_unknown",False)
             plan=Policy(target,plan.reason,True)
         return plan
 
@@ -331,6 +357,8 @@ class ZoneController:
         self.health.update(plan,self._monitor())
         if not self.health.power_ready or self.health.failed("heat"):
             return False
+        if not self.trv.arm():
+            return False
         result = self.guard.arm(finite_number(state.attributes.get("temperature")))
         self.request()
         return result
@@ -338,6 +366,7 @@ class ZoneController:
     @callback
     def disarm(self):
         self.active_guard.stop()
+        self.trv.stop()
         if self.coordinator:
             self.coordinator.failover.authorization.clear()
         self.request()
@@ -386,6 +415,8 @@ class ZoneController:
                 self.guard.stop(self.monitor.status)
             elif not plan.permits_write or decision.target is None:
                 self.guard.stop(plan.reason if not plan.permits_write else decision.reason)
+            elif await self.trv.evaluate(state,self.monitor,plan,now,True):
+                pass
             elif self.guard.ready(decision.target, observed, now):
                 # No await between the current-state check and service dispatch.
                 try:
@@ -429,6 +460,13 @@ class ZoneController:
             self.attrs.update(scoped)
             mode=self.options["equipment_mode"]
             self.value=(scoped["cooling_targets"] if mode=="cooling" else scoped["heating_targets"]).get(self.source)
+        if not self.guard.armed:
+            self.trv.stop()
+        self.attrs.update(self.trv.diagnostics(state,self.monitor,plan,dt_util.now()))
+        if self.last_audit is None or now-self.last_audit>=300:
+            self.dependency_report=live_dependencies(self.hass,_claims(self.options))
+            self.last_audit=now
+        self.attrs["dependency_audit"]=self.dependency_report
         phase=self.attrs.get("failover_phase","normal")
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
