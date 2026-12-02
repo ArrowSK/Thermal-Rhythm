@@ -18,6 +18,7 @@ from .heating import same
 from .resilience import backup_devices, essential_target
 from .failover import Failover
 from .rhythm import parse_anchor, protected_target, smooth_target
+from .shared_heat import Room, aggregate_heat, compatible as shared_heat_compatible
 
 _LOGGER=logging.getLogger(__name__)
 
@@ -68,6 +69,7 @@ class CoordinatedScope:
         self.profile_sent=None
         self.profile_token=None
         self.profile_status="not_applied"
+        self.shared_rooms={}
 
     @property
     def roles(self):
@@ -162,6 +164,39 @@ class CoordinatedScope:
             attrs.get("min_temp"),attrs.get("max_temp"),attrs.get("target_temp_step"),
             lower=cv(lower),upper=cv(upper),available=state is not None and state.state not in ("unknown","unavailable"))
 
+    def _shared_demand(self,plan,monitor,target,season,lower,upper):
+        """Read room thermostat state, never issue a command to a room thermostat."""
+        from .environment import HVACAdvice
+        self.shared_rooms={}
+        if not shared_heat_compatible(self.o):
+            return HVACAdvice("idle","shared_room_configuration_invalid"),False
+        if monitor.temperature_c is None or target is None:
+            return HVACAdvice("idle","shared_room_inputs_unknown"),False
+        rooms=[Room(monitor.temperature_c,target,True)]
+        now=dt_util.utcnow()
+        for entity in self.o["shared_heat_room_entities"]:
+            state=self.hass.states.get(entity)
+            if state is None or state.state not in ("heat","off"):
+                return HVACAdvice("idle","shared_room_inputs_unknown"),False
+            stamp=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+            if stamp is None or not 0<=(now-stamp).total_seconds()<=self.o["sensor_max_age_minutes"]*60:
+                return HVACAdvice("idle","shared_room_inputs_unknown"),False
+            actual=finite_number(state.attributes.get("current_temperature"))
+            wanted=finite_number(state.attributes.get("temperature"))
+            if actual is None or state.state=="heat" and wanted is None:
+                return HVACAdvice("idle","shared_room_inputs_unknown"),False
+            convert=lambda v:TemperatureConverter.convert(v,self.zone.unit,UnitOfTemperature.CELSIUS)
+            actual=convert(actual)
+            wanted=convert(wanted) if wanted is not None else None
+            if not -30<=actual<=60 or wanted is not None and not 5<=wanted<=40:
+                return HVACAdvice("idle","shared_room_inputs_unknown"),False
+            self.shared_rooms[entity]={"temperature_c":actual,"target_c":wanted,"enabled":state.state=="heat"}
+            rooms.append(Room(actual,wanted,state.state=="heat"))
+        return aggregate_heat(rooms,target,season,self.machine.desired_role,
+            tolerance=self.o["demand_tolerance_c"],margin=self.o["opposite_season_margin_c"],
+            lower=lower if self.o["pet_guard"] else None,upper=upper if self.o["pet_guard"] else None,
+            ventilating=plan.reason in ("window_open","suspected_ventilation"))
+
     def calculate(self,plan,monitor):
         o=self.o
         season,allow_heat,allow_cool=self._season()
@@ -214,10 +249,12 @@ class CoordinatedScope:
             upper=upper if o["pet_guard"] else None,
             ventilating=plan.reason in ("window_open","suspected_ventilation"),
             heat_enabled=heat_enabled,cool_enabled=cool_enabled) if valid else HVACAdvice("idle","invalid_scope_inputs")
+        if self.o["shared_heat_room_entities"] and valid and heat_enabled:
+            advice,valid=self._shared_demand(plan,monitor,heat,season,lower,upper)
         return advice,heat_targets,cool_targets,valid
 
     def eligible(self):
-        if self.ownership_conflict():
+        if self.ownership_conflict() or self.o["shared_heat_room_entities"] and not shared_heat_compatible(self.o):
             return False
         roles=set().union(*self.roles.values())
         if roles=={"heat","cool"} and self.o.get("heat_activity_entity")==self.o.get("cool_activity_entity"):
@@ -507,6 +544,6 @@ class CoordinatedScope:
         return {"requested_hvac_mode":advice.mode,"hvac_decision_reason":advice.reason,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
             "profile_status":self.profile_status,"equipment_mode":self.o["equipment_mode"],
-            "scope_equipment":list(self.roles),"control_status":self.machine.status,
+            "scope_equipment":list(self.roles),"shared_heat_rooms":dict(self.shared_rooms),"control_status":self.machine.status,
             "failover_phase":fail.phase,"selected_backup":fail.selected,
             "armed":self.machine.armed}

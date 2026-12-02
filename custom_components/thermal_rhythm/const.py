@@ -34,6 +34,8 @@ DEFAULTS = {
     "outdoor_max_age_minutes": 120,
     "equipment_mode": "heating",
     "additional_heating_entities": [],
+    "shared_heat_room_entities": [],
+    "shared_heat_verified": False,
     "additional_cooling_entities": [],
     "cool_comfort_c": 25.0,
     "cool_sleep_c": 23.0,

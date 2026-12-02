@@ -98,6 +98,8 @@ def _options_schema(values,hass=None):
     fields[vol.Required("manual_override_minutes",default=values["manual_override_minutes"])]=vol.All(vol.Coerce(int),vol.Range(min=1,max=1440))
     fields[vol.Required("manual_override_return_minutes",default=values["manual_override_return_minutes"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=120))
     fields[vol.Required("manual_override_reset_time",default=values["manual_override_reset_time"])]=selector.TimeSelector()
+    fields[vol.Optional("shared_heat_room_entities",default=values["shared_heat_room_entities"])]=_entities("climate",True)
+    fields[vol.Required("shared_heat_verified",default=values["shared_heat_verified"])]=selector.BooleanSelector()
     for key in ("additional_heating_entities","additional_cooling_entities"):
         fields[vol.Optional(key,default=values[key])] = _entities("climate",True)
     for key in ("profile_preset","profile_fan","profile_swing"):
@@ -124,6 +126,8 @@ SETTINGS_GROUPS = {
         "control_mode",
         "equipment_mode",
         "additional_heating_entities",
+        "shared_heat_room_entities",
+        "shared_heat_verified",
         "additional_cooling_entities",
         "room_temperature_entity",
         "outdoor_temperature_entity",
@@ -558,6 +562,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                         errors["hvac_deadband_c"]="invalid_deadband"
             elif user_input.get("additional_heating_entities") or user_input.get("additional_cooling_entities"):
                 errors["equipment_mode"]="invalid_scope"
+            if user_input["shared_heat_room_entities"]:
+                from .shared_heat import compatible as shared_heat_compatible
+                if not shared_heat_compatible(candidate):
+                    errors["shared_heat_room_entities"]="shared_heat_configuration"
+                if user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
+                    errors["outdoor_temperature_entity"]="outdoor_required"
             backup={}
             try:
                 primary=scope_devices(candidate)

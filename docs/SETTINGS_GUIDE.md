@@ -172,6 +172,8 @@ Notify-only is default. Any active backup requires approved unattended equipment
 |---|---|
 | Backup policy (notify only / manual approval / automatic) | notify |
 | Secondary heating climate entity | Not selected |
+| Shared boiler: additional room thermostats (read only) | None |
+| I verified independent local room regulation, safe boiler heat requests and hydraulic protection | Off |
 | Secondary cooling climate entity | Not selected |
 | Essential backup heating temperature (°C) | 19.5 |
 | Essential backup cooling temperature (°C) | 27.0 |

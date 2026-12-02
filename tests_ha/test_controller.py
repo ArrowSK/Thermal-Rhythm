@@ -1106,3 +1106,27 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c.coordinator._call("climate","set_temperature",{"entity_id":c.source,"temperature":24})
         self.assertFalse(c.active_guard.armed)
         call.assert_not_awaited()
+
+    async def test_shared_boiler_room_demand_one_writer(self):
+        c,states,call=self.make("standalone",shared_heat_room_entities=["climate.room"],
+            shared_heat_verified=True,room_temperature_entity="sensor.room",heat_activity_entity="binary_sensor.heat_active",
+            space_heating_off_safe=True,season_strategy="heating")
+        states["climate.test"]=climate(22,"off")
+        states["climate.test"].attributes["hvac_modes"]=["off","heat"]
+        states["sensor.room"]=self.room("22")
+        states["climate.room"]=climate(21)
+        states["climate.room"].attributes["current_temperature"]=19
+        states["climate.room"].last_reported=datetime.now(timezone.utc)
+        states["binary_sensor.heat_active"]=SimpleNamespace(state="off",last_reported=datetime.now(timezone.utc))
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=300):
+            await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":22,"hvac_mode":"heat"},blocking=True)
+        states["climate.room"].last_reported=datetime.now(timezone.utc)-timedelta(days=1)
+        await c._evaluate()
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(call.await_count,1)

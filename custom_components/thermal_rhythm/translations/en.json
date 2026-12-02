@@ -249,7 +249,9 @@
           "incident_digest": "Optional daily summary at 08:00",
           "incident_breach_seconds": "Protected temperature breach confirmation (seconds)",
           "incident_sensor_seconds": "Missing protection sensor confirmation (seconds)",
-          "incident_recovery_seconds": "Stable recovery confirmation (seconds)"
+          "incident_recovery_seconds": "Stable recovery confirmation (seconds)",
+          "shared_heat_room_entities": "Shared boiler: additional room thermostats (read only)",
+          "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection"
         }
       },
       "import_ahc": {
@@ -294,7 +296,9 @@
           "compatibility_verified": "I verified the external controller is sole equipment writer, consumes this dedicated target in all relevant modes and enforces protection independently",
           "compatibility_target_entity": "Dedicated output input_number (same temperature unit as HA)",
           "compatibility_automation_entity": "Existing enabled AHC automation",
-          "compatibility_underlying_entities": "Physical climate entities owned by the virtual thermostat (reserved, never written directly)"
+          "compatibility_underlying_entities": "Physical climate entities owned by the virtual thermostat (reserved, never written directly)",
+          "shared_heat_room_entities": "Shared boiler: additional room thermostats (read only)",
+          "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection"
         }
       },
       "comfort": {
@@ -564,7 +568,8 @@
       "manual_verification": "Verify reliable thermostat setpoint feedback and exclusive control before accepting manual changes.",
       "manual_incompatible": "Manual override currently requires Standalone or Observe settings without calibration, native valve or native exercise control.",
       "invalid_mobile_targets": "Select up to ten existing Companion App notification services.",
-      "invalid_telegram_targets": "Select up to ten existing Telegram Bot notify entities."
+      "invalid_telegram_targets": "Select up to ten existing Telegram Bot notify entities.",
+      "shared_heat_configuration": "Shared heating requires one boiler, independent room and activity sensors, verified safe off and local regulation, no backup, manual hold, responsive offset or auxiliary control."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

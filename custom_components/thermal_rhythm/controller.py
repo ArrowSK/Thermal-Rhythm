@@ -68,7 +68,7 @@ class ZoneController:
         self.bridge = HelperBridge(self) if self.options["control_mode"]=="compatibility" else None
         self.health = EquipmentHealth(self)
         self.circulation = Circulation(self)
-        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
+        self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups or self.options["shared_heat_room_entities"] else None
         self.manual = ManualControl(self)
         self.incidents = IncidentAdapter(self)
 
@@ -78,6 +78,7 @@ class ZoneController:
         entities.update(self.options[k] for k in OPTIONAL_ENTITIES if self.options.get(k))
         for key in ("schedule_entities","room_presence_entities","party_entities","force_eco_entities","compatibility_underlying_entities","fan_entities"):
             entities.update(self.options[key])
+        entities.update(self.options["shared_heat_room_entities"])
         if self.coordinator:
             entities.update(self.coordinator.primary_roles)
             entities.update(self.coordinator.backup_roles)
