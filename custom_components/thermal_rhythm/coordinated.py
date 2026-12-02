@@ -23,6 +23,7 @@ _LOGGER=logging.getLogger(__name__)
 
 def _claims(options):
     claimed=set(scope_devices(options)) | set(backup_devices(options))
+    claimed.update(options.get("fan_entities",[]))
     for key in ("calibration_entity","valve_entity","maintenance_button_entity"):
         if options.get(key):
             claimed.add(options[key])

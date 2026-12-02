@@ -17,6 +17,7 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OP
 from .engine import finite_number
 from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
+from .fan_adapter import Circulation
 from .trv_adapter import TRVAdapter
 from .trv import compensated_target
 from .dependency_audit import live_dependencies
@@ -63,13 +64,14 @@ class ZoneController:
         self.last_audit=None
         self.bridge = HelperBridge(self) if self.options["control_mode"]=="compatibility" else None
         self.health = EquipmentHealth(self)
+        self.circulation = Circulation(self)
         self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups else None
 
     @callback
     def start(self):
         entities = {self.source, *self.options["presence_entities"], *self.options["window_entities"]}
         entities.update(self.options[k] for k in OPTIONAL_ENTITIES if self.options.get(k))
-        for key in ("schedule_entities","room_presence_entities","party_entities","force_eco_entities","compatibility_underlying_entities"):
+        for key in ("schedule_entities","room_presence_entities","party_entities","force_eco_entities","compatibility_underlying_entities","fan_entities"):
             entities.update(self.options[key])
         if self.coordinator:
             entities.update(self.coordinator.primary_roles)
@@ -83,6 +85,7 @@ class ZoneController:
     @callback
     def stop(self):
         self.closed = True
+        self.circulation.stop()
         self.guard.stop("unloaded")
         self.trv.stop()
         if self.bridge:
@@ -481,6 +484,7 @@ class ZoneController:
             self.last_audit=now
         self.attrs["dependency_audit"]=self.dependency_report
         self.attrs["compatibility_controller"]=self.options["compatibility_controller"] if self.bridge else None
+        self.attrs.update(await self.circulation.evaluate(plan,self.monitor,now))
         phase=self.attrs.get("failover_phase","normal")
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,

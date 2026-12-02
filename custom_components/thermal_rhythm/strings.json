@@ -182,7 +182,19 @@
           "maintenance_duration_minutes": "Maximum expected native exercise duration / command quiet period (minutes)",
           "compatibility_transport": "External controller transport (dedicated helper / verified virtual climate)",
           "compatibility_underlying_entities": "Physical climate entities owned by the virtual thermostat (reserved, never written directly)",
-          "compatibility_automation_entity": "Existing enabled AHC automation"
+          "compatibility_automation_entity": "Existing enabled AHC automation",
+          "fan_entities": "Existing circulation-only fan entities",
+          "fan_mode": "Air circulation mode",
+          "fan_verified": "I verified these are safe circulation-only fans with reliable explicit on/off commands and native unattended safety",
+          "fan_allow_empty": "Allow unoccupied HVAC-follow or temperature balancing",
+          "fan_quiet_enabled": "Respect quiet hours",
+          "fan_quiet_start": "Quiet hours start",
+          "fan_quiet_end": "Quiet hours end",
+          "fan_comfort_c": "Comfort fan activation temperature (°C)",
+          "fan_gradient_c": "Temperature balancing threshold (°C)",
+          "fan_hysteresis_c": "Circulation hysteresis (°C)",
+          "fan_max_minutes": "Maximum continuous automatic run (minutes)",
+          "fan_secondary_sensor": "Second independent temperature sensor"
         }
       },
       "import_ahc": {
@@ -252,7 +264,11 @@
       "maintenance_verification": "Select and verify a documented native self-terminating exercise button.",
       "invalid_native_controller": "Select a registered Better Thermostat or Versatile Thermostat virtual climate as the source.",
       "underlying_required": "Select all physical climate entities owned by the virtual controller.",
-      "ahc_automation_required": "Select the existing AHC automation."
+      "ahc_automation_required": "Select the existing AHC automation.",
+      "fan_verification": "Select and verify circulation-only fans.",
+      "fan_presence_required": "Select household or room occupancy sensors.",
+      "fan_sensor_required": "Select a distinct temperature sensor for balancing.",
+      "fan_hysteresis_invalid": "Hysteresis must be smaller than the balancing threshold."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot."

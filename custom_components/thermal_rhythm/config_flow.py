@@ -37,6 +37,16 @@ def _options_schema(values):
         vol.Optional("presence_entities", default=values["presence_entities"]): _entities(["person", "device_tracker"], True),
         vol.Optional("window_entities", default=values["window_entities"]): _entities("binary_sensor", True),
     }
+    fields[vol.Optional("fan_entities",default=values["fan_entities"])]=_entities("fan",True)
+    fields[vol.Required("fan_mode",default=values["fan_mode"])]=vol.In(["off","comfort","follow","balance"])
+    for key in ("fan_verified","fan_allow_empty","fan_quiet_enabled"):
+        fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
+    for key in ("fan_quiet_start","fan_quiet_end"):
+        fields[vol.Required(key,default=values[key])]=selector.TimeSelector()
+    fields[vol.Required("fan_comfort_c",default=values["fan_comfort_c"])]=_temperature()
+    for key,lo,hi in (("fan_gradient_c",0.5,10),("fan_hysteresis_c",0.1,5)):
+        fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))
+    fields[vol.Required("fan_max_minutes",default=values["fan_max_minutes"])]=vol.All(vol.Coerce(int),vol.Range(min=5,max=120))
     for key in ("dependency_review_confirmed","calibration_verified","maintenance_enabled","maintenance_native","maintenance_verified","valve_control","valve_verified","away_schedule_offset","away_room_offset","away_room_ignore_people"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     fields[vol.Required("calibration_mode",default=values["calibration_mode"])]=vol.In(["off","generic","native"])
@@ -84,7 +94,7 @@ def _options_schema(values):
         fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
     for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
-    for key, domains in (("compatibility_automation_entity", ["automation"]), ("valve_entity", ["number"]), ("maintenance_button_entity", ["button"]), ("calibration_entity", ["number"]), ("force_max_entity", ["binary_sensor","input_boolean","switch"]), ("comfort_fallback_entity", ["input_number","number","sensor"]), ("eco_fallback_entity", ["input_number","number","sensor"]), ("custom_enable_entity", ["binary_sensor","input_boolean","switch"]), ("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
+    for key, domains in (("fan_secondary_sensor", ["sensor"]), ("compatibility_automation_entity", ["automation"]), ("valve_entity", ["number"]), ("maintenance_button_entity", ["button"]), ("calibration_entity", ["number"]), ("force_max_entity", ["binary_sensor","input_boolean","switch"]), ("comfort_fallback_entity", ["input_number","number","sensor"]), ("eco_fallback_entity", ["input_number","number","sensor"]), ("custom_enable_entity", ["binary_sensor","input_boolean","switch"]), ("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
@@ -338,6 +348,20 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     errors["valve_entity"]="feedback_loop"
             if user_input["maintenance_native"] and (not user_input["maintenance_enabled"] or not user_input.get("maintenance_button_entity") or not user_input["maintenance_verified"]):
                 errors["maintenance_verified"]="maintenance_verification"
+            if user_input["fan_mode"]!="off":
+                if not user_input["fan_entities"] or not user_input["fan_verified"]:
+                    errors["fan_verified"]="fan_verification"
+                if not user_input.get("room_temperature_entity"):
+                    errors["room_temperature_entity"]="monitor_required"
+                if not (user_input["presence_entities"] or user_input["room_presence_entities"]):
+                    errors["fan_mode"]="fan_presence_required"
+                if user_input["fan_mode"]=="balance":
+                    secondary=user_input.get("fan_secondary_sensor")
+                    sensor=self.hass.states.get(secondary) if secondary else None
+                    if not sensor or secondary==user_input.get("room_temperature_entity") or sensor.attributes.get("device_class")!="temperature":
+                        errors["fan_secondary_sensor"]="fan_sensor_required"
+                if user_input["fan_hysteresis_c"]>=user_input["fan_gradient_c"]:
+                    errors["fan_hysteresis_c"]="fan_hysteresis_invalid"
             if entry.options.get("migration_review") and user_input["control_mode"]!="observe" and not user_input["migration_review_confirmed"]:
                 errors["migration_review_confirmed"]="migration_review_required"
             if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
