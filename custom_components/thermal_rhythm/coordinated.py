@@ -23,6 +23,8 @@ _LOGGER=logging.getLogger(__name__)
 
 def _claims(options):
     claimed=set(scope_devices(options)) | set(backup_devices(options))
+    if options.get("compatibility_target_entity"):
+        claimed.add(options["compatibility_target_entity"])
     if options.get("cooling_peer_entity"):
         claimed.add(options["cooling_peer_entity"])
     return claimed
@@ -38,7 +40,7 @@ def conflicts(hass,entry,options):
             if other.entry_id==entry.entry_id:
                 continue
             theirs={**other.data,**other.options}
-            if theirs.get("control_mode")!=MODE_STANDALONE:
+            if theirs.get("control_mode") not in (MODE_STANDALONE,"compatibility"):
                 continue
             if mine & _claims(theirs):
                 return True

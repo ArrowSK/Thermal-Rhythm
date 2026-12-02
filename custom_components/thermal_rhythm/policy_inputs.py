@@ -1,0 +1,80 @@
+"""Read existing HA inputs without introducing mandatory helpers."""
+from homeassistant.const import UnitOfTemperature
+from homeassistant.util.unit_conversion import TemperatureConverter
+from .advanced import DelayedState, aggregate, select_schedule, proximity_home
+from .engine import finite_number
+
+class PolicyInputs:
+    def __init__(self,zone):
+        self.z=zone
+        self.o=zone.options
+        self.presence=DelayedState()
+        self.room=DelayedState()
+        self.window=DelayedState()
+        self.proximity=DelayedState()
+        self.absent_since=None
+
+    def state(self,key):
+        return self.z.hass.states.get(self.o.get(key)) if self.o.get(key) else None
+
+    def boolean(self,entity):
+        value=self.z._state(entity)
+        return {"on":True,"active":True,"off":False,"idle":False,"paused":False}.get(value)
+
+    def temperature(self,key,default):
+        state=self.state(key)
+        if not self.o.get(key):
+            return default
+        if state is None:
+            return None
+        value=finite_number(state.state)
+        unit=state.attributes.get("unit_of_measurement")
+        if value is None or unit not in (UnitOfTemperature.CELSIUS,UnitOfTemperature.FAHRENHEIT,UnitOfTemperature.KELVIN):
+            return None
+        return TemperatureConverter.convert(value,unit,UnitOfTemperature.CELSIUS)
+
+    def schedule(self):
+        ids=self.o["schedule_entities"]
+        if not ids:
+            return None
+        states={e:self.z._state(e) for e in ids}
+        names={e:getattr(self.z.hass.states.get(e),"name",e) for e in ids}
+        choice=self.z._state(self.o["schedule_selector_entity"]) if self.o.get("schedule_selector_entity") else None
+        return select_schedule(ids,states,names,choice)
+
+    def evaluate(self,now,windows):
+        o=self.o
+        people=[True if self.z._state(e)=="home" else None if self.z._state(e) in ("unknown","unavailable","") else False for e in o["presence_entities"]]
+        if o.get("guest_entity"):
+            people.append(self.boolean(o["guest_entity"]))
+        if o.get("proximity_distance_entity") or o.get("proximity_direction_entity"):
+            s=self.state("proximity_distance_entity")
+            d=self.state("proximity_direction_entity")
+            distance=finite_number(s.state) if s else None
+            unit=s.attributes.get("unit_of_measurement") if s else None
+            factor={"m":0.001,"km":1,"mi":1.609344,"ft":0.0003048}.get(unit)
+            near=proximity_home(distance*factor if distance is not None and factor else None,d.state if d else None,o["proximity_distance_km"])
+            people.append(self.proximity.update(near,now,o["proximity_seconds"],0))
+        home=self.presence.update(aggregate(people),now,o["presence_on_seconds"],o["presence_off_seconds"]) if people else True
+        if o["room_presence_entities"]:
+            room=self.room.update(aggregate([self.boolean(e) for e in o["room_presence_entities"]]),now,o["presence_on_seconds"],o["presence_off_seconds"])
+            if o.get("room_presence_schedule"):
+                gate=self.boolean(o["room_presence_schedule"])
+                room=room if gate is True else False if gate is False else None
+            if home is True:
+                home=room
+        if home is False:
+            if self.absent_since is None:
+                self.absent_since=now
+        else:
+            self.absent_since=None
+        if windows:
+            raw=aggregate([{"on":True,"off":False}.get(v) for v in windows])
+            # An unknown physical sensor cannot be masked by a closed reading.
+            win=self.window.update(raw,now,o["window_on_seconds"],o["window_off_seconds"])
+            window_states=("on" if win is True else "off" if win is False else "unknown",)
+        else:
+            window_states=()
+        party=aggregate([self.boolean(e) for e in o["party_entities"]])
+        forced_eco=aggregate([self.boolean(e) for e in o["force_eco_entities"]])
+        return home,window_states,party,forced_eco
