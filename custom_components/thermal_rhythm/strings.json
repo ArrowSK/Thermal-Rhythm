@@ -1,0 +1,34 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Create an observation zone",
+        "description": "Development preview: observes an existing climate entity and calculates a reference setpoint. It never changes equipment.",
+        "data": {
+          "climate_entity": "Climate entity",
+          "reference_temperature_c": "Reference temperature (°C)"
+        }
+      }
+    },
+    "error": {
+      "invalid_climate": "Select an existing climate entity.",
+      "invalid_temperature": "Enter a finite temperature between 5 and 40 °C."
+    },
+    "abort": {
+      "already_configured": "This climate entity is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Observation settings",
+        "data": {
+          "reference_temperature_c": "Reference temperature (°C)"
+        }
+      }
+    },
+    "error": {
+      "invalid_temperature": "Enter a finite temperature between 5 and 40 °C."
+    }
+  }
+}

@@ -1,0 +1,19 @@
+# Roadmap
+
+Each milestone must pass its own tests before advancing. No production installation before v1.0.
+
+- [ ] v0.1 — Integration foundation, pure decision engine, read-only observation, native Marketplace metadata, config flow, tests and CI.
+- [ ] v0.2 — Heating control: comfort/eco, schedules, presence, overrides, safe ownership, windows and seasonal behavior.
+- [ ] v0.3 — Adaptive temperature curves, dynamic wake/bedtime, Pet Guard lower/upper boundaries, independent temperature monitoring and safety.
+- [ ] v0.4 — Optional cooling, heat/cool coordination, deadband, compressor protections, Device Profiles and IR assumptions.
+- [ ] v0.5 — Version-pinned AHC parity matrix and remaining functionality: proximity, guest/party/force modes, calibration, responsive mode, valve positioning/maintenance, frost protection, custom actions; adapters, migration and rollback.
+- [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility.
+- [ ] v0.7 — Integration tests against HA, device simulation, failure handling, multi-zone coordination, compatibility and update/migration tests.
+- [ ] v0.8 — Documentation, security, localization, performance, release validation, review.
+- [ ] v0.9 — Isolated release-candidate testing and regression/rollback acceptance; no production installation.
+- [ ] v1.0 — First approved installation (Observe only initially), native updates, public release and Marketplace catalog submission after acceptance.
+- [ ] v2.x — Thermal inertia, forecasts, energy and tariff optimization.
+
+## v0.1 acceptance
+
+Code review, unit tests, HA import smoke check, Hassfest and Marketplace/HACS validation. Passing checks must be verified, not assumed. Catalog admission and a live HA integration test are not part of this milestone.
