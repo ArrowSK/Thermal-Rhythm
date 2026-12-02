@@ -31,12 +31,12 @@ Thermal Rhythm helps your home follow a comfortable daily temperature routine. I
 
 - Adjusts recommended temperatures for the time of day, household presence and selected schedules.
 - Supports gradual morning and evening temperature transitions, including external wake-up and bedtime helpers.
-- Lets verified manual thermostat adjustments expire automatically, without permanently changing the schedule.
+- Lets verified manual thermostat adjustments and guarded heating/cooling target requests expire automatically, without permanently changing the schedule.
 - Provides optional protected temperatures for pets, independent temperature monitoring and equipment-failure alerts.
 - Coordinates supported heating and cooling equipment, with verified independent activity feedback and changeover protection.
 - Offers optional backup climate equipment, circulation fans, and advanced radiator control under additional safety conditions.
 
-The household-facing **Climate Control** dashboard is separate from the administrator's configuration panel. Routine operation does not send push notifications. Selected Companion App and Telegram destinations can receive confirmed incidents.
+The household-facing **Climate Control** dashboard is separate from the administrator's configuration panel. Routine operation does not send push notifications. Selected Companion App and Telegram destinations can receive confirmed incidents, with individual preferences and optional grouping of related noncritical alerts.
 
 ## Documentation
 

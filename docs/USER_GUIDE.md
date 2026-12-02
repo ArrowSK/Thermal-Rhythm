@@ -15,9 +15,9 @@ The separate Thermal Rhythm administrator panel is for setting schedules and con
 
 ## I feel too cold or too warm
 
-In an active, verified heating-only zone, use the temperature dial on Overview. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
+In a simple active, verified heating-only zone, use the temperature dial on Overview. In a coordinated heating or cooling zone, use **Temporary heating target** or **Temporary cooling target** where available. These request a temperature, not an appliance mode. The system can wait for safe conditions before applying it. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
 
-These are configurable defaults, and the feature is off until configured. The dial is not shown in every equipment mode. If it is absent, ask the administrator; direct equipment controls are not the same as a temporary adaptive adjustment.
+These are configurable defaults, and the feature is off until configured. Temperature controls are not available in every equipment configuration. They can become unavailable if automatic control is paused, an equipment command is awaiting confirmation, or protection is active. If the control is missing or a request is rejected, check the room status or ask the administrator. Direct equipment controls are not the same as a temporary adaptive adjustment.
 
 Use **Resume schedule** to cancel a configured hold. It does not turn automatic control back on if it is paused.
 

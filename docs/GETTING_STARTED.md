@@ -24,11 +24,11 @@ Choose Create / open Climate Control dashboard. This generates a separate native
 
 In the integration's options, choose a focused section. Use Comfort & daily rhythm for temperature settings and verified manual holds; Household & presence for people; Protection & ventilation for Pet Guard and windows; Intelligent notifications for existing destinations. The settings guide explains the remaining advanced sections.
 
-Start without backup heating, native valve commands, cooling coordination or fan automation unless you have verified the additional equipment requirements. A sensor state or successful service call alone is not proof of safe physical operation.
+Start without backup heating, native valve commands, cooling coordination or fan automation unless you have verified the additional equipment requirements. Enable optional activation thresholds only if you need restrictions separate from ordinary temperature targets. Select private notification destinations first, then optionally assign individual alert preferences and combine related noncritical alerts. A sensor state or successful service call alone is not proof of safe physical operation.
 
 ## 5. Only after explicit activation approval
 
-Compare recommendations against a full representative day and relevant away/sleep/window cases. Verify temperature changes at the appliance. Resolve competing writers, keep an export for rollback, and check the independent fallback. Select Standalone only if it is appropriate. For heating-only the thermostat must already be in heat mode. Confirm that the global switch is enabled and explicitly arm the zone. Check the first command and its feedback. If something is wrong, pause; inspect the native equipment and follow the migration rollback procedure.
+Compare recommendations against a full representative day and relevant away/sleep/window cases. Verify temperature changes at the appliance. Resolve competing writers, keep an export for rollback, and check the independent fallback. Select Standalone only if it is appropriate. For ordinary setpoint-only heating the thermostat must already be in heat mode. Verified coordinated heating demand uses the existing safe changeover and activity checks. Confirm that the global switch is enabled and explicitly arm the zone. Check the first command and its feedback. If something is wrong, pause; inspect the native equipment and follow the migration rollback procedure.
 
 Compatibility mode keeps the existing controller and requires its verified target interface instead. Do not turn off a controller that you intend to retain in Compatibility. See [compatibility](COMPATIBILITY.md).
 
