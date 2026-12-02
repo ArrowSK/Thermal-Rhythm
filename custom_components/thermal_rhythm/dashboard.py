@@ -43,6 +43,11 @@ def dashboard_spec(hass):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
                 {"condition":"state","entity":control,"state":"on"},{"condition":"state","entity":z.source,"state":"heat"}],
                 "card":{"type":"thermostat","entity":z.source,"name":entry.title+" — adjust temperature","show_current_as_primary":True}} if available(control) else {"type":"markdown","content":"Automatic temperature adjustments are not available until this room is configured."})
+        elif z.coordinator and any(entity("number","temporary_target_"+role) for role in ("heat","cool")):
+            controls=[row(e,n) for e,n in ((entity("number","temporary_target_heat"),"Temporary heating target"),
+                (entity("number","temporary_target_cool"),"Temporary cooling target")) if available(e)]
+            if controls:
+                overview.append({"type":"entities","title":entry.title+" — adjust temperature","show_header_toggle":False,"entities":controls})
         elif available(z.source):
             overview.append({"type":"markdown","content":"Use Equipment for native thermostat adjustments. Temporary adaptive holds require verified manual control."})
         if rows:

@@ -1229,3 +1229,32 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["reason"],"frost_after_absence")
         self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
         call.assert_not_awaited()
+
+    async def test_native_hold_requests_follow_coordinator_and_never_dispatch_directly(self):
+        c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,manual_override_verified=True)
+        states["sensor.room"]=self.room("21")
+        states["climate.test"]=unit("heat",22)
+        self.assertFalse(await c.manual.request_target("heat",24))
+        self.assertTrue(c.arm())
+        self.assertTrue(await c.manual.request_target("heat",24))
+        call.assert_not_awaited()
+        self.assertEqual(c.manual.hold.target,24)
+        self.assertFalse(await c.manual.request_target("heat",41))
+        self.assertEqual(c.manual.hold.target,24)
+        await c._evaluate()
+        self.assertEqual(c.attrs["heating_targets"]["climate.test"],24)
+        self.assertGreaterEqual(c.attrs["cooling_targets"]["climate.ac"],26)
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        c.pause_master()
+        self.assertFalse(await c.manual.request_target("cool",25))
+        self.assertIsNone(c.manual.hold.role)
+
+    async def test_native_cooling_hold_accepts_only_consistent_physical_evidence(self):
+        c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,manual_override_verified=True)
+        states["climate.ac"]=unit("cool",25)
+        self.assertTrue(c.arm())
+        self.assertTrue(await c.manual.request_target("cool",24))
+        call.assert_not_awaited()
+        states.pop("binary_sensor.heat_active")
+        self.assertFalse(await c.manual.request_target("cool",23))
+        self.assertEqual(c.manual.hold.target,24)

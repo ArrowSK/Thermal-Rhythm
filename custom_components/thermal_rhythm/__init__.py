@@ -27,6 +27,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(hass.data[KEY].add(controller))
     entry.async_on_unload(controller.stop)
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+    if controller.manual.request_entity("heat") or controller.manual.request_entity("cool"):
+        platforms.append(Platform.NUMBER)
     if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
         platforms.append(Platform.SWITCH)
 
@@ -44,6 +46,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     controller = entry.runtime_data
     controller.disarm()
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+    if controller.manual.request_entity("heat") or controller.manual.request_entity("cool"):
+        platforms.append(Platform.NUMBER)
     if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
         platforms.append(Platform.SWITCH)
 

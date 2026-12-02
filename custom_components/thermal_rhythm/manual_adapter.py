@@ -1,5 +1,7 @@
 """HA setpoint override adapter. Never arms equipment or calls an actuator."""
 import logging
+from copy import deepcopy
+from time import monotonic
 from datetime import time, timedelta
 from homeassistant.const import UnitOfTemperature
 from homeassistant.util import dt as dt_util
@@ -92,6 +94,12 @@ class ManualControl:
         lo,hi=map(finite_number,(state.attributes.get("min_temp"),state.attributes.get("max_temp")))
         if lo is None or hi is None or not lo<=observed<=hi:
             return False
+        accepted=self._begin(self.hold,role,value,entity or self.z.source)
+        if accepted:
+            self.entity=entity or self.z.source
+        return accepted
+
+    def _begin(self,hold,role,value,entity):
         local=dt_util.now()
         bed=self._anchors("bed_entity","bed_time",local)
         wake=self._anchors("wake_entity","wake_time",local)
@@ -106,12 +114,74 @@ class ManualControl:
                     break
         try:
             end=expiry(local,self.o["manual_override_policy"],self.o["manual_override_minutes"],bed,periods,time.fromisoformat(self.o["manual_override_reset_time"]))
-            accepted=self.hold.begin(role,value,local.timestamp(),end,self.o["manual_override_return_minutes"])
-            if accepted:
-                self.entity=entity or self.z.source
-            return accepted
+            return hold.begin(role,value,local.timestamp(),end,self.o["manual_override_return_minutes"])
         except (ValueError,TypeError,OverflowError):
             return False
+
+    def request_entity(self,role):
+        """One primary device per role; shared room inputs remain read-only."""
+        scope=self.z.coordinator
+        if not self.enabled or not scope:
+            return None
+        devices=[entity for entity,roles in scope.primary_roles.items() if role in roles]
+        return devices[0] if len(devices)==1 else None
+
+    def request_available(self,role):
+        scope=self.z.coordinator
+        return bool(self.request_entity(role) and self.z.dispatch_permitted
+            and scope.machine.armed and not scope.machine.pending and not scope.machine.stopping_role
+            and not scope.profile_pending and not scope.failover.selected and scope.failover.phase=="normal"
+            and self.hold.status!="paused")
+
+    async def request_target(self,role,observed):
+        """Native HA number request changes policy only, never dispatches a service."""
+        z=self.z
+        async with z.lock:
+            entity=self.request_entity(role)
+            if not self.request_available(role):
+                return False
+            scope=z.coordinator
+            now=monotonic()
+            state=z.hass.states.get(z.source)
+            z._environment(state)
+            plan=z._policy(apply_rhythm=self.o["equipment_mode"]!="cooling")
+            monitor=z._monitor()
+            if not self.permitted(plan,monitor) or not scope.eligible():
+                return False
+            season,heat,cool=scope._season()
+            if season=="unknown" or not (heat if role=="heat" else cool):
+                return False
+            states=scope.states()
+            machine=scope.machine
+            proof=scope.proof(now)
+            active={s.mode for s in states.values() if s.mode!="off"}
+            if (not machine._valid(states,scope.roles) or set(states)!=set(machine.baseline)
+                    or any(not machine._same_state(s,machine.baseline[e]) for e,s in states.items())
+                    or set(proof)!=set().union(*scope.roles.values())
+                    or any(v[0] for r,v in proof.items() if r not in active)
+                    or any(s.mode=="off" and s.action in ("heating","cooling","drying") for s in states.values())):
+                return False
+            if not z.health.power_ready or any(z.health.failed(r) for r in proof):
+                return False
+            value=self.celsius(observed)
+            native=z.hass.states.get(entity)
+            lo,hi=map(finite_number,(native.attributes.get("min_temp"),native.attributes.get("max_temp"))) if native else (None,None)
+            lower=self.o["protected_min_c"] if self.o["pet_guard"] else 5
+            upper=self.o["protected_max_c"] if self.o["pet_guard"] else 40
+            if value is None or not lower<=value<=upper or lo is None or hi is None or not lo<=observed<=hi:
+                return False
+            if scope._target(entity,value,lower,upper).target is None:
+                return False
+            candidate=deepcopy(self.hold)
+            if not self._begin(candidate,role,value,entity):
+                return False
+            if not scope.calculate(plan,monitor,override=candidate)[3]:
+                return False
+            self.hold=candidate
+            self.entity=entity
+            await self.save()
+        z.request()
+        return True
 
     def reconcile_arm(self,state):
         """After restart/reload, never reapply a stale or changed hold on explicit arm."""

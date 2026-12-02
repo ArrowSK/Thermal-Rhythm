@@ -282,3 +282,16 @@ async def test_saved_master_pause_can_be_read_from_storage(hass:HomeAssistant):
     assert not loaded.enabled
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_guarded_number_entity_registered_but_unavailable_disarmed(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"cooling",
+        "manual_override_enabled":True,"manual_override_verified":True})
+    await setup_zone(hass,e)
+    number=entity(hass,e,"number","temporary_target_cool")
+    assert number
+    assert hass.states.get(number).state=="unavailable"
+    assert not await e.runtime_data.manual.request_target("cool",24)
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)

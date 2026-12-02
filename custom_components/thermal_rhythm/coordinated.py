@@ -208,7 +208,7 @@ class CoordinatedScope:
             lower=lower if self.o["pet_guard"] else None,upper=upper if self.o["pet_guard"] else None,
             ventilating=plan.reason in ("window_open","suspected_ventilation") and self.o["window_open_action"]!="setback")
 
-    def calculate(self,plan,monitor):
+    def calculate(self,plan,monitor,*,override=None):
         o=self.o
         season,allow_heat,allow_cool=self._season()
         roles=set().union(*self.roles.values())
@@ -218,9 +218,13 @@ class CoordinatedScope:
         upper=o["protected_max_c"] if o["pet_guard"] else 40
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
+        manual=self.zone.manual
+        hold=override if override is not None else manual.hold
         if self.machine.armed and not self.failover.selected:
-            h=self.zone.manual.target("heat",h,plan,monitor)
-            c=self.zone.manual.target("cool",c,plan,monitor)
+            allowed=manual.permitted(plan,monitor)
+            stamp=dt_util.utcnow().timestamp()
+            h=hold.apply("heat",h,stamp,allowed)
+            c=hold.apply("cool",c,stamp,allowed)
         if self.failover.selected=="heat":
             h=essential_target("heat",h,o["backup_heat_target_c"],lower,upper)
         elif self.failover.selected=="cool":
@@ -239,14 +243,13 @@ class CoordinatedScope:
         cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
         # A temporary manual target may move the opposite comfort boundary,
         # but never outside protection or across the rounded deadband.
-        manual=self.zone.manual
         if (self.machine.armed and not self.failover.selected and heat_enabled and cool_enabled
-                and manual.hold.status in ("holding","returning") and manual.permitted(plan,monitor)):
-            if manual.hold.role=="heat" and heat is not None and cool is not None:
+                and hold.status in ("holding","returning") and manual.permitted(plan,monitor)):
+            if hold.role=="heat" and heat is not None and cool is not None:
                 cool_targets={e:self._target(e,c,max(lower,heat+o["hvac_deadband_c"]),upper)
                     .target for e,rs in self.roles.items() if "cool" in rs}
                 cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
-            elif manual.hold.role=="cool" and cool is not None and heat is not None:
+            elif hold.role=="cool" and cool is not None and heat is not None:
                 heat_targets={e:self._target(e,h,lower,min(upper,cool-o["hvac_deadband_c"]))
                     .target for e,rs in self.roles.items() if "heat" in rs}
                 heat=max(map(celsius,heat_targets.values())) if heat_targets and None not in heat_targets.values() else None
