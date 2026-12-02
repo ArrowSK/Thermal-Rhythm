@@ -27,7 +27,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 
 | Setting | Initial value |
 |---|---|
-| Control mode | MODE_OBSERVE |
+| Control mode | Observe |
 | Equipment configuration (heating / cooling / combined / reversible) | heating |
 | Additional space-heating devices in this shared scope | None |
 | Additional cooling devices in this shared scope | None |
@@ -75,9 +75,9 @@ Choose ordinary temperature targets and schedule. Heating Eco is normally lower;
 | Weekly adjustments (JSON rules, days 0=Monday to 6=Sunday; time, comfort and/or eco; optional) | No rules |
 | Accept temporary manual thermostat changes | Off |
 | I verified the selected thermostat reports deliberate setpoint changes reliably and competing writers are disabled | Off |
-| Override expiry (duration or bedtime / duration / bedtime / next fixed period / nightly / permanent) | duration_or_bed |
-| Temporary hold duration (minutes) | 180 |
-| Gradual return duration (minutes; 0 = immediate) | 30 |
+| When a temporary temperature hold ends | duration_or_bed |
+| Maximum temporary hold duration (minutes) | 180 |
+| Gradual return to the schedule (minutes; 0 = immediate) | 30 |
 | Nightly reset local time | 00:00:00 |
 | Cancel temporary hold when everyone leaves | On |
 
@@ -97,8 +97,8 @@ Use people or trackers to establish household presence. Room presence and proxim
 | Force Eco switches | None |
 | Force elevated heating target input (optional) | Not selected |
 | Maximum requested heating target (°C), still protected | 25.0 |
-| Arrival / room presence delay (seconds) | 0 |
-| Departure / room absence delay (seconds) | 0 |
+| Household arrival delay (seconds) | 0 |
+| Household departure delay (seconds) | 0 |
 | Room presence activation delay (seconds) | 0 |
 | Room absence delay (seconds) | 0 |
 | Proximity distance sensor | Not selected |
@@ -144,7 +144,7 @@ For coordinated cooling/heating, verify independent activity feedback, safe shut
 | Setting | Initial value |
 |---|---|
 | Season policy (auto / heating / cooling / year-round) | auto |
-| Season gate (legacy helper / automatic — ignore optional legacy Winter Mode helper) | legacy |
+| Season control: use the existing Winter Mode helper, or ignore it | legacy |
 | Outdoor heating preference below (°C) | 15.0 |
 | Outdoor cooling preference above (°C) | 22.0 |
 | Maximum outdoor sensor age (minutes) | 120 |

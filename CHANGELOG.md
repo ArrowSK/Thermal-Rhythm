@@ -6,7 +6,8 @@
 - Document data handling, trust boundaries, disclosure and release acceptance.
 - Reject duplicate JSON keys and nonfinite constants during AHC import; add runtime curve editor rejection and permission tests.
 - Preserve all existing control engines, entity identities, dashboards and safety rules.
-- Further performance, localization, physical and release acceptance checks remain outstanding.
+- Add reproducible pure-engine benchmark, documentation/183-setting coverage and English-label consistency checks. Clarify household delay, seasonal and manual hold terminology.
+- Actual Pi performance, additional language translations, full security and physical acceptance remain outstanding.
 
 ## 0.7.0 — Reliability and household usability (unreleased)
 
