@@ -973,6 +973,24 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("sensor.target_renamed",rows)
         call.assert_not_awaited()
 
+    async def test_dashboard_includes_only_configured_equipment_once(self):
+        from custom_components.thermal_rhythm.dashboard import dashboard_spec
+        c,states,call=self.make("observe",equipment_mode="combined",
+            additional_cooling_entities=["climate.ac"])
+        c.entry.domain="thermal_rhythm"
+        c.entry.runtime_data=c
+        c.hass.config_entries=SimpleNamespace(async_entries=lambda _: [c.entry])
+        c.hass.data["thermal_rhythm_master"].entity=SimpleNamespace(entity_id="switch.master")
+        states["climate.ac"]=climate(mode="off")
+        states["climate.unrelated"]=climate(mode="off")
+        registry=SimpleNamespace(async_get_entity_id=lambda *args:None)
+        with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
+            spec=dashboard_spec(c.hass)
+        cards=spec["views"][3]["cards"]
+        equipment=[card["entity"] for card in cards if card["type"]=="thermostat"]
+        self.assertEqual(equipment,["climate.test","climate.ac"])
+        call.assert_not_awaited()
+
     async def test_notification_failure_does_not_disarm_or_retry(self):
         c,states,call=self.make("standalone",pet_guard=True,room_temperature_entity="sensor.room",
             incident_breach_seconds=0,incident_mobile_services=["mobile_app_test"])
