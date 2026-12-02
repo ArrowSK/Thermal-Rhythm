@@ -948,3 +948,46 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(call.await_count,2)
             self.assertEqual(c.incidents.incident.severity,"normal")
             self.assertEqual(len(c.incidents.history),1)
+
+    async def test_dashboard_generator_uses_registry_ids_and_no_storage_write(self):
+        from custom_components.thermal_rhythm.dashboard import dashboard_spec
+        c,states,call=self.make("standalone",room_temperature_entity="sensor.room")
+        c.entry.domain="thermal_rhythm"
+        c.entry.runtime_data=c
+        c.hass.config_entries=SimpleNamespace(async_entries=lambda _: [c.entry])
+        c.hass.data["thermal_rhythm_master"].entity=SimpleNamespace(entity_id="switch.master_renamed")
+        ids={("switch","test_entry_heating_control"):"switch.zone_renamed",
+            ("sensor","test_entry_recommended_temperature"):"sensor.target_renamed",
+            ("sensor","test_entry_incident"):"sensor.incident_renamed"}
+        for entity in ids.values():
+            states[entity]=SimpleNamespace(state="on")
+        states["sensor.room"]=self.room("21")
+        registry=SimpleNamespace(async_get_entity_id=lambda domain,platform,unique_id:ids.get((domain,unique_id)))
+        with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
+            spec=dashboard_spec(c.hass)
+            self.assertEqual(spec,dashboard_spec(c.hass))
+        self.assertEqual(spec["views"][0]["cards"][1]["entities"],["switch.master_renamed"])
+        self.assertIn("switch.zone_renamed",spec["views"][0]["cards"][2]["entities"])
+        self.assertIn("sensor.target_renamed",spec["views"][0]["cards"][2]["entities"])
+        call.assert_not_awaited()
+
+    async def test_notification_failure_does_not_disarm_or_retry(self):
+        c,states,call=self.make("standalone",pet_guard=True,room_temperature_entity="sensor.room",
+            incident_breach_seconds=0,incident_mobile_services=["mobile_app_test"])
+        states["sensor.room"]=self.room("18")
+        states["climate.test"]=climate(22)
+        self.assertTrue(c.arm())
+        c.incidents.store=SimpleNamespace(async_save=AsyncMock())
+        c.hass.services.has_service=lambda d,s: True
+        c.incidents.quiet=lambda _:False
+        with patch.object(c.incidents,"local"):
+            await c._evaluate()
+            call.reset_mock()
+            call.side_effect=RuntimeError("test notification transport failure")
+            c.incidents.latest=(dict(c.attrs),c.monitor)
+            await c.incidents.run()
+            self.assertTrue(c.guard.armed)
+            self.assertEqual(c.incidents.delivery_status["mobile:mobile_app_test"],"failed_or_uncertain")
+            c.incidents.latest=(dict(c.attrs),c.monitor)
+            await c.incidents.run()
+            call.assert_awaited_once()

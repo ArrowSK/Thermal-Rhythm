@@ -71,3 +71,18 @@ class IncidentTests(unittest.TestCase):
         self.assertEqual(assess({"resilience_reason":"physical_activity_conflict"},missing,opts),("critical","physical_activity_conflict",0))
         self.assertEqual(assess({},low,{**DEFAULTS,"temperature_notifications":True}),("warning","too_cold",120))
         self.assertEqual(assess({"resilience_severity":"warning","resilience_reason":"startup_grace"},normal,DEFAULTS),("normal","normal",0))
+
+    def test_new_critical_cause_overrides_ack_but_not_flapping(self):
+        i=Incident()
+        i.update(0,"critical","too_cold")
+        i.record("m",0,"alert")
+        i.acknowledge()
+        i.update(10,"critical","physical_activity_conflict")
+        self.assertEqual(i.due("m",10,"warning",True,True),"alert")
+        i.record("m",10,"alert")
+        i.acknowledge()
+        i.update(11,"critical","too_cold")
+        self.assertIsNone(i.due("m",11,"warning",True,True))
+        self.assertEqual(assess({"resilience_reason":"physical_activity_conflict"},
+            SimpleNamespace(status="too_cold",temperature_c=19),{**DEFAULTS,"pet_guard":True}),
+            ("critical","physical_activity_conflict",0))

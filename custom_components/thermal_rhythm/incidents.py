@@ -13,6 +13,7 @@ class Incident:
     opened:float=0
     candidate_since:float|None=None
     candidate:str=""
+    candidate_reason:str=""
     clear_since:float|None=None
     acknowledged:int=0
     snooze_until:float=0
@@ -21,12 +22,14 @@ class Incident:
     revision:int=0
     peak_severity:str="normal"
     last_reason:str="normal"
+    critical_reasons:list=field(default_factory=list)
 
     def update(self,now,severity,reason,delay=0,recovery_delay=300):
         if severity not in RANK:
             raise ValueError("invalid severity")
         if severity=="normal":
             self.candidate=""
+            self.candidate_reason=""
             self.candidate_since=None
             if self.severity=="normal":
                 return
@@ -41,12 +44,14 @@ class Incident:
         if self.recovery:
             # Close the previous episode before opening a fresh one.
             self.reset()
-        if self.candidate!=severity:
+        if self.candidate!=severity or self.candidate_reason!=reason:
             self.candidate=severity
+            self.candidate_reason=reason
             self.candidate_since=now
         old_rank=RANK[self.severity]
         new_rank=RANK[severity]
-        if new_rank>old_rank and now-self.candidate_since<delay:
+        new_critical=severity=="critical" and reason not in self.critical_reasons
+        if (new_rank>old_rank or new_critical) and now-self.candidate_since<delay:
             return
         if 0<new_rank<old_rank and now-self.candidate_since<recovery_delay:
             return
@@ -58,10 +63,12 @@ class Incident:
             self.deliveries={}
             self.acknowledged=0
             self.snooze_until=0
-        if new_rank>old_rank:
+        if new_rank>old_rank or new_critical:
             self.revision+=1
             self.acknowledged=0
             self.snooze_until=0
+        if severity=="critical" and new_critical:
+            self.critical_reasons=(self.critical_reasons+[reason])[-16:]
         self.severity=severity
         self.reason=reason
         self.last_reason=reason
@@ -125,7 +132,7 @@ class Incident:
             for n in (obj.opened,obj.snooze_until,obj.clear_since,obj.candidate_since):
                 if n is not None and (not isinstance(n,(int,float)) or not isfinite(n) or n<0):
                     raise ValueError()
-            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool or type(obj.revision) is not int or obj.revision<0 or obj.peak_severity not in RANK or not isinstance(obj.last_reason,str):
+            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool or type(obj.revision) is not int or obj.revision<0 or obj.peak_severity not in RANK or not isinstance(obj.last_reason,str) or not isinstance(obj.candidate_reason,str) or not isinstance(obj.critical_reasons,list) or len(obj.critical_reasons)>16 or any(not isinstance(r,str) for r in obj.critical_reasons):
                 raise ValueError()
             if not isinstance(obj.deliveries,dict) or len(obj.deliveries)>100:
                 raise ValueError()
@@ -141,6 +148,8 @@ def assess(attrs,monitor,options):
     reason=attrs.get("resilience_reason","normal")
     health=attrs.get("resilience_severity","normal")
     status=monitor.status
+    if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
+        return "critical",reason,0
     if (options["pet_guard"] or options["temperature_notifications"]) and status in ("too_cold","too_hot"):
         value=monitor.temperature_c
         boundary=options["protected_min_c"] if status=="too_cold" else options["protected_max_c"]
@@ -148,8 +157,6 @@ def assess(attrs,monitor,options):
     details=attrs.get("equipment_health",{})
     if any(v.get("reason")=="lockout" for v in details.values()):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0
-    if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
-        return "critical",reason,0
     if health in ("critical","emergency"):
         return "critical",reason,0
     if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"]):

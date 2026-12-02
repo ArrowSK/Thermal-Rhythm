@@ -36,6 +36,7 @@ class IncidentAdapter:
             if isinstance(value,dict):
                 self.incident=Incident.load(value.get("incident"))
                 self.incident.candidate=""
+                self.incident.candidate_reason=""
                 self.incident.candidate_since=None
                 self.incident.clear_since=None
                 self.last_digest=value.get("last_digest","")
@@ -131,7 +132,7 @@ class IncidentAdapter:
                 f"{self.z.entry.title}: {i.reason.replace('_',' ')}. Check the Climate Control dashboard.",
                 title="Thermal Rhythm — "+i.severity,notification_id=nid)
 
-    async def send(self,key,target,kind,monitor):
+    async def send(self,key,target,kind,monitor,attrs=None):
         i=self.incident
         title="Thermal Rhythm — "+("recovered" if kind=="recovery" else i.severity)
         reason=i.reason.replace("_"," ")
@@ -139,6 +140,18 @@ class IncidentAdapter:
         msg=f"{self.z.entry.title}: {reason}.{temp} Check Climate Control for current equipment status."
         if self.o["pet_guard"]:
             msg+=f" Protected range {self.o['protected_min_c']}–{self.o['protected_max_c']} °C."
+        if attrs and kind not in ("recovery","digest","test"):
+            faults=[f"{role.replace('_',' ')}: {v.get('reason','unknown').replace('_',' ')}" for role,v in attrs.get("equipment_health",{}).items() if v.get("state") in ("failed","suspect")]
+            if faults:
+                msg+=" Equipment: "+"; ".join(faults[:4])+"."
+            power=attrs.get("power_status")
+            if power not in (None,"not_configured","power_ready"):
+                msg+=" Mains: "+power.replace("_"," ")+"."
+            phase=attrs.get("failover_phase")
+            if phase not in (None,"normal"):
+                msg+=" Backup: "+phase.replace("_"," ")+"."
+            if i.severity=="critical":
+                msg+=" Verify equipment and arrange local assistance if remote recovery is unavailable."
         if kind=="test":
             title="Thermal Rhythm — notification test"
             msg="This is a test of the selected notification channel. No equipment command was issued."
@@ -160,12 +173,12 @@ class IncidentAdapter:
             self.delivery_status[key]="failed_or_uncertain"
             _LOGGER.warning("Thermal Rhythm notification delivery failed or uncertain (%s)",key.split(":")[0])
 
-    async def send_batch(self,batch,monitor):
+    async def send_batch(self,batch,monitor,attrs=None):
         semaphore=asyncio.Semaphore(5)
         async def send_one(key,target,kind):
             async with semaphore:
                 if not self.z.closed:
-                    await self.send(key,target,kind,monitor)
+                    await self.send(key,target,kind,monitor,attrs)
         await asyncio.gather(*(send_one(*item) for item in batch))
 
     async def test(self):
@@ -209,7 +222,7 @@ class IncidentAdapter:
                             batch.append((key,target,kind))
                         # Persist all attempts before dispatch; no blind retries. Concurrent bounded send.
                         if batch and await self.persist():
-                            await self.send_batch(batch,monitor)
+                            await self.send_batch(batch,monitor,attrs)
                         day=local.date().isoformat()
                         if self.o["incident_digest"] and local.hour==8 and self.last_digest!=day and not self.quiet(local):
                             self.last_digest=day
