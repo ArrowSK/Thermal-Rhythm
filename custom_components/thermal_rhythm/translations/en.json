@@ -150,7 +150,28 @@
           "dynamic_fallback": "Use configured static/fallback temperature if dynamic input is unavailable",
           "comfort_fallback_entity": "Fallback Comfort temperature source",
           "eco_fallback_entity": "Fallback Eco temperature source",
-          "custom_enable_entity": "Reviewed external condition (on = enable)"
+          "custom_enable_entity": "Reviewed external condition (on = enable)",
+          "dependency_review_confirmed": "I reviewed discovered and indirect external dependencies; no competing writer",
+          "compatibility_controller": "Existing controller (generic / AHC / Better Thermostat / Versatile Thermostat)",
+          "calibration_mode": "Thermostat calibration (off / generic target compensation / native offset)",
+          "calibration_verified": "I verified the native offset belongs to this TRV, sign, units, corrected temperature reporting and native safety",
+          "calibration_entity": "Native TRV offset number entity (°C or K difference)",
+          "calibration_limit_c": "Maximum absolute calibration offset (°C)",
+          "calibration_threshold_c": "Minimum temperature error (°C)",
+          "calibration_sign": "Offset sign (1 = increases reported temperature, -1 = decreases)",
+          "calibration_interval_minutes": "Minimum calibration interval (minutes)",
+          "valve_curve": "Advisory valve curve (off / linear / optimistic / pessimistic)",
+          "valve_full_difference_c": "Temperature deficit for maximum valve recommendation (°C)",
+          "valve_max_percent": "Maximum recommended valve opening (%)",
+          "valve_step_percent": "Valve recommendation step (%)",
+          "maintenance_enabled": "Weekly valve maintenance reminder (no actuation)",
+          "maintenance_weekday": "Maintenance weekday (0 Monday – 6 Sunday)",
+          "maintenance_time": "Maintenance reminder time",
+          "away_schedule_offset": "Apply offset during scheduled household absence",
+          "away_room_offset": "Apply offset during room absence",
+          "away_room_ignore_people": "Allow room-away offset even when nobody is home",
+          "force_max_entity": "Force elevated heating target input (optional)",
+          "force_max_temperature_c": "Maximum requested heating target (°C), still protected"
         }
       },
       "import_ahc": {
@@ -211,7 +232,9 @@
       "proximity_pair_required": "Select both distance and direction sensors.",
       "invalid_ahc_json": "Enter valid AHC YAML or JSON without aliases, anchors or tags.",
       "invalid_adjustments": "Enter valid declarative weekly rules with local time, days and temperature.",
-      "migration_review_required": "Review all migration differences before enabling active control."
+      "migration_review_required": "Review all migration differences before enabling active control.",
+      "calibration_heating_only": "Calibration is limited to heating-only without backups; native calibration is not allowed in Compatibility Mode.",
+      "calibration_verification": "Select and verify the actual native offset entity."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot."

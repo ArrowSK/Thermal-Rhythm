@@ -2,9 +2,9 @@
 import asyncio
 from homeassistant.const import UnitOfTemperature
 from homeassistant.util.unit_conversion import TemperatureConverter
-from .engine import finite_number, reference_target
+from .engine import finite_number
 from .heating import CommandGuard
-from .trv import calibration_offset, compensated_target, valve_target, maintenance_due
+from .trv import calibration_offset, valve_target, maintenance_due
 
 class TRVAdapter:
     def __init__(self,zone):
@@ -45,7 +45,7 @@ class TRVAdapter:
         if self.o["calibration_mode"]!="native":
             return True
         state=self._number()
-        if not self.o["calibration_verified"] or state is None:
+        if not self.o["calibration_verified"] or state is None or not self.o.get("room_temperature_entity") or self.z.coordinator or self.z.bridge:
             return False
         return self.guard.arm(finite_number(state.state))
 
@@ -60,9 +60,8 @@ class TRVAdapter:
             self.guard.stop()
             return False
         number=self._number()
-        target=self.calibration(state,monitor.temperature_c)
         observed=finite_number(number.state) if number else None
-        if not self.guard.armed or target is None:
+        if not self.guard.armed or observed is None:
             self.z.guard.stop("calibration_unavailable")
             return True
         if not self.guard.inspect(observed,now):
@@ -71,6 +70,14 @@ class TRVAdapter:
             return True
         if self.z.guard.pending is not None or not self.z.guard.inspect(finite_number(state.attributes.get("temperature")),now):
             return False
+        if plan.reason not in ("comfort_schedule","adaptive_rhythm","forced_comfort","party"):
+            return False
+        if monitor.status!="normal":
+            return False
+        target=self.calibration(state,monitor.temperature_c)
+        if target is None:
+            self.z.guard.stop("calibration_unavailable")
+            return True
         # A new independent measurement is required after each correction.
         _,report=self.z._temperature_report(self.o.get("room_temperature_entity"),self.o["sensor_max_age_minutes"]*60)
         if report is None or (self.last_report is not None and report<=self.last_report):

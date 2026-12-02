@@ -552,3 +552,42 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         for raw in ("a: &a [1]\nb: *a","a: !!python/object:test {}","a: 1\na: 2"):
             with self.assertRaises(ValueError):
                 preview_import(raw,"climate.test")
+
+    async def test_native_calibration_serialized(self):
+        c,states,call=self.make("standalone",calibration_mode="native",calibration_verified=True,
+            calibration_entity="number.offset",room_temperature_entity="sensor.room",resilience_notifications=False)
+        states["number.offset"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"°C","min":-5,"max":5,"step":0.5})
+        states["sensor.room"]=self.room("21")
+        states["climate.test"].attributes["current_temperature"]=23
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        call.assert_awaited_once_with("number","set_value",{"entity_id":"number.offset","value":-2},blocking=True)
+        await c._evaluate()
+        self.assertEqual(call.await_count,1)
+        states["number.offset"].state="-2"
+        states["climate.test"].attributes["current_temperature"]=21
+        await c._evaluate()
+        self.assertEqual(call.await_count,2)
+        self.assertEqual(call.await_args.args[0:2],("climate","set_temperature"))
+
+    async def test_observe_calibration_and_valve_no_writes(self):
+        c,states,call=self.make("observe",calibration_mode="native",calibration_verified=True,
+            calibration_entity="number.offset",room_temperature_entity="sensor.room",
+            valve_curve="regular",resilience_notifications=False)
+        states["number.offset"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"°C","min":-5,"max":5,"step":0.5})
+        states["sensor.room"]=self.room("21")
+        states["climate.test"].attributes["current_temperature"]=23
+        await c._evaluate()
+        self.assertEqual(c.attrs["recommended_calibration_offset"],-2)
+        self.assertEqual(c.attrs["recommended_valve_percent"],35)
+        call.assert_not_awaited()
+
+    async def test_force_max_protection(self):
+        c,states,call=self.make("observe",force_max_entity="input_boolean.force_max",
+            force_max_temperature_c=30,pet_guard=True,protected_max_c=26,room_temperature_entity="sensor.room",
+            resilience_notifications=False)
+        states["sensor.room"]=self.room("21")
+        states["input_boolean.force_max"]=SimpleNamespace(state="on")
+        await c._evaluate()
+        self.assertEqual(c.value,26)
+        call.assert_not_awaited()

@@ -176,7 +176,7 @@ class ZoneController:
             maximum=finite_number(state.attributes.get("max_temp")) if state else None
             if maximum is not None:
                 maximum=TemperatureConverter.convert(maximum,self.unit,UnitOfTemperature.CELSIUS)
-                plan=Policy(min(40,maximum),"force_max",True)
+                plan=Policy(min(o["force_max_temperature_c"],maximum),"force_max",True)
         if plan.reason=="away" and self.coordinator is None and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
             plan=Policy(o["frost_temperature_c"],"frost_after_absence",True)
         if inferred and plan.reason == "window_open":
@@ -331,6 +331,9 @@ class ZoneController:
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
         if self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
             return False
+        self.dependency_report=live_dependencies(self.hass,_claims(self.options))
+        if self.dependency_report["references"] and not self.options["dependency_review_confirmed"]:
+            return False
         if self.bridge:
             if self.closed or self.coordinator or self.task is not None and not self.task.done():
                 return False
@@ -356,6 +359,8 @@ class ZoneController:
             return False
         self.health.update(plan,self._monitor())
         if not self.health.power_ready or self.health.failed("heat"):
+            return False
+        if self.guard.armed:
             return False
         if not self.trv.arm():
             return False
@@ -467,6 +472,7 @@ class ZoneController:
             self.dependency_report=live_dependencies(self.hass,_claims(self.options))
             self.last_audit=now
         self.attrs["dependency_audit"]=self.dependency_report
+        self.attrs["compatibility_controller"]=self.options["compatibility_controller"] if self.bridge else None
         phase=self.attrs.get("failover_phase","normal")
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
