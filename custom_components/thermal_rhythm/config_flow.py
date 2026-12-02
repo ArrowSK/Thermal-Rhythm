@@ -350,14 +350,23 @@ SETTINGS_GROUPS = {
     ]
 }
 
+QUICK_SETUP_FIELDS = (
+    "equipment_mode", "additional_cooling_entities", "room_temperature_entity",
+    "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c",
+    "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
+)
+
+def _section_fields(section):
+    return QUICK_SETUP_FIELDS if section == "quick_setup" else SETTINGS_GROUPS[section]
+
 def _section_schema(values,section,hass=None):
     fields=_options_schema(values,hass).schema
-    keys=SETTINGS_GROUPS[section]
+    keys=_section_fields(section)
     return vol.Schema({key:validator for key,validator in fields.items() if key.schema in keys})
 
 def _merge_section(values,section,submitted):
     # Clearing an optional selector removes its prior value, not other sections.
-    result={k:v for k,v in values.items() if k not in SETTINGS_GROUPS[section] and k not in ("climate_entity","_import_rollback","migration_review")}
+    result={k:v for k,v in values.items() if k not in _section_fields(section) and k not in ("climate_entity","_import_rollback","migration_review")}
     result.update(submitted)
     result.setdefault("weekly_adjustments_text",json.dumps([] if section=="comfort" else values.get("weekly_adjustments",[])))
     return result
@@ -434,7 +443,13 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init",menu_options=[*SETTINGS_GROUPS,"settings","import_ahc","rollback_import"])
+        return self.async_show_menu(step_id="init",menu_options=["quick_setup","import_ahc","more_options"])
+
+    async def async_step_quick_setup(self,user_input=None):
+        return await self.async_step_settings(user_input,section="quick_setup")
+
+    async def async_step_more_options(self,user_input=None):
+        return self.async_show_menu(step_id="more_options",menu_options=[*SETTINGS_GROUPS,"settings","rollback_import"])
 
     async def async_step_import_ahc(self,user_input=None):
         errors={}
@@ -753,6 +768,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
-        if section and (not errors or all(k in SETTINGS_GROUPS[section] or k=="base" for k in errors)):
+        if section=="quick_setup" and any(k not in _section_fields(section) and k!="base" for k in errors):
+            errors={k:v for k,v in errors.items() if k in _section_fields(section) or k=="base"}
+            errors["base"]="other_settings_require_review"
+        if section and (not errors or all(k in _section_fields(section) or k=="base" for k in errors)):
             return self.async_show_form(step_id=section,data_schema=_section_schema(values,section,self.hass),errors=errors)
         return self.async_show_form(step_id="settings", data_schema=_options_schema(values,self.hass), errors=errors)

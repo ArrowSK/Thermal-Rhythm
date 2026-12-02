@@ -60,8 +60,11 @@
           "resilience": "Equipment resilience",
           "circulation": "Air circulation",
           "advanced": "Advanced thermostat settings",
-          "notifications": "Intelligent notifications"
-        }
+          "notifications": "Intelligent notifications",
+          "quick_setup": "Start here — essentials",
+          "more_options": "More settings"
+        },
+        "description": "Start with the essentials, import an existing Advanced Heating Control setup, or open the full settings."
       },
       "settings": {
         "title": "Heating settings",
@@ -543,6 +546,48 @@
           "incident_recipient_advisory": "Recipients: Detailed (all incidents)",
           "incident_group_related": "Combine matching noncritical alerts and daily summaries across rooms"
         }
+      },
+      "quick_setup": {
+        "title": "Start here — essentials",
+        "description": "Choose the heating and cooling equipment, room and outdoor sensors, comfort temperatures, people and optional pet limits. Existing schedules and advanced settings are preserved. Saving reloads this zone and may pause automatic control; it does not arm equipment.",
+        "data": {
+          "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
+          "additional_cooling_entities": "Additional cooling devices in this shared scope",
+          "room_temperature_entity": "Independent room temperature sensor (optional)",
+          "outdoor_temperature_entity": "Outdoor temperature sensor (optional)",
+          "reference_temperature_c": "Comfort temperature (°C)",
+          "cool_comfort_c": "Cooling comfort (°C)",
+          "presence_entities": "Household presence",
+          "pet_guard": "Pet Guard — enforce protected setpoint range",
+          "protected_min_c": "Protected minimum (°C)",
+          "protected_max_c": "Protected maximum (°C)"
+        },
+        "data_description": {
+          "equipment_mode": "Choose combined if a boiler heats and a separate air conditioner cools.",
+          "additional_cooling_entities": "For combined systems, select the air conditioner you actually use.",
+          "room_temperature_entity": "Choose an independent room temperature sensor.",
+          "outdoor_temperature_entity": "Used for weather-aware settings; leave empty if not needed.",
+          "reference_temperature_c": "Your preferred heating comfort temperature.",
+          "cool_comfort_c": "Your preferred cooling comfort temperature.",
+          "pet_guard": "Keeps automatic targets within your chosen limits; it does not guarantee room temperature."
+        }
+      },
+      "more_options": {
+        "title": "More settings",
+        "description": "These options are optional. Open the area you need; settings in other areas are preserved.",
+        "menu_options": {
+          "settings": "All settings (advanced)",
+          "rollback_import": "Rollback previous import",
+          "equipment": "Equipment & operating mode",
+          "comfort": "Comfort & daily rhythm",
+          "household": "Household & presence",
+          "protection": "Protection & ventilation",
+          "climate": "Climate coordination & device profiles",
+          "resilience": "Equipment resilience",
+          "circulation": "Air circulation",
+          "advanced": "Advanced thermostat settings",
+          "notifications": "Intelligent notifications"
+        }
       }
     },
     "error": {
@@ -604,7 +649,8 @@
       "away_shutdown_configuration": "Away shutdown requires coordinated control and household presence entities.",
       "invalid_window_setback": "Use 0 for Eco or a fixed target between 5 °C and Comfort.",
       "invalid_recipient_preferences": "Select only enabled destinations and assign each recipient to at most one preference group.",
-      "activation_configuration": "Thresholds require coordinated control and an independent room sensor. Outdoor thresholds require a temperature sensor; indoor-only fallback requires an explicit season. Room thresholds cannot use only a shared-boiler reference room."
+      "activation_configuration": "Thresholds require coordinated control and an independent room sensor. Outdoor thresholds require a temperature sensor; indoor-only fallback requires an explicit season. Room thresholds cannot use only a shared-boiler reference room.",
+      "other_settings_require_review": "Other existing settings need attention. Open the relevant advanced settings to resolve them; no changes have been saved."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

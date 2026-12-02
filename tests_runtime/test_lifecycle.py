@@ -104,6 +104,27 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"fan_comfort_c":26})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    assert "quick_setup" in flow["menu_options"]
+    assert set(flow["menu_options"])=={"quick_setup","import_ahc","more_options"}
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    assert flow["step_id"]=="quick_setup"
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "equipment_mode":"heating","additional_cooling_entities":[],
+        "reference_temperature_c":23,"cool_comfort_c":25,"presence_entities":[],
+        "pet_guard":False,"protected_min_c":19.5,"protected_max_c":27})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["fan_comfort_c"]==26
+    assert e.options["control_mode"]=="observe"
+    assert e.options["reference_temperature_c"]==23
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_two_independent_observers(hass:HomeAssistant):
     source(hass)
     source(hass,"climate.second")

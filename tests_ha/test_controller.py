@@ -713,7 +713,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call.assert_not_awaited()
 
     async def test_settings_section_preserves_other_options(self):
-        from custom_components.thermal_rhythm.config_flow import _merge_section,_section_schema,SETTINGS_GROUPS
+        from custom_components.thermal_rhythm.config_flow import _merge_section,_section_schema,SETTINGS_GROUPS,QUICK_SETUP_FIELDS
         values={**DEFAULTS,"reference_temperature_c":22,"room_temperature_entity":"sensor.room",
             "fan_secondary_sensor":"sensor.upper","weekly_adjustments":[{"days":[0],"time":"12:00:00","comfort":22}]}
         result=_merge_section(values,"circulation",{"fan_mode":"off","fan_entities":[]})
@@ -725,6 +725,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(grouped),all_keys)
         self.assertEqual(len(grouped),len(set(grouped)))
         self.assertEqual({key.schema for key in _section_schema(values,"circulation").schema},set(SETTINGS_GROUPS["circulation"]))
+        quick=_merge_section(values,"quick_setup",{"equipment_mode":"heating","reference_temperature_c":23})
+        self.assertEqual(quick["fan_mode"],values["fan_mode"])
+        self.assertEqual(quick["weekly_adjustments"],values["weekly_adjustments"])
+        self.assertEqual(quick["reference_temperature_c"],23)
+        self.assertEqual({key.schema for key in _section_schema(values,"quick_setup").schema},set(QUICK_SETUP_FIELDS))
 
     def manual_scope(self,**options):
         config=dict(manual_override_enabled=True,manual_override_verified=True,
