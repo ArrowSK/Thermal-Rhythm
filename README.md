@@ -2,7 +2,7 @@
 
 Adaptive climate management for Home Assistant.
 
-**Development preview v0.6.1 — not ready for installation or production use.** No installation is planned before v1.0.
+**Development preview v0.6.2 — not ready for installation or production use.** No installation is planned before v1.0.
 
 Thermal Rhythm aims to extend the functionality of Advanced Heating Control with adaptive daily temperature curves, household presence, protected Eco and Pet Guard, and coordinated heating and cooling. It is designed to work with existing climate entities, including boilers, radiator valves, heat pumps and air conditioners, without replacing manufacturer integrations.
 
@@ -60,3 +60,5 @@ MIT license. Independent community project; not affiliated with Home Assistant o
 See [UI and circulation](docs/UI_CIRCULATION.md) for v0.6 configuration and limitations.
 
 Optional verified manual thermostat overrides, timed release and automatic seasonal gate selection: [manual override and seasons](docs/MANUAL_OVERRIDE.md).
+
+See [household dashboard and intelligent notifications](docs/DASHBOARD_NOTIFICATIONS.md) for v0.6.2. No remote notifications by default; master permission does not switch appliance power.

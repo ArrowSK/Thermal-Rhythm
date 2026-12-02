@@ -35,6 +35,9 @@ class IncidentAdapter:
             value=await self.store.async_load()
             if isinstance(value,dict):
                 self.incident=Incident.load(value.get("incident"))
+                self.incident.candidate=""
+                self.incident.candidate_since=None
+                self.incident.clear_since=None
                 self.last_digest=value.get("last_digest","")
                 self.history=value.get("history",[]) if isinstance(value.get("history",[]),list) else []
                 self.history=self.history[-20:]
@@ -73,15 +76,19 @@ class IncidentAdapter:
 
     def routes(self):
         result=[]
-        for service in self.o["incident_mobile_services"][:10]:
+        for service in dict.fromkeys(self.o["incident_mobile_services"][:10]):
             if isinstance(service,str) and service.startswith("mobile_app_") and self.hass.services.has_service("notify",service):
                 result.append(("mobile:"+service,self.o["incident_mobile_minimum"],service))
-        for entity in self.o["incident_telegram_entities"][:10]:
+            elif isinstance(service,str):
+                self.delivery_status["mobile:"+service]="destination_unavailable"
+        for entity in dict.fromkeys(self.o["incident_telegram_entities"][:10]):
             if not isinstance(entity,str) or not entity.startswith("notify."):
                 continue
             entry=er.async_get(self.hass).async_get(entity)
             if entry is not None and entry.platform=="telegram_bot":
                 result.append(("telegram:"+entity,self.o["incident_telegram_minimum"],entity))
+            else:
+                self.delivery_status["telegram:"+entity]="destination_unavailable"
         return result
 
     def quiet(self,now):
@@ -153,6 +160,14 @@ class IncidentAdapter:
             self.delivery_status[key]="failed_or_uncertain"
             _LOGGER.warning("Thermal Rhythm notification delivery failed or uncertain (%s)",key.split(":")[0])
 
+    async def send_batch(self,batch,monitor):
+        semaphore=asyncio.Semaphore(5)
+        async def send_one(key,target,kind):
+            async with semaphore:
+                if not self.z.closed:
+                    await self.send(key,target,kind,monitor)
+        await asyncio.gather(*(send_one(*item) for item in batch))
+
     async def test(self):
         async with self.lock:
             now=dt_util.utcnow().timestamp()
@@ -162,13 +177,9 @@ class IncidentAdapter:
             if not routes:
                 raise ValueError("No enabled notification destinations.")
             self.last_test=now
-            submitted=failed=0
-            for key,target in routes:
-                await self.send(key,target,"test",self.z.monitor)
-                if self.delivery_status.get(key)=="submitted":
-                    submitted+=1
-                else:
-                    failed+=1
+            await self.send_batch([(k,t,"test") for k,t in routes],self.z.monitor)
+            submitted=sum(self.delivery_status.get(k)=="submitted" for k,t in routes)
+            failed=len(routes)-submitted
             self.publish()
             return {"submitted":submitted,"failed":failed}
 
@@ -181,27 +192,31 @@ class IncidentAdapter:
                     local=dt_util.now()
                     now=local.timestamp()
                     severity,reason,delay=assess(attrs,monitor,self.o)
+                    # Candidate timing must not run through an HA outage. Start a new confirmation after loading.
                     self.incident.update(now,severity,reason,delay,self.o["incident_recovery_seconds"])
-                    self.local()
+                    try:
+                        self.local()
+                    except Exception:
+                        _LOGGER.exception("Thermal Rhythm local incident notification failed")
                     saved=await self.persist()
                     if saved:
+                        batch=[]
                         for key,minimum,target in self.routes():
                             kind=self.incident.due(key,now,minimum,self.quiet(local),self.o["incident_recovery"])
                             if not kind:
                                 continue
-                            # Persist before dispatch. Uncertain delivery is not blindly retried.
                             self.incident.record(key,now,kind)
-                            if await self.persist():
-                                await self.send(key,target,kind,monitor)
+                            batch.append((key,target,kind))
+                        # Persist all attempts before dispatch; no blind retries. Concurrent bounded send.
+                        if batch and await self.persist():
+                            await self.send_batch(batch,monitor)
                         day=local.date().isoformat()
                         if self.o["incident_digest"] and local.hour==8 and self.last_digest!=day and not self.quiet(local):
                             self.last_digest=day
                             if await self.persist():
-                                for key,minimum,target in self.routes():
-                                    if minimum!="off":
-                                        await self.send(key,target,"digest",monitor)
+                                await self.send_batch([(k,t,"digest") for k,m,t in self.routes() if m!="off"],monitor)
                     if self.incident.recovery and saved and (not self.quiet(local) or not self.o["incident_recovery"]):
-                        self.history.append({"id":self.incident.id,"opened":self.incident.opened,"resolved":now})
+                        self.history.append({"id":self.incident.id,"opened":self.incident.opened,"resolved":now,"peak":self.incident.peak_severity,"reason":self.incident.last_reason})
                         self.history=self.history[-20:]
                         self.incident.reset()
                         await self.persist()

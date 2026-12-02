@@ -31,7 +31,6 @@ from .advanced import bounded_adjustment, adjusted_temperatures
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy, same
 from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
-from homeassistant.components import persistent_notification
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,7 +54,6 @@ class ZoneController:
         self.attrs = {}
         self.unit = hass.config.units.temperature_unit
         self.monitor = Monitor(None, "not_configured")
-        self.last_notification_status = None
         self.ventilation_detector = VentilationDetector()
         self.ventilation = Ventilation(False, "disabled")
         self.outdoor_season = OutdoorSeason()
@@ -296,40 +294,6 @@ class ZoneController:
             lower=convert(self.options["protected_min_c"]) if guard else None,
             upper=convert(self.options["protected_max_c"]) if guard else None,
             available=state is not None and state.state not in ("unknown", "unavailable"))
-
-    def _notify(self):
-        if not self.options["temperature_notifications"]:
-            return
-        status = self.monitor.status
-        if status == self.last_notification_status:
-            return
-        self.last_notification_status = status
-        notification_id = f"thermal_rhythm_{self.entry.entry_id}"
-        if status in ("normal", "not_configured"):
-            persistent_notification.async_dismiss(self.hass, notification_id)
-        else:
-            value = self.monitor.temperature_c
-            detail = f" Measured temperature: {value:.1f} °C." if value is not None else ""
-            persistent_notification.async_create(self.hass,
-                f"Temperature monitoring: {status.replace('_', ' ')}.{detail} Check the independent sensor and equipment.",
-                title="Thermal Rhythm — temperature alert", notification_id=notification_id)
-
-    def _notify_resilience(self,severity,reason):
-        if not self.options["resilience_notifications"]:
-            return
-        key=(severity,reason)
-        previous=self.health.last_notification
-        if previous==key:
-            return
-        self.health.last_notification=key
-        nid=f"thermal_rhythm_health_{self.entry.entry_id}"
-        if severity=="normal":
-            if previous is not None and previous[0]!="normal":
-                persistent_notification.async_dismiss(self.hass,nid)
-            return
-        persistent_notification.async_create(self.hass,
-            f"{severity.upper()}: {reason.replace('_',' ')}. Check equipment, independent activity and room temperature; remote control is not proof of safe operation.",
-            title="Thermal Rhythm — equipment health",notification_id=nid)
 
     @property
     def active_guard(self):

@@ -11,6 +11,7 @@ Each milestone must pass its own tests before advancing. No production installat
 - [ ] v0.5.1 — Advanced equipment control: calibration, bounded valve requests, native exercise, protected Force Max, external controller adapters and dependency review.
 - [ ] v0.6 — Guided UI, basic/advanced settings, zone and curve editors, diagnostics, native entities, accessibility; optional Air Circulation module and configuration.
 - [ ] v0.6.1 — Smart Manual Override & Automatic Seasons: verified setpoint recognition, expiry, persistence, release, legacy Winter Mode option and safe arbitration.
+- [ ] v0.6.2 — Climate dashboard, global pause and incident notification routing.
 - [ ] v0.7 — Integration tests against HA, device simulation, failure handling, multi-zone coordination, compatibility and update/migration tests.
 - [ ] v0.8 — Documentation, security, localization, performance, release validation, review.
 - [ ] v0.9 — Isolated release-candidate testing and regression/rollback acceptance; no production installation.
@@ -64,3 +65,7 @@ Guided setup, section-based settings, local admin zone overview, validated visua
 ## v0.6.1 release gates
 
 Opt-in manual hold implementation and seasonal gate selection; see MANUAL_OVERRIDE.md. Actual wall thermostat propagation, competing writers, HA restart and native seasonal behavior require runtime/device acceptance. No production installation.
+
+## v0.6.2 development implementation
+
+Native global persistent pause gate, household Lovelace dashboard generator, per-zone persistent incident lifecycle, Companion/Telegram routing, local acknowledgement/snooze and tests. Dashboard creation is one explicit administrator action; never overwrite existing dashboards. Full HA runtime, notification delivery, permissions and lifecycle validation remain v0.7 gates. See DASHBOARD_NOTIFICATIONS.md.

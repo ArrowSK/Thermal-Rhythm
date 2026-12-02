@@ -180,25 +180,32 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["reason"],"rhythm_invalid")
 
     async def test_native_alerts_and_notification_transitions(self):
-        c, states, call = self.make(room_temperature_entity="sensor.room", temperature_notifications=True)
+        c, states, call = self.make(room_temperature_entity="sensor.room", temperature_notifications=True,
+            incident_breach_seconds=0,incident_sensor_seconds=0,incident_recovery_seconds=0)
         c.entry.runtime_data = c
+        c.incidents.store=SimpleNamespace(async_save=AsyncMock())
+        c.incidents.storage_ok=True
         low = TemperatureAlert(c.entry,"low","low")
         high = TemperatureAlert(c.entry,"high","high")
         fault = TemperatureAlert(c.entry,"fault","fault")
-        with patch("custom_components.thermal_rhythm.controller.persistent_notification.async_create") as create, patch("custom_components.thermal_rhythm.controller.persistent_notification.async_dismiss") as dismiss:
-            states["sensor.room"] = self.room("18")
+        async def evaluate_incident():
             await c._evaluate()
+            c.incidents.latest=(dict(c.attrs),c.monitor)
+            await c.incidents.run()
+        with patch("custom_components.thermal_rhythm.incident_adapter.persistent_notification.async_create") as create, patch("custom_components.thermal_rhythm.incident_adapter.persistent_notification.async_dismiss") as dismiss, patch.object(c.incidents,"quiet",return_value=False):
+            states["sensor.room"] = self.room("18")
+            await evaluate_incident()
             self.assertTrue(low.is_on)
             self.assertFalse(high.is_on)
             self.assertFalse(fault.is_on)
-            await c._evaluate()
+            await evaluate_incident()
             create.assert_called_once()
             states["sensor.room"] = self.room("22")
-            await c._evaluate()
+            await evaluate_incident()
             self.assertFalse(low.is_on)
             dismiss.assert_called_once()
             states.pop("sensor.room")
-            await c._evaluate()
+            await evaluate_incident()
             self.assertFalse(low.available)
             self.assertTrue(fault.is_on)
             self.assertEqual(create.call_count,2)
@@ -846,3 +853,98 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["heating_targets"]["climate.test"],24)
         self.assertGreaterEqual(c.attrs["cooling_targets"]["climate.ac"],26)
         call.assert_not_awaited()
+
+    async def test_global_pause_blocks_arming_and_existing_commands(self):
+        c,states,call=self.make("standalone")
+        self.assertTrue(c.arm())
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        c.pause_master()
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertFalse(c.arm())
+        self.assertEqual(c.attrs["master_enabled"],False)
+        call.assert_not_awaited()
+        c.hass.data["thermal_rhythm_master"].enabled=True
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        call.assert_not_awaited()
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        call.assert_awaited_once()
+
+    async def test_global_pause_blocks_coordinated_and_compatibility_writers(self):
+        c,states,call,_=self.coordinated_scope()
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+        c,states,call=self.bridge_scope()
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+
+    async def test_global_pause_stops_only_owned_fan(self):
+        c,states,call=self.make("standalone",fan_entities=["fan.tower"],fan_verified=True,
+            fan_mode="comfort",fan_quiet_enabled=False,presence_entities=["person.test"],
+            room_temperature_entity="sensor.room",resilience_notifications=False)
+        states["person.test"]=SimpleNamespace(state="home")
+        states["sensor.room"]=self.room("25")
+        states["fan.tower"]=SimpleNamespace(state="off")
+        self.assertTrue(c.circulation.arm())
+        await c._evaluate()
+        states["fan.tower"].state="on"
+        await c._evaluate()
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        c.pause_master()
+        await c._evaluate()
+        self.assertEqual(call.await_args.args,("fan","turn_off",{"entity_id":"fan.tower"}))
+        self.assertFalse(c.circulation.arm())
+        self.assertFalse(c.active_guard.armed)
+
+    async def test_master_persistence_and_no_silent_rearm(self):
+        from custom_components.thermal_rhythm.master import Master
+        c,states,call=self.make("standalone")
+        with patch("custom_components.thermal_rhythm.master.Store",return_value=SimpleNamespace(
+            async_load=AsyncMock(return_value={"enabled":False}),async_save=AsyncMock())):
+            manager=Master(c.hass)
+            c.hass.data["thermal_rhythm_master"]=manager
+            await manager.load()
+            manager.add(c)
+            self.assertFalse(c.arm())
+            await manager.set_enabled(True)
+            self.assertFalse(c.guard.armed)
+            self.assertTrue(c.arm())
+            await manager.set_enabled(False)
+            manager.store.async_save.assert_awaited_with({"enabled":False})
+            self.assertFalse(c.guard.armed)
+            await c._evaluate()
+            call.assert_not_awaited()
+
+    async def test_incident_worker_sends_once_and_persists_before_dispatch(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",incident_breach_seconds=0,
+            incident_recovery_seconds=0,incident_mobile_services=["mobile_app_test"])
+        c.incidents.store=SimpleNamespace(async_save=AsyncMock())
+        c.incidents.storage_ok=True
+        c.hass.services.has_service=lambda d,s: True
+        c.incidents.quiet=lambda _:False
+        states["sensor.room"]=self.room("18")
+        with patch.object(c.incidents,"local"):
+            await c._evaluate()
+            c.incidents.latest=(dict(c.attrs),c.monitor)
+            await c.incidents.run()
+            call.assert_awaited_once()
+            self.assertTrue(c.incidents.incident.deliveries["mobile:mobile_app_test"]["rank"]==3)
+            self.assertGreaterEqual(c.incidents.store.async_save.await_count,2)
+            c.incidents.latest=(dict(c.attrs),c.monitor)
+            await c.incidents.run()
+            self.assertEqual(call.await_count,1)
+            await c.incidents.action("ack")
+            self.assertTrue(c.incidents.details()["acknowledged"])
+            states["sensor.room"]=self.room("22")
+            await c._evaluate()
+            c.incidents.latest=(dict(c.attrs),c.monitor)
+            await c.incidents.run()
+            self.assertEqual(call.await_count,2)
+            self.assertEqual(c.incidents.incident.severity,"normal")
+            self.assertEqual(len(c.incidents.history),1)

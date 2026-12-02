@@ -1,0 +1,73 @@
+import unittest
+from types import SimpleNamespace
+from custom_components.thermal_rhythm.incidents import Incident,assess
+from custom_components.thermal_rhythm.const import DEFAULTS
+
+class IncidentTests(unittest.TestCase):
+    def test_confirm_and_deduplicate(self):
+        i=Incident()
+        i.update(0,"warning","sensor",300)
+        self.assertEqual(i.severity,"normal")
+        i.update(299,"warning","sensor",300)
+        self.assertEqual(i.severity,"normal")
+        i.update(300,"warning","sensor",300)
+        self.assertEqual(i.due("m",300,"warning",False,True),"alert")
+        i.record("m",300,"alert")
+        self.assertIsNone(i.due("m",301,"warning",False,True))
+        self.assertEqual(i.due("m",3900,"warning",False,True),"reminder")
+        self.assertIsNone(i.due("m",3900,"warning",True,True))
+
+    def test_escalation_overrides_ack_and_quiet(self):
+        i=Incident()
+        i.update(0,"warning","fault")
+        i.record("m",0,"alert")
+        i.acknowledge()
+        self.assertIsNone(i.due("m",4000,"warning",False,True))
+        i.update(4001,"critical","too_cold")
+        self.assertEqual(i.due("m",4001,"warning",True,True),"alert")
+        i.record("m",4001,"alert")
+        self.assertEqual(i.due("m",4901,"warning",True,True),"reminder")
+        i.record("m",4901,"reminder")
+        self.assertEqual(i.due("m",7601,"warning",True,True),"reminder")
+
+    def test_snooze_and_recovery(self):
+        i=Incident()
+        i.update(0,"warning","fault")
+        i.record("m",0,"alert")
+        i.snooze(3500)
+        self.assertIsNone(i.due("m",3600,"warning",False,True))
+        self.assertEqual(i.due("m",7101,"warning",False,True),"reminder")
+        i.update(7200,"normal","normal")
+        i.update(7499,"normal","normal")
+        self.assertFalse(i.recovery)
+        i.update(7500,"normal","normal")
+        self.assertTrue(i.recovery)
+        self.assertIsNone(i.due("m",7500,"warning",True,True))
+        self.assertEqual(i.due("m",7500,"warning",False,True),"recovery")
+        self.assertIsNone(i.due("new",7500,"warning",False,True))
+        i.record("m",7500,"recovery")
+        self.assertIsNone(i.due("m",7501,"warning",False,True))
+
+    def test_restart_and_downgrade(self):
+        i=Incident()
+        i.update(100,"critical","lockout")
+        i.record("m",100,"alert")
+        restored=Incident.load(i.dump())
+        self.assertIsNone(restored.due("m",101,"warning",False,True))
+        restored.update(200,"warning","fault")
+        self.assertEqual(restored.severity,"critical")
+        restored.update(500,"warning","fault")
+        self.assertEqual(restored.severity,"warning")
+        restored.update(501,"critical","lockout")
+        self.assertEqual(restored.due("m",501,"warning",True,True),"alert")
+
+    def test_priority_and_non_pet_monitoring(self):
+        normal=SimpleNamespace(status="normal",temperature_c=21)
+        low=SimpleNamespace(status="too_cold",temperature_c=19)
+        missing=SimpleNamespace(status="sensor_stale",temperature_c=None)
+        self.assertEqual(assess({},normal,DEFAULTS),("normal","normal",0))
+        opts={**DEFAULTS,"pet_guard":True}
+        self.assertEqual(assess({},low,opts),("critical","too_cold",120))
+        self.assertEqual(assess({"resilience_reason":"physical_activity_conflict"},missing,opts),("critical","physical_activity_conflict",0))
+        self.assertEqual(assess({},low,{**DEFAULTS,"temperature_notifications":True}),("warning","too_cold",120))
+        self.assertEqual(assess({"resilience_severity":"warning","resilience_reason":"startup_grace"},normal,DEFAULTS),("normal","normal",0))

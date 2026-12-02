@@ -19,6 +19,8 @@ class Incident:
     deliveries:dict=field(default_factory=dict)
     recovery:bool=False
     revision:int=0
+    peak_severity:str="normal"
+    last_reason:str="normal"
 
     def update(self,now,severity,reason,delay=0,recovery_delay=300):
         if severity not in RANK:
@@ -62,6 +64,9 @@ class Incident:
             self.snooze_until=0
         self.severity=severity
         self.reason=reason
+        self.last_reason=reason
+        if new_rank>RANK[self.peak_severity]:
+            self.peak_severity=severity
 
     def reset(self):
         self.__dict__.update(Incident().__dict__)
@@ -72,7 +77,6 @@ class Incident:
 
     def snooze(self,now):
         if self.severity!="normal":
-            self.acknowledge()
             self.snooze_until=now+3600
 
     def due(self,key,now,minimum,quiet,notify_recovery):
@@ -121,7 +125,7 @@ class Incident:
             for n in (obj.opened,obj.snooze_until,obj.clear_since,obj.candidate_since):
                 if n is not None and (not isinstance(n,(int,float)) or not isfinite(n) or n<0):
                     raise ValueError()
-            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool or type(obj.revision) is not int or obj.revision<0:
+            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool or type(obj.revision) is not int or obj.revision<0 or obj.peak_severity not in RANK or not isinstance(obj.last_reason,str):
                 raise ValueError()
             if not isinstance(obj.deliveries,dict) or len(obj.deliveries)>100:
                 raise ValueError()
@@ -137,10 +141,10 @@ def assess(attrs,monitor,options):
     reason=attrs.get("resilience_reason","normal")
     health=attrs.get("resilience_severity","normal")
     status=monitor.status
-    if options["pet_guard"] and status in ("too_cold","too_hot"):
+    if (options["pet_guard"] or options["temperature_notifications"]) and status in ("too_cold","too_hot"):
         value=monitor.temperature_c
         boundary=options["protected_min_c"] if status=="too_cold" else options["protected_max_c"]
-        return "critical",status,0 if value is not None and abs(value-boundary)>=2 else options["incident_breach_seconds"]
+        return ("critical" if options["pet_guard"] else "warning"),status,0 if value is not None and abs(value-boundary)>=2 else options["incident_breach_seconds"]
     details=attrs.get("equipment_health",{})
     if any(v.get("reason")=="lockout" for v in details.values()):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0

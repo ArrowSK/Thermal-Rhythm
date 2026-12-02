@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.2 — Household dashboard and smart notifications (unreleased)
+
+- Global persistent automatic-control switch, explicit zone rearm, monitoring remains active.
+- Native Lovelace dashboard generation through HA dashboard APIs; no overwrite of existing dashboards.
+- Unified per-zone incident lifecycle, severity, confirmation, quiet hours, deduplication, escalation, recovery, bounded history, local acknowledgement/snooze and optional daily summary.
+- Explicit Companion App and native Telegram Bot destination selection, independent severity thresholds and test delivery; no remote equipment commands.
+- Asynchronous delivery with persisted attempts and no blind retry; preserve native Marketplace updates.
+
 ## 0.6.1 — Smart manual override and seasons (unreleased)
 
 - Add opt-in temporary manual setpoint recognition, six expiry policies, gradual return and optional departure cancellation.
