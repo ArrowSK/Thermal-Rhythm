@@ -9,8 +9,8 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .curve_editor import preview_curve,validate_curve
 
-PATH="/thermal_rhythm/frontend-v061.js"
-LEGACY_PATH="/thermal_rhythm/frontend-v060.js"
+PATH="/thermal_rhythm/frontend-v062.js"
+LEGACY_PATHS=("/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js")
 
 def _zone(hass,entry_id):
     entry=hass.config_entries.async_get_entry(entry_id)
@@ -34,6 +34,7 @@ def zones(hass,connection,msg):
             "reason":a.get("reason"),"status":a.get("control_status"),
             "manual_override":z.manual.details(),"adaptive_reference_c":a.get("adaptive_reference_c"),
             "season_gate_mode":z.options["season_gate_mode"],
+            "master_enabled":z.master_enabled,"incident":z.incidents.details(),
             "health":a.get("resilience_severity"),"health_reason":a.get("resilience_reason"),
             "season":a.get("weather_season_preference"),"fan_status":a.get("fan_status",{}),
             "fan_reason":a.get("fan_reason"),"migration_review":z.options.get("migration_review",[]),
@@ -99,11 +100,32 @@ async def resume_adaptive(hass,connection,msg):
     await z.manual.resume()
     connection.send_result(msg["id"],{"cancelled":True})
 
+@websocket_api.websocket_command({"type":"thermal_rhythm/dashboard_spec"})
+@websocket_api.require_admin
+def dashboard(hass,connection,msg):
+    from .dashboard import dashboard_spec
+    connection.send_result(msg["id"],dashboard_spec(hass))
+
+@websocket_api.websocket_command({"type":"thermal_rhythm/test_notifications",vol.Required("entry_id"):str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def test_notifications(hass,connection,msg):
+    z=_zone(hass,msg["entry_id"])
+    if z is None or z.closed:
+        connection.send_error(msg["id"],"not_found","Zone unavailable")
+        return
+    try:
+        result=await z.incidents.test()
+    except ValueError as err:
+        connection.send_error(msg["id"],"test_unavailable",str(err))
+        return
+    connection.send_result(msg["id"],result)
+
 async def async_setup_panel(hass):
     marker=hass.data.setdefault(DOMAIN+"_panel",{})
     if not marker.get("registered"):
-        await hass.http.async_register_static_paths([StaticPathConfig(url,str(Path(__file__).parent/"frontend.js"),False) for url in (PATH,LEGACY_PATH)])
-        for handler in (zones,curve,save_curve,resume_adaptive):
+        await hass.http.async_register_static_paths([StaticPathConfig(url,str(Path(__file__).parent/"frontend.js"),False) for url in (PATH,*LEGACY_PATHS)])
+        for handler in (zones,curve,save_curve,resume_adaptive,dashboard,test_notifications):
             websocket_api.async_register_command(hass,handler)
         marker["registered"]=True
     if not frontend.async_panel_exists(hass,DOMAIN):

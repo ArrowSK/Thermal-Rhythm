@@ -51,17 +51,33 @@ class ThermalRhythmPanel extends HTMLElement{
   if(id!==this.selected)return;
   if(save){this.draft=null;this.original=null;this.error="";await this.refresh()}else{this.points=result.points;this.error="";this.render()}
  }catch(e){this.error=e.message||String(e);this.render()}}
+ async createDashboard(){
+  if(this.creating)return;this.creating=true;
+  const path="thermal-rhythm-climate";
+  try{
+   const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
+   if(existing.some(d=>d.url_path===path)){window.location.assign("/"+path+"/overview");return}
+   const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
+   await this._hass.callWS({type:"lovelace/dashboards/create",title:"Climate Control",url_path:path,icon:"mdi:thermometer-auto",show_in_sidebar:true,require_admin:false,mode:"storage"});
+   // Never save over a dashboard that already has a configuration.
+   let present=false;
+   try{await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});present=true}catch(e){if(e.code!=="config_not_found")throw e}
+   if(present)throw Error("A dashboard configuration already exists. It was not overwritten.");
+   await this._hass.callWS({type:"lovelace/config/save",url_path:path,config});
+   window.location.assign("/"+path+"/overview");
+  }catch(e){this.error=e.message||String(e);this.render()}finally{this.creating=false}
+ }
  render(){
   const root=this.shadowRoot;root.replaceChildren();const css=E("style",style);root.append(css);
   const main=E("main");root.append(main);main.append(E("h1","Thermal Rhythm"),E("p","Adaptive climate management","muted"));
   if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{this.draft=null;this.refresh()};actions.append(refresh);
-  const config=E("a","Integration settings");config.href="/config/integrations";actions.append(config);main.append(actions);
+  const config=E("a","Integration settings");config.href="/config/integrations";actions.append(config);const dashboard=E("button","Create / open Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
   const chooser=E("label","Zone");const select=E("select");for(const z of this.zones){const opt=E("option",z.title+" · "+z.mode);opt.value=z.id;opt.selected=z.id===this.selected;select.append(opt)}select.onchange=()=>{this.selected=select.value;this.draft=null;this.error="";this.render()};chooser.append(select);main.append(chooser);
   const z=this.zones.find(v=>v.id===this.selected);if(!z){main.append(E("p","No loaded zones. Add Thermal Rhythm under Settings → Devices & services."));return}
   const summary=E("section",undefined,"card");summary.append(E("h2","Overview"));const grid=E("div",undefined,"grid");
   grid.append(metric("Indoor",z.indoor==null?"—":z.indoor.toFixed(1)+" °C"),metric("Target",z.target==null?"—":z.target+" "+z.unit),metric("Operation",z.requested_hvac_mode||z.mode),metric("Control",z.control_mode+(z.armed?" · Armed":" · Disarmed")),metric("Equipment health",z.health||"Unknown"),metric("Season",z.season||"Unknown"));
-  summary.append(grid,E("p","Decision: "+(z.reason||"unknown")+" · "+(z.status||"unknown"),"muted"));if(z.pet_guard)summary.append(E("p","Pet Guard: "+z.protected_min+"–"+z.protected_max+" °C","muted"));if(z.manual_override?.manual_override_role){const m=z.manual_override;summary.append(E("p","Manual "+m.manual_override_role+" · "+m.manual_override_target_c+" °C · "+m.manual_override_status));if(m.manual_override_until!=null)summary.append(E("p","Expires "+new Date(m.manual_override_until*1000).toLocaleString(),"muted"));const resume=E("button","Resume adaptive temperature");resume.onclick=async()=>{try{await this._hass.callWS({type:"thermal_rhythm/resume_adaptive",entry_id:z.id});await this.refresh()}catch(e){this.error=e.message||String(e);this.render()}};summary.append(resume)}summary.append(E("p","Season gate: "+z.season_gate_mode,"muted"));main.append(summary);
+  summary.append(grid,E("p","Decision: "+(z.reason||"unknown")+" · "+(z.status||"unknown"),"muted"));if(z.pet_guard)summary.append(E("p","Pet Guard: "+z.protected_min+"–"+z.protected_max+" °C","muted"));if(z.manual_override?.manual_override_role){const m=z.manual_override;summary.append(E("p","Manual "+m.manual_override_role+" · "+m.manual_override_target_c+" °C · "+m.manual_override_status));if(m.manual_override_until!=null)summary.append(E("p","Expires "+new Date(m.manual_override_until*1000).toLocaleString(),"muted"));const resume=E("button","Resume adaptive temperature");resume.onclick=async()=>{try{await this._hass.callWS({type:"thermal_rhythm/resume_adaptive",entry_id:z.id});await this.refresh()}catch(e){this.error=e.message||String(e);this.render()}};summary.append(resume)}summary.append(E("p","Season gate: "+z.season_gate_mode+" · Global control: "+(z.master_enabled?"Enabled":"Paused"),"muted"));main.append(summary);const incident=E("section",undefined,"card");incident.append(E("h2","Climate incidents"),E("p",(z.incident?.severity||"normal")+" · "+(z.incident?.reason||"normal")));const test=E("button","Send test to selected notification destinations");test.onclick=async()=>{if(!window.confirm("Send one test to the saved Companion and Telegram destinations for this zone?"))return;test.disabled=true;try{const result=await this._hass.callWS({type:"thermal_rhythm/test_notifications",entry_id:z.id});incident.append(E("p",result.submitted+" submitted, "+result.failed+" failed or uncertain."))}catch(e){incident.append(E("p",e.message||String(e)))}finally{test.disabled=false}};incident.append(test);main.append(incident);
   const rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily rhythm"),E("p","Base schedule preview, not measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection decisions can alter actual targets.","muted"));
   if(z.dynamic_inputs)rhythm.append(E("p","Dynamic inputs are configured; fixed-anchor preview does not reproduce those inputs.","muted"));
   if(!this.draft){const b=E("button","Open visual curve editor");b.onclick=()=>this.loadCurve();rhythm.append(b)}

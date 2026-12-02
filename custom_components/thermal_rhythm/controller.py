@@ -346,7 +346,8 @@ class ZoneController:
         self.circulation.stop()
         if self.coordinator:
             self.coordinator.failover.authorization.clear()
-        self.manual.hold.clear("master_paused")
+        if self.manual.hold.role:
+            self.manual.hold.clear("master_paused")
         self.request()
 
     @callback

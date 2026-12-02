@@ -26,6 +26,8 @@ class IncidentAdapter:
         self.local_key=None
         self.delivery_status={}
         self.last_digest=""
+        self.history=[]
+        self.last_test=0
 
     async def load(self):
         try:
@@ -34,6 +36,8 @@ class IncidentAdapter:
             if isinstance(value,dict):
                 self.incident=Incident.load(value.get("incident"))
                 self.last_digest=value.get("last_digest","")
+                self.history=value.get("history",[]) if isinstance(value.get("history",[]),list) else []
+                self.history=self.history[-20:]
             self.storage_ok=True
             # Retire legacy duplicate local alerts on migration.
             for key in ("thermal_rhythm_","thermal_rhythm_health_"):
@@ -43,7 +47,7 @@ class IncidentAdapter:
             _LOGGER.exception("Thermal Rhythm incident storage unavailable; remote alerts paused")
 
     async def persist(self):
-        value={"incident":self.incident.dump(),"last_digest":self.last_digest}
+        value={"incident":self.incident.dump(),"last_digest":self.last_digest,"history":list(self.history)}
         if value==self.saved:
             return self.storage_ok
         try:
@@ -90,7 +94,7 @@ class IncidentAdapter:
         i=self.incident
         return {"incident_id":i.id or None,"severity":i.severity,"reason":i.reason,
             "opened":i.opened or None,"acknowledged":i.severity!="normal" and i.acknowledged>=RANK[i.severity],
-            "snooze_until":i.snooze_until,"storage_ok":self.storage_ok,"delivery_status":dict(self.delivery_status)}
+            "snooze_until":i.snooze_until,"storage_ok":self.storage_ok,"delivery_status":dict(self.delivery_status),"recent_resolved":list(self.history)}
 
     async def action(self,action):
         async with self.lock:
@@ -128,6 +132,9 @@ class IncidentAdapter:
         msg=f"{self.z.entry.title}: {reason}.{temp} Check Climate Control for current equipment status."
         if self.o["pet_guard"]:
             msg+=f" Protected range {self.o['protected_min_c']}–{self.o['protected_max_c']} °C."
+        if kind=="test":
+            title="Thermal Rhythm — notification test"
+            msg="This is a test of the selected notification channel. No equipment command was issued."
         if kind=="digest":
             title="Thermal Rhythm — daily summary"
             msg=f"{self.z.entry.title}: {i.severity}, {reason}.{temp}"
@@ -135,7 +142,7 @@ class IncidentAdapter:
             async with asyncio.timeout(15):
                 if key.startswith("mobile:"):
                     await self.hass.services.async_call("notify",target,{"title":title,"message":msg,
-                        "data":{"tag":"thermal_rhythm_"+self.z.entry.entry_id+("_digest" if kind=="digest" else ""),
+                        "data":{"tag":"thermal_rhythm_"+self.z.entry.entry_id+("_"+kind if kind in ("digest","test") else ""),
                             "group":"thermal_rhythm","url":"/thermal-rhythm-climate/overview","clickAction":"/thermal-rhythm-climate/overview"}},blocking=True)
                 else:
                     await self.hass.services.async_call("notify","send_message",{"entity_id":target,"title":title,"message":msg},blocking=True)
@@ -145,6 +152,25 @@ class IncidentAdapter:
         except Exception:
             self.delivery_status[key]="failed_or_uncertain"
             _LOGGER.warning("Thermal Rhythm notification delivery failed or uncertain (%s)",key.split(":")[0])
+
+    async def test(self):
+        async with self.lock:
+            now=dt_util.utcnow().timestamp()
+            if now-self.last_test<60:
+                raise ValueError("Wait 60 seconds between tests.")
+            routes=[(k,t) for k,m,t in self.routes() if m!="off"]
+            if not routes:
+                raise ValueError("No enabled notification destinations.")
+            self.last_test=now
+            submitted=failed=0
+            for key,target in routes:
+                await self.send(key,target,"test",self.z.monitor)
+                if self.delivery_status.get(key)=="submitted":
+                    submitted+=1
+                else:
+                    failed+=1
+            self.publish()
+            return {"submitted":submitted,"failed":failed}
 
     async def run(self):
         while self.latest is not None and not self.z.closed:
@@ -174,7 +200,9 @@ class IncidentAdapter:
                                 for key,minimum,target in self.routes():
                                     if minimum!="off":
                                         await self.send(key,target,"digest",monitor)
-                    if self.incident.recovery:
+                    if self.incident.recovery and saved and (not self.quiet(local) or not self.o["incident_recovery"]):
+                        self.history.append({"id":self.incident.id,"opened":self.incident.opened,"resolved":now})
+                        self.history=self.history[-20:]
                         self.incident.reset()
                         await self.persist()
                     self.publish()

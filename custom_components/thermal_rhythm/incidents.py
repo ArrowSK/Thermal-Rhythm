@@ -18,6 +18,7 @@ class Incident:
     snooze_until:float=0
     deliveries:dict=field(default_factory=dict)
     recovery:bool=False
+    revision:int=0
 
     def update(self,now,severity,reason,delay=0,recovery_delay=300):
         if severity not in RANK:
@@ -41,7 +42,11 @@ class Incident:
         if self.candidate!=severity:
             self.candidate=severity
             self.candidate_since=now
-        if RANK[severity]>RANK[self.severity] and now-self.candidate_since<delay:
+        old_rank=RANK[self.severity]
+        new_rank=RANK[severity]
+        if new_rank>old_rank and now-self.candidate_since<delay:
+            return
+        if 0<new_rank<old_rank and now-self.candidate_since<recovery_delay:
             return
         if self.severity=="normal":
             if now-self.candidate_since<delay:
@@ -49,6 +54,10 @@ class Incident:
             self.id=str(int(now*1000))
             self.opened=now
             self.deliveries={}
+            self.acknowledged=0
+            self.snooze_until=0
+        if new_rank>old_rank:
+            self.revision+=1
             self.acknowledged=0
             self.snooze_until=0
         self.severity=severity
@@ -69,15 +78,15 @@ class Incident:
     def due(self,key,now,minimum,quiet,notify_recovery):
         previous=self.deliveries.get(key,{})
         if self.recovery:
-            return "recovery" if notify_recovery and previous.get("rank",0)>0 and not previous.get("recovery") else None
+            return "recovery" if notify_recovery and minimum!="off" and not quiet and previous.get("rank",0)>0 and not previous.get("recovery") else None
         rank=RANK[self.severity]
         if rank<RANK.get(minimum,4) or rank==0:
             return None
         if quiet and rank<3:
             return None
-        if rank>previous.get("rank",0):
+        if self.revision>previous.get("revision",0) or not previous:
             return "alert"
-        if self.acknowledged>=rank or (self.snooze_until>now and rank<3):
+        if self.acknowledged>=rank or (self.snooze_until>now and rank<3) or self.candidate and RANK[self.candidate]<rank:
             return None
         if rank==1:
             return None
@@ -94,7 +103,8 @@ class Incident:
             return
         rank=RANK[self.severity]
         self.deliveries[key]={"rank":max(rank,old.get("rank",0)),"last":now,
-            "count":old.get("count",0)+1 if old.get("rank")==rank else 1,
+            "count":old.get("count",0)+1 if old.get("revision")==self.revision and old.get("rank")==rank else 1,
+            "revision":self.revision,
             "recovery":False}
 
     def dump(self):
@@ -111,7 +121,7 @@ class Incident:
             for n in (obj.opened,obj.snooze_until,obj.clear_since,obj.candidate_since):
                 if n is not None and (not isinstance(n,(int,float)) or not isfinite(n) or n<0):
                     raise ValueError()
-            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool:
+            if obj.candidate not in ("",*RANK) or type(obj.acknowledged) is not int or not 0<=obj.acknowledged<=3 or type(obj.recovery) is not bool or type(obj.revision) is not int or obj.revision<0:
                 raise ValueError()
             if not isinstance(obj.deliveries,dict) or len(obj.deliveries)>100:
                 raise ValueError()
@@ -131,8 +141,6 @@ def assess(attrs,monitor,options):
         value=monitor.temperature_c
         boundary=options["protected_min_c"] if status=="too_cold" else options["protected_max_c"]
         return "critical",status,0 if value is not None and abs(value-boundary)>=2 else options["incident_breach_seconds"]
-    if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"]):
-        return "warning","temperature_monitor_unavailable",options["incident_sensor_seconds"]
     details=attrs.get("equipment_health",{})
     if any(v.get("reason")=="lockout" for v in details.values()):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0
@@ -140,8 +148,12 @@ def assess(attrs,monitor,options):
         return "critical",reason,0
     if health in ("critical","emergency"):
         return "critical",reason,0
+    if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"]):
+        return "warning","temperature_monitor_unavailable",options["incident_sensor_seconds"]
+    if reason=="startup_grace":
+        return "normal","normal",0
     if health=="warning":
-        return "warning",reason,0
+        return "warning",reason,options["incident_sensor_seconds"] if reason=="power_unknown" else 0
     if health=="information" or attrs.get("ventilation_suspected"):
         return "advisory",reason if health=="information" else "suspected_ventilation",0
     return "normal","normal",0
