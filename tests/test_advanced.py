@@ -1,0 +1,75 @@
+"""Advanced policy, helper representation and migration regression tests."""
+import json
+import unittest
+from datetime import datetime
+from custom_components.thermal_rhythm.advanced import (
+    DelayedState,aggregate,select_schedule,proximity_home,bounded_adjustment,
+    parse_adjustments,adjusted_temperatures)
+from custom_components.thermal_rhythm.compatibility import helper_target
+from custom_components.thermal_rhythm.migration import INVENTORY,preview_import
+
+class AdvancedTests(unittest.TestCase):
+    def test_delays_and_unknown(self):
+        d=DelayedState()
+        self.assertFalse(d.update(False,0))
+        self.assertFalse(d.update(True,1,10,20))
+        self.assertTrue(d.update(True,11,10,20))
+        self.assertTrue(d.update(False,12,10,20))
+        self.assertIsNone(d.update(None,13,10,20))
+        self.assertIsNone(d.update(False,14,10,20))
+        self.assertFalse(d.update(False,34,10,20))
+        self.assertIsNone(aggregate([False,None]))
+        self.assertTrue(aggregate([None,True]))
+    def test_schedule_selector(self):
+        ids=["schedule.work","schedule.holiday"]
+        states=dict(zip(ids,["off","on"]))
+        names=dict(zip(ids,["Work","Holiday"]))
+        self.assertTrue(select_schedule(ids,states,names))
+        self.assertTrue(select_schedule(ids,states,names,"2"))
+        self.assertFalse(select_schedule(ids,states,names,"off"))
+        self.assertTrue(select_schedule(ids,states,names,"hol"))
+        self.assertIsNone(select_schedule(ids,states,names,"unknown"))
+        self.assertIsNone(select_schedule(ids,states,{x:"holiday" for x in ids},"hol"))
+    def test_proximity(self):
+        self.assertTrue(proximity_home(1,"towards",2))
+        self.assertFalse(proximity_home(1,"away_from",2))
+        self.assertIsNone(proximity_home(None,"towards",2))
+    def test_responsive(self):
+        self.assertEqual(bounded_adjustment(22,20,1,1),23)
+        self.assertEqual(bounded_adjustment(22,21.5,1,1),22)
+        self.assertIsNone(bounded_adjustment(22,None,1,1))
+        self.assertIsNone(bounded_adjustment(22,20,-1,1))
+    def test_weekly_rules(self):
+        rules=parse_adjustments('[{"days":[0],"time":"09:00","comfort":23},{"days":[0],"time":"17:00","eco":20}]')
+        self.assertEqual(adjusted_temperatures(datetime(2026,12,7,8),22,19,rules),(22,19))
+        self.assertEqual(adjusted_temperatures(datetime(2026,12,7,18),22,19,rules),(23,20))
+        self.assertEqual(adjusted_temperatures(datetime(2026,12,8,18),22,19,rules),(22,19))
+        self.assertEqual(adjusted_temperatures(datetime(2026,12,7,18),22,19,parse_adjustments('[{"time":"00:00","eco":25}]')),(None,None))
+        for value in ('[{"time":"09:00","action":"switch.turn_on"}]','[{"days":[8],"time":"09:00","eco":20}]'):
+            with self.assertRaises(ValueError):
+                parse_adjustments(value)
+    def test_helper_grid(self):
+        self.assertEqual(helper_target(19.5,5,30,0.5),19.5)
+        self.assertIsNone(helper_target(19.5,5,30,1))
+        self.assertIsNone(helper_target(31,5,30,1))
+        self.assertIsNone(helper_target(21,5,30,None))
+    def test_inventory_and_import(self):
+        self.assertEqual(len(INVENTORY),85)
+        raw={"input_trvs":["climate.test"],"input_temperature_comfort_static":22,
+            "input_temperature_eco_static":19,"input_custom_action":[{"action":"switch.turn_on"}],
+            "input_calibration_generic":True,"input_persons":["person.test"],"unknown_field":1}
+        preview=preview_import(json.dumps(raw),"climate.test")
+        self.assertEqual(preview.options["control_mode"],"observe")
+        self.assertEqual(preview.options["reference_temperature_c"],22)
+        self.assertEqual(preview.options["eco_temperature_c"],19)
+        self.assertNotIn("presence_entities",preview.options)
+        self.assertNotIn("input_custom_action",preview.options)
+        self.assertEqual(len(preview.review),4)
+    def test_fahrenheit_and_invalid(self):
+        preview=preview_import(json.dumps({"input_fahrenheit":True,"input_temperature_comfort_static":72,
+            "input_temperature_eco_static":66}),"climate.test")
+        self.assertAlmostEqual(preview.options["reference_temperature_c"],22.2222)
+        self.assertAlmostEqual(preview.options["eco_temperature_c"],18.8889)
+        for value in ("[]",'{"use_blueprint":{"path":"other.yaml"}}'):
+            with self.assertRaises(ValueError):
+                preview_import(value,"climate.test")

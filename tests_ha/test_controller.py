@@ -477,3 +477,78 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call_count=call.await_count
         await self.resilient_tick(c,states,1162)
         self.assertEqual(call.await_count,call_count)
+
+    def bridge_scope(self,**options):
+        config=dict(compatibility_verified=True,compatibility_target_entity="input_number.rhythm_target",
+            resilience_notifications=False)
+        config.update(options)
+        c,states,call=self.make("compatibility",**config)
+        states["input_number.rhythm_target"]=SimpleNamespace(state="20",attributes={
+            "unit_of_measurement":"°C","min":5,"max":30,"step":0.5})
+        return c,states,call
+
+    async def test_compatibility_only_writes_helper(self):
+        c,states,call=self.bridge_scope()
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        call.assert_awaited_once_with("input_number","set_value",
+            {"entity_id":"input_number.rhythm_target","value":22},blocking=True)
+        states["input_number.rhythm_target"].state="22"
+        await c._evaluate()
+        self.assertTrue(c.active_guard.armed)
+        states["input_number.rhythm_target"].state="21"
+        await c._evaluate()
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(call.await_count,1)
+
+    async def test_compatibility_grid_and_feedback_loop(self):
+        c,states,call=self.bridge_scope(pet_guard=True,protected_min_c=19.5,
+            room_temperature_entity="sensor.room",profile="eco")
+        states["sensor.room"]=self.room("20")
+        states["input_number.rhythm_target"].attributes["step"]=1
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+        c,states,call=self.bridge_scope(comfort_temperature_entity="input_number.rhythm_target")
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+
+    async def test_import_review_blocks_arming(self):
+        c,states,call=self.bridge_scope(migration_review=["unresolved calibration"])
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+
+    async def test_dynamic_fallback_guest_and_party(self):
+        c,states,call=self.make("observe",presence_entities=["person.test"],guest_entity="input_boolean.guest",
+            comfort_temperature_entity="input_number.comfort",dynamic_fallback=True,
+            party_entities=["timer.party"],party_temperature_c=23,resilience_notifications=False)
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["input_boolean.guest"]=SimpleNamespace(state="on")
+        states["timer.party"]=SimpleNamespace(state="idle")
+        states["input_number.comfort"]=SimpleNamespace(state="unavailable",attributes={})
+        await c._evaluate()
+        self.assertEqual(c.value,22)
+        states["timer.party"].state="active"
+        await c._evaluate()
+        self.assertEqual(c.value,23)
+        self.assertEqual(c.attrs["reason"],"party")
+        call.assert_not_awaited()
+
+    async def test_yaml_migration_no_action_execution(self):
+        from custom_components.thermal_rhythm.migration import preview_import
+        preview=preview_import("""use_blueprint:
+  path: panhans/advanced_heating_control.yaml
+  input:
+    input_trvs: [climate.test]
+    input_temperature_comfort_static: 22
+    input_custom_action:
+      - action: switch.turn_on
+""","climate.test")
+        self.assertEqual(preview.options["reference_temperature_c"],22)
+        self.assertEqual(preview.options["control_mode"],"observe")
+        self.assertEqual(len(preview.review),1)
+        for raw in ("a: &a [1]\nb: *a","a: !!python/object:test {}","a: 1\na: 2"):
+            with self.assertRaises(ValueError):
+                preview_import(raw,"climate.test")

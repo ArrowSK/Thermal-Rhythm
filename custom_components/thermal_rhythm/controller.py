@@ -346,6 +346,7 @@ class ZoneController:
         return (self.options["control_mode"]=="compatibility" and self.coordinator is None
                 and (not self.options.get("migration_review") or self.options["migration_review_confirmed"])
                 and plan.permits_write and self._monitor_allows_write(monitor) and self._peer_clear()
+                and self._state(self.source)=="heat"
                 and self.health.power_ready and not self.health.failed("heat")
                 and not conflicts(self.hass,self.entry,self.options))
 
