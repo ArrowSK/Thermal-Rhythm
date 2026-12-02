@@ -63,6 +63,8 @@ DEFAULTS = {
     "resilience_notifications": True,
     "dependency_review_confirmed": False,
     "compatibility_controller": "generic",
+    "compatibility_transport": "helper",
+    "compatibility_underlying_entities": [],
     "force_max_temperature_c": 25.0,
     "calibration_mode": "off",
     "calibration_verified": False,
@@ -115,4 +117,4 @@ DEFAULTS = {
     "profile_reapply_script": False,
     "profile_script_verified": False,
 }
-OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity", "heat_activity_entity", "cool_activity_entity", "profile_device", "profile_script", "backup_heat_entity", "backup_cool_entity", "backup_heat_activity_entity", "backup_cool_activity_entity", "heat_fault_entity", "cool_fault_entity", "backup_heat_fault_entity", "backup_cool_fault_entity", "mains_power_entity", "backup_transfer_entity", "primary_recovery_entity", "compatibility_target_entity", "comfort_temperature_entity", "eco_temperature_entity", "party_temperature_entity", "guest_entity", "schedule_selector_entity", "room_presence_schedule", "proximity_distance_entity", "proximity_direction_entity", "window_temperature_entity", "comfort_fallback_entity", "eco_fallback_entity", "custom_enable_entity", "calibration_entity", "force_max_entity", "valve_entity", "maintenance_button_entity")
+OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity", "heat_activity_entity", "cool_activity_entity", "profile_device", "profile_script", "backup_heat_entity", "backup_cool_entity", "backup_heat_activity_entity", "backup_cool_activity_entity", "heat_fault_entity", "cool_fault_entity", "backup_heat_fault_entity", "backup_cool_fault_entity", "mains_power_entity", "backup_transfer_entity", "primary_recovery_entity", "compatibility_target_entity", "comfort_temperature_entity", "eco_temperature_entity", "party_temperature_entity", "guest_entity", "schedule_selector_entity", "room_presence_schedule", "proximity_distance_entity", "proximity_direction_entity", "window_temperature_entity", "comfort_fallback_entity", "eco_fallback_entity", "custom_enable_entity", "calibration_entity", "force_max_entity", "valve_entity", "maintenance_button_entity", "compatibility_automation_entity")

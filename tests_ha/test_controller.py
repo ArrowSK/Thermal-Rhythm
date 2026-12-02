@@ -629,3 +629,31 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c._evaluate()
         c.trv.store.async_save.assert_awaited_once_with({"last_attempt":"2026-W50"})
         call.assert_awaited_once_with("button","press",{"entity_id":"button.exercise"},blocking=True)
+
+    async def test_native_virtual_compatibility_only_virtual_writer(self):
+        c,states,call=self.bridge_scope(compatibility_transport="native_climate",
+            compatibility_controller="better_thermostat",compatibility_underlying_entities=["climate.physical"])
+        states["climate.physical"]=climate(19)
+        with patch("custom_components.thermal_rhythm.compatibility.registered_platform",return_value="better_thermostat"):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",{"entity_id":"climate.test","temperature":22},blocking=True)
+
+    async def test_native_compatibility_rejects_wrong_registry_platform(self):
+        c,states,call=self.bridge_scope(compatibility_transport="native_climate",
+            compatibility_controller="versatile_thermostat",compatibility_underlying_entities=["climate.physical"])
+        states["climate.physical"]=climate(19)
+        with patch("custom_components.thermal_rhythm.compatibility.registered_platform",return_value="generic_thermostat"):
+            self.assertFalse(c.arm())
+            await c._evaluate()
+        call.assert_not_awaited()
+
+    async def test_ahc_bridge_requires_enabled_automation(self):
+        c,states,call=self.bridge_scope(compatibility_controller="ahc",
+            compatibility_automation_entity="automation.ahc")
+        states["automation.ahc"]=SimpleNamespace(state="off")
+        self.assertFalse(c.arm())
+        states["automation.ahc"].state="on"
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        self.assertEqual(call.await_args.args[0:2],("input_number","set_value"))

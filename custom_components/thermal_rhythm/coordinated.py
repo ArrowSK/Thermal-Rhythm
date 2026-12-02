@@ -26,6 +26,8 @@ def _claims(options):
     for key in ("calibration_entity","valve_entity","maintenance_button_entity"):
         if options.get(key):
             claimed.add(options[key])
+    if options.get("control_mode")=="compatibility":
+        claimed.update(options.get("compatibility_underlying_entities",[]))
     if options.get("compatibility_target_entity"):
         claimed.add(options["compatibility_target_entity"])
     if options.get("cooling_peer_entity"):

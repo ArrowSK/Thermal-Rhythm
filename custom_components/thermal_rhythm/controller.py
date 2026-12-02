@@ -69,7 +69,7 @@ class ZoneController:
     def start(self):
         entities = {self.source, *self.options["presence_entities"], *self.options["window_entities"]}
         entities.update(self.options[k] for k in OPTIONAL_ENTITIES if self.options.get(k))
-        for key in ("schedule_entities","room_presence_entities","party_entities","force_eco_entities"):
+        for key in ("schedule_entities","room_presence_entities","party_entities","force_eco_entities","compatibility_underlying_entities"):
             entities.update(self.options[key])
         if self.coordinator:
             entities.update(self.coordinator.primary_roles)
