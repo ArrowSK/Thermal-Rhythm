@@ -30,7 +30,7 @@ Adaptive curve, dated helper, inward quantization, monitoring and simulated adap
 
 ### Implementation status
 
-v0.1–v0.5.1 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
+v0.1–v0.6 have development implementations on main as unreleased development milestones. Full acceptance remains open pending all CI checks, including the repository-topic validation, and the later runtime/release gates. Do not equate implementation with catalogue acceptance or install before v1.0.
 
 ## v0.3.1 refinement
 
@@ -55,3 +55,7 @@ AHC 5.5.10 inventory, advanced policy inputs, heating-only helper bridge, Observ
 ## v0.5.1 implementation and release gates
 
 Generic/native calibration, bounded Force Max, separate away offsets, native valve requests, weekly manufacturer-native exercise and initial dependency discovery are implemented as optional restricted paths. Compatibility adds AHC enabled-automation checks and virtual climate transports for Better Thermostat and Versatile Thermostat. See TRV_CONTROL.md and COMPATIBILITY.md. These are engineering implementations, not verified physical-device compatibility. The remaining AHC semantic differences are explicitly tracked in AHC_PARITY.md; arbitrary imported actions and generic forced-open maintenance are intentionally excluded. Full dependency audit, native third-party runtime tests, physical equipment, migration/rollback tests and all Marketplace validation remain release gates. v0.6 may proceed as development, not as release acceptance. No production installation.
+
+## v0.6 implementation and outstanding gates
+
+Guided setup, section-based settings, local admin zone overview, validated visual base-curve editor, packaged read-only Lovelace card and optional circulation fans have development implementations. See UI_CIRCULATION.md. Custom curve points, graphical weekly-rule editing, full browser/HA runtime validation, localization, per-device fan profiles and multi-room aggregation remain open. No production installation.

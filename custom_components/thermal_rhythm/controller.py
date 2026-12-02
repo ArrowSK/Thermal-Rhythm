@@ -476,6 +476,8 @@ class ZoneController:
             previous={(r["entity_id"],r["consumer"]) for r in self.dependency_report["references"]}
             self.dependency_report=live_dependencies(self.hass,_claims(self.options))
             current={(r["entity_id"],r["consumer"]) for r in self.dependency_report["references"]}
+            if self.circulation.armed and current-previous:
+                self.circulation.stop()
             if self.active_guard.armed and current-previous:
                 self.active_guard.stop("new_external_dependency")
                 self.trv.stop()

@@ -671,3 +671,47 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         c.trv.maintenance_quiet_until=datetime.now(timezone.utc).timestamp()+300
         self.assertFalse(c.arm())
         call.assert_not_awaited()
+
+    async def test_circulation_is_independently_armed(self):
+        c,states,call=self.make("standalone",fan_entities=["fan.tower"],fan_verified=True,
+            fan_mode="comfort",fan_quiet_enabled=False,presence_entities=["person.test"],
+            room_temperature_entity="sensor.room",resilience_notifications=False)
+        states["person.test"]=SimpleNamespace(state="home")
+        states["sensor.room"]=self.room("25")
+        states["fan.tower"]=SimpleNamespace(state="off")
+        self.assertTrue(c.circulation.arm())
+        self.assertFalse(c.active_guard.armed)
+        await c._evaluate()
+        call.assert_awaited_once_with("fan","turn_on",{"entity_id":"fan.tower"},blocking=True)
+        states["fan.tower"].state="on"
+        await c._evaluate()
+        c.circulation.stop()
+        await c._evaluate()
+        self.assertEqual(call.await_args.args,("fan","turn_off",{"entity_id":"fan.tower"}))
+        self.assertFalse(c.active_guard.armed)
+
+    async def test_circulation_observe_no_write(self):
+        c,states,call=self.make("observe",fan_entities=["fan.tower"],fan_verified=True,
+            fan_mode="comfort",fan_quiet_enabled=False,presence_entities=["person.test"],
+            room_temperature_entity="sensor.room",resilience_notifications=False)
+        states["person.test"]=SimpleNamespace(state="home")
+        states["sensor.room"]=self.room("25")
+        states["fan.tower"]=SimpleNamespace(state="off")
+        self.assertFalse(c.circulation.arm())
+        await c._evaluate()
+        self.assertTrue(c.attrs["fan_requested"])
+        call.assert_not_awaited()
+
+    async def test_settings_section_preserves_other_options(self):
+        from custom_components.thermal_rhythm.config_flow import _merge_section,_section_schema,SETTINGS_GROUPS
+        values={**DEFAULTS,"reference_temperature_c":22,"room_temperature_entity":"sensor.room",
+            "fan_secondary_sensor":"sensor.upper","weekly_adjustments":[{"days":[0],"time":"12:00:00","comfort":22}]}
+        result=_merge_section(values,"circulation",{"fan_mode":"off","fan_entities":[]})
+        self.assertEqual(result["room_temperature_entity"],"sensor.room")
+        self.assertNotIn("fan_secondary_sensor",result)
+        self.assertEqual(result["reference_temperature_c"],22)
+        all_keys={key.schema for key in _options_schema(values).schema}
+        grouped=[k for keys in SETTINGS_GROUPS.values() for k in keys]
+        self.assertEqual(set(grouped),all_keys)
+        self.assertEqual(len(grouped),len(set(grouped)))
+        self.assertEqual({key.schema for key in _section_schema(values,"circulation").schema},set(SETTINGS_GROUPS["circulation"]))

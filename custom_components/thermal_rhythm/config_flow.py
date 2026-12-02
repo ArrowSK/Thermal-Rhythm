@@ -287,9 +287,9 @@ def _section_schema(values,section):
 
 def _merge_section(values,section,submitted):
     # Clearing an optional selector removes its prior value, not other sections.
-    result={k:v for k,v in values.items() if k not in SETTINGS_GROUPS[section]}
+    result={k:v for k,v in values.items() if k not in SETTINGS_GROUPS[section] and k not in ("climate_entity","_import_rollback","migration_review")}
     result.update(submitted)
-    result.setdefault("weekly_adjustments_text",json.dumps(values.get("weekly_adjustments",[])))
+    result.setdefault("weekly_adjustments_text",json.dumps([] if section=="comfort" else values.get("weekly_adjustments",[])))
     return result
 
 class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -323,8 +323,12 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["additional_cooling_entities"]="cooling_required"
             elif mode!="heating" and not user_input.get("room_temperature_entity"):
                 errors["room_temperature_entity"]="monitor_required"
-            elif self._initial[CONF_CLIMATE] in user_input.get("additional_cooling_entities",[]):
+            elif (mode!="combined" and user_input.get("additional_cooling_entities")) or self._initial[CONF_CLIMATE] in user_input.get("additional_cooling_entities",[]) or len(set(user_input.get("additional_cooling_entities",[])))!=len(user_input.get("additional_cooling_entities",[])):
                 errors["additional_cooling_entities"]="invalid_scope"
+            elif any(self.hass.states.get(user_input[k]) is None or self.hass.states.get(user_input[k]).attributes.get("device_class")!="temperature" for k in ("room_temperature_entity","outdoor_temperature_entity") if user_input.get(k)):
+                errors["base"]="invalid_monitor"
+            elif user_input.get("room_temperature_entity") and user_input.get("room_temperature_entity")==user_input.get("outdoor_temperature_entity"):
+                errors["outdoor_temperature_entity"]="invalid_outdoor"
             else:
                 self._initial.update(user_input)
                 self._initial["control_mode"]="observe"
@@ -345,6 +349,8 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             else:
                 options={**self._initial,**user_input}
                 data={k:options.pop(k) for k in (CONF_CLIMATE,CONF_REFERENCE_C)}
+                options["eco_temperature_c"]=min(data[CONF_REFERENCE_C],DEFAULTS["eco_temperature_c"])
+                options["sleep_temperature_c"]=min(data[CONF_REFERENCE_C],DEFAULTS["sleep_temperature_c"])
                 return self.async_create_entry(title=self._title,data=data,options=options)
         return self.async_show_form(step_id="household",data_schema=vol.Schema({
             vol.Optional("presence_entities",default=[]):_entities(["person","device_tracker"],True),

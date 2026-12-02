@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — Native UX and air circulation (unreleased)
+
+- Add guided Observe-only setup and focused settings sections, preserving the full advanced form.
+- Add local admin sidebar, zone selector, diagnostics, server-generated daily curve preview and Observe-only curve editing.
+- Add packaged read-only Lovelace card and optional circulation fan module with separate arm switch.
+- Add fan ownership, hysteresis, runtime limits, occupancy, quiet hours and simulated regression tests.
+
 ## 0.5.1 — Advanced equipment control (unreleased)
 
 - Add bounded native and generic calibration, native valve recommendations/requests and scheduled verified device-native exercise with persistent at-most-once attempt history.

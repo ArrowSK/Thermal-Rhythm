@@ -52,8 +52,12 @@ class Circulation:
         except (ValueError,TypeError):
             quiet=True
         occupied=self.z.inputs.room_home if o["room_presence_entities"] else self.z.inputs.household_home if o["presence_entities"] else None
-        if self.z.inputs.household_home is False:
-            occupied=False
+        if o["presence_entities"]:
+            actual=[self.z._state(e) for e in o["presence_entities"]]
+            # Proximity anticipation is not actual occupancy.
+            present=True if "home" in actual else None if any(v in ("unknown","unavailable","") for v in actual) else False
+            if present is not True:
+                occupied=present
         source=self.z.hass.states.get(self.z.source)
         activity=source.attributes.get("hvac_action") if source else None
         if self.z.coordinator:

@@ -36,7 +36,9 @@
       "cooling_required": "Select at least one separate cooling climate entity.",
       "monitor_required": "Standalone Pet Guard requires an independent temperature sensor.",
       "invalid_scope": "Equipment must be distinct and belong to the selected shared scope.",
-      "invalid_protection": "The protected maximum must be higher than the minimum."
+      "invalid_protection": "The protected maximum must be higher than the minimum.",
+      "invalid_monitor": "Choose an existing temperature sensor.",
+      "invalid_outdoor": "Select a separate outdoor temperature sensor."
     },
     "abort": {
       "already_configured": "This climate entity is already configured."

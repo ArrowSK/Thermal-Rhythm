@@ -2,7 +2,7 @@
 
 Adaptive climate management for Home Assistant.
 
-**Development preview v0.5.1 — not ready for installation or production use.** No installation is planned before v1.0.
+**Development preview v0.6.0 — not ready for installation or production use.** No installation is planned before v1.0.
 
 Thermal Rhythm aims to extend the functionality of Advanced Heating Control with adaptive daily temperature curves, household presence, protected Eco and Pet Guard, and coordinated heating and cooling. It is designed to work with existing climate entities, including boilers, radiator valves, heat pumps and air conditioners, without replacing manufacturer integrations.
 
@@ -24,6 +24,9 @@ Thermal Rhythm aims to extend the functionality of Advanced Heating Control with
 - One shared reference temperature per scope; multi-room demand aggregation and end-to-end third-party adapter validation remain future work. No direct boiler/relay control.
 
 Before any future test installation, disable other controllers for the same climate entity. External dependency discovery is read-only and incomplete; ownership outside Thermal Rhythm cannot be guaranteed. Never install on production before v1.0.
+
+- Guided Observe-only setup, eight focused settings sections, a local admin sidebar with zone overview and visual base-curve editor, plus an optional read-only Lovelace card.
+- Optional independently armed circulation-only fans with comfort, HVAC-follow and temperature-balancing policies, occupancy, quiet hours, max runtime and manual on/off override.
 
 ## Operating modes
 
@@ -53,3 +56,5 @@ See [AHC inventory](docs/AHC_PARITY.md) and [Compatibility and migration](docs/C
 Software cannot guarantee actual indoor temperature or replace equipment protections. All future control modes must preserve native safety limits and offer a reversible migration.
 
 MIT license. Independent community project; not affiliated with Home Assistant or any equipment manufacturer.
+
+See [UI and circulation](docs/UI_CIRCULATION.md) for v0.6 configuration and limitations.
