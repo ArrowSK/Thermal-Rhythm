@@ -10,6 +10,7 @@ from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .curve_editor import preview_curve,validate_curve
+from .rhythm import parse_anchor
 
 PATH="/thermal_rhythm/frontend-v0916.js"
 LEGACY_PATHS=("/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
@@ -64,6 +65,20 @@ def curve(hass,connection,msg):
                 raise ValueError("Invalid weekday")
             day=day+timedelta(days=(weekday-day.weekday())%7)
         result=preview_curve(z.options,msg.get("patch",{}),day)
+        result["preview_date"]=day.isoformat()
+        alarm_entity=z.options.get("wake_entity")
+        if alarm_entity and result["settings"]["rhythm_enabled"]:
+            try:
+                alarm=parse_anchor(z._state(alarm_entity))
+                adjusted=preview_curve(z.options,msg.get("patch",{}),day,alarm)
+                result["alarm_points"]=adjusted["points"]
+                result["alarm_description"]=("Alarm helper: " + (alarm.day.isoformat()+" " if alarm.day else "daily ") + alarm.clock.strftime("%H:%M"))
+                mode=z.options["equipment_mode"]
+                if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"]):
+                    result["alarm_description"]+=". Alarm-adjusted curve unavailable: check for overlapping schedule points."
+            except (TypeError,ValueError,OverflowError):
+                result["alarm_description"]="Alarm unavailable or invalid; usual schedule shown."
+
     except (ValueError,TypeError,KeyError) as err:
         connection.send_error(msg["id"],"invalid_curve",str(err))
         return

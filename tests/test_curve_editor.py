@@ -13,6 +13,24 @@ class CurveEditorTests(unittest.TestCase):
         self.assertEqual(points[420]["heat"],22)
         self.assertEqual(points[1380]["heat"],20)
         self.assertIsNone(points[420]["cool"])
+    def test_date_specific_alarm_preview_changes_only_relevant_day(self):
+        from custom_components.thermal_rhythm.rhythm import parse_anchor
+        options={**self.o,"equipment_mode":"combined"}
+        patch={"rhythm_enabled":True}
+        alarm=parse_anchor("2026-12-03 08:07:00")
+        usual=preview_curve(options,patch,date(2026,12,3))
+        adjusted=preview_curve(options,patch,date(2026,12,3),alarm)
+        values={p["minute"]:p for p in adjusted["points"]}
+        self.assertIn(487,values)
+        self.assertEqual(values[487]["heat"],22)
+        self.assertEqual(values[487]["cool"],options["cool_comfort_c"])
+        self.assertNotEqual(next(p for p in usual["points"] if p["minute"]==420)["heat"],next(p for p in adjusted["points"] if p["minute"]==420)["heat"])
+        later=preview_curve(options,patch,date(2026,12,5),alarm)
+        usual_later=preview_curve(options,patch,date(2026,12,5))
+        later_by_minute={p["minute"]:p for p in later["points"]}
+        for point in usual_later["points"]:
+            self.assertEqual(later_by_minute[point["minute"]],point)
+
     def test_additional_points_are_previewed_and_validated(self):
         o={**self.o,"equipment_mode":"combined"}
         extra=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":60}]

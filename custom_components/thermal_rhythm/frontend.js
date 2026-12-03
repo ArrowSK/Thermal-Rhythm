@@ -47,9 +47,9 @@ function nextPointTime(draft){
  for(let offset=0;offset<1440;offset+=15){const minute=(720+offset)%1440;if(!events.some(e=>e.minute===minute))return String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0")}
  return null;
 }
-function plot(points,editor,unit="°C"){
- const svg=S("svg",{viewBox:"0 0 660 240",role:editor?"group":"img","aria-label":"Daily target temperatures; orange heating and blue cooling, with the space between them shaded"});
- const vals=points.flatMap(p=>[p.heat,p.cool]).filter(Number.isFinite);
+function plot(points,editor,unit="°C",alarmPoints=[]){
+ const svg=S("svg",{viewBox:"0 0 660 240",role:editor?"group":"img","aria-label":"Daily target temperatures; orange heating and blue cooling. Solid lines show the usual schedule; dashed lines show the alarm-adjusted schedule, when available."});
+ const vals=[...points,...alarmPoints].flatMap(p=>[p.heat,p.cool]).filter(Number.isFinite);
  if(editor)for(const item of editor.anchors)if(Number.isFinite(item.value))vals.push(item.value);
  if(!vals.length)return svg;
  const lo=Math.floor(Math.min(...vals)-1),hi=Math.ceil(Math.max(...vals)+1);
@@ -63,6 +63,11 @@ function plot(points,editor,unit="°C"){
   let d="",first=true;
   for(const p of points){if(!Number.isFinite(p[key])){first=true;continue}d+=(first?"M":"L")+x(p.minute)+" "+y(p[key])+" ";first=false}
   if(d)svg.append(S("path",{d,fill:"none",stroke:color,"stroke-width":3,"stroke-linejoin":"round"}));
+ }
+ for(const [key,color] of [["heat","#c78548"],["cool","#4a91d1"]]){
+  let d="",first=true;
+  for(const p of alarmPoints){if(!Number.isFinite(p[key])){first=true;continue}d+=(first?"M":"L")+x(p.minute)+" "+y(p[key])+" ";first=false}
+  if(d)svg.append(S("path",{d,fill:"none",stroke:color,"stroke-width":3,"stroke-dasharray":"7 5","stroke-linejoin":"round","aria-hidden":"true"}));
  }
  if(editor){
   for(const anchor of editor.anchors){
@@ -90,10 +95,10 @@ class ThermalRhythmPanel extends HTMLElement{
   const zones=await this._hass.callWS({type:"thermal_rhythm/zones"});if(generation!==this.generation)return;
   this.zones=zones;if(!zones.some(z=>z.id===this.selected))this.selected=zones[0]?.id;this.error="";this.render();
  }catch(e){this.error=e.message||String(e);this.render()}finally{this.busy=false}}
- async loadCurve(){this.error="";const id=this.selected,generation=++this.previewGeneration;try{const data=await this._hass.callWS({type:"thermal_rhythm/curve",entry_id:id,weekday:this.weekday});if(generation!==this.previewGeneration||id!==this.selected)return;this.original=structuredClone(data.settings);this.draft=structuredClone(data.settings);this.points=data.points;this.render()}catch(e){if(generation!==this.previewGeneration)return;this.error=e.message;this.render()}}
+ async loadCurve(){this.error="";const id=this.selected,generation=++this.previewGeneration;try{const data=await this._hass.callWS({type:"thermal_rhythm/curve",entry_id:id,weekday:this.weekday});if(generation!==this.previewGeneration||id!==this.selected)return;this.original=structuredClone(data.settings);this.draft=structuredClone(data.settings);this.points=data.points;this.alarmPoints=data.alarm_points||[];this.alarmDescription=data.alarm_description||"";this.previewDate=data.preview_date||"";this.render()}catch(e){if(generation!==this.previewGeneration)return;this.error=e.message;this.render()}}
  curvePlot(){
   const z=this.zones.find(item=>item.id===this.selected),draft=this.draft,unit=temperatureUnit(this._hass);
-  if(!draft?.rhythm_enabled||!z)return plot(this.points||[],null,unit);
+  if(!draft?.rhythm_enabled||!z)return plot(this.points||[],null,unit,this.alarmPoints||[]);
   const anchors=[];
   const add=(key,timeKey,label,color)=>{const clock=String(draft[timeKey]).slice(0,5),parts=clock.split(":").map(Number);anchors.push({key,timeKey,label,color,value:draft[key],minute:parts[0]*60+parts[1],time:clock})};
   if(z.mode!=="cooling"){add("reference_temperature_c","wake_time","Heating comfort at wake time", "#c78548");add("sleep_temperature_c","bed_time","Heating sleep at bedtime", "#c78548")}
@@ -105,7 +110,7 @@ class ThermalRhythmPanel extends HTMLElement{
   }
   const editor={anchors,minute:a=>{const source=a.index===undefined?this.draft[a.timeKey]:this.draft.curve_points[a.index].time;const [h,m]=String(source).split(":").map(Number);return h*60+m},value:a=>a.index===undefined?this.draft[a.key]:this.draft.curve_points[a.index][a.role],
    change:(a,minute,value,preview)=>{const time=String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");if(a.index===undefined){this.draft[a.key]=value;this.draft[a.timeKey]=time;for(const [key,val] of [[a.key,displayTemperature(value,unit)],[a.timeKey,time]]){const field=this.shadowRoot.querySelector(`[data-curve-field="${key}"]`);if(field)field.value=val}}else{const point=this.draft.curve_points[a.index];point[a.role]=value;point.time=time;for(const [key,val] of [[a.role,displayTemperature(value,unit)],["time",time]]){const field=this.shadowRoot.querySelector(`[data-point-index="${a.index}"][data-point-field="${key}"]`);if(field)field.value=val}}if(preview)this.queueCurvePreview()},preview:()=>this.queueCurvePreview()};
-  return plot(this.points||[],editor,unit)
+  return plot(this.points||[],editor,unit,this.alarmPoints||[])
  }
  queueCurvePreview(){
   clearTimeout(this.previewTimer);if(this.saveMessage?.startsWith("Schedule was not saved")){this.error="";this.shadowRoot.querySelector(".curve-save-error")?.remove()}this.saveMessage="";const generation=++this.previewGeneration;
@@ -115,12 +120,13 @@ class ThermalRhythmPanel extends HTMLElement{
    try{
     const result=await this._hass.callWS({type:"thermal_rhythm/curve",entry_id:entry,weekday,patch});
     if(generation!==this.previewGeneration||entry!==this.selected||!this.draft)return;
-    this.points=result.points;this.previewWarnings=result.warnings||[];
+    this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.previewWarnings=result.warnings||[];
     const graph=this.shadowRoot.querySelector(".curve-plot"),focused=this.shadowRoot.activeElement?.getAttribute("data-anchor");if(graph){graph.replaceChildren(this.curvePlot());if(focused)graph.querySelector(`[data-anchor="${focused}"]`)?.focus()}
+    const details=this.shadowRoot.querySelector(".curve-alarm-details");if(details)details.textContent=[this.previewDate,this.alarmDescription].filter(Boolean).join(" · ");
     const status=this.shadowRoot.querySelector(".curve-preview-status");if(status)status.textContent=this.previewWarnings.length?this.previewWarnings.join(" ")+" Adjust the schedule before saving.":"Preview updated. Changes are not saved.";
    }catch(e){
     if(generation!==this.previewGeneration||entry!==this.selected||!this.draft)return;
-    this.points=[];const graph=this.shadowRoot.querySelector(".curve-plot");if(graph)graph.replaceChildren(this.curvePlot());
+    this.points=[];this.alarmPoints=[];const graph=this.shadowRoot.querySelector(".curve-plot");if(graph)graph.replaceChildren(this.curvePlot());
     const status=this.shadowRoot.querySelector(".curve-preview-status");if(status)status.textContent="Cannot draw this schedule: "+(e.message||String(e));
    }
   },300);
@@ -136,7 +142,7 @@ class ThermalRhythmPanel extends HTMLElement{
    this.error="";
    this.saveMessage="Schedule saved. Automatic control remains in monitoring mode.";
    this.render();
-  }else{this.points=result.points;this.previewWarnings=result.warnings||[];this.saveMessage=this.previewWarnings.join(" ");this.error="";this.render()}
+  }else{this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.previewWarnings=result.warnings||[];this.saveMessage=this.previewWarnings.join(" ");this.error="";this.render()}
  }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved. Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
@@ -230,10 +236,10 @@ class ThermalRhythmPanel extends HTMLElement{
  }
  renderRhythm(z){
   const unit=temperatureUnit(this._hass),rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily schedule"),E("p","Adjust your heating and cooling schedule throughout the day.","muted"),explanation("How does the preview work?","The curve shows the base schedule, not the measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection can change the target that is actually recommended."));
-  if(z.dynamic_inputs)rhythm.append(E("p","This preview uses saved times and temperatures. A linked wake-up alarm or other inputs can change the actual schedule.","muted"));
+  if(z.dynamic_inputs)rhythm.append(E("p","Solid lines show the usual schedule; dashed lines show the linked alarm adjustment. Other inputs can change the recommended target.","muted"));
   if(!this.draft){const b=E("button","Open visual curve editor");b.onclick=()=>this.loadCurve();rhythm.append(b)}
   else{
-   const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p",this.saveMessage||"Changes are saved only when you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(day,graph,E("p",z.mode==="heating"?"Orange: scheduled heating target.":z.mode==="cooling"?"Blue: scheduled cooling target.":"Orange: scheduled heating · Blue: scheduled cooling · Shaded: the space between the targets.","muted"),status,E("p",this.draft.rhythm_enabled?"Drag a point to adjust temperature and time. Arrow keys also work.":"To edit the curve, open Schedule settings and enable Smooth daily rhythm.","muted"));const fields=E("div",undefined,"grid");
+   const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p",this.saveMessage||"Changes are saved only when you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(E("p",[this.previewDate,this.alarmDescription].filter(Boolean).join(" · "),"muted curve-alarm-details"));rhythm.append(day,graph,E("p",z.mode==="heating"?"Orange: scheduled heating target.":z.mode==="cooling"?"Blue: scheduled cooling target.":"Orange: scheduled heating · Blue: scheduled cooling · Shaded: the space between the targets.","muted"),status,E("p",this.draft.rhythm_enabled?"Drag a point to adjust temperature and time. Arrow keys also work.":"To edit the curve, open Schedule settings and enable Smooth daily rhythm.","muted"));const fields=E("div",undefined,"grid");
    for(const [k,label] of Object.entries(labels)){
     if(z.mode==="heating"&&k.startsWith("cool_")||z.mode==="cooling"&&["reference_temperature_c","sleep_temperature_c","eco_temperature_c"].includes(k))continue;
     const isTemp=k.endsWith("_c"),l=E("label",isTemp?`${label} (${unit})`:label),i=E("input");

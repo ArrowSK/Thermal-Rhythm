@@ -142,3 +142,15 @@ test("Fahrenheit schedule editing displays configured units and stores Celsius",
  const weekly=fields.find(e=>e.textContent==="Comfort °F (optional)").children[0];
  weekly.value="75.2";weekly.onchange();assert.equal(panel.draft.weekly_adjustments[0].comfort,24);
 });
+
+
+test("alarm preview appears as dashed curves alongside the usual schedule",()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();
+ panel.selected="one";panel.zones=[{id:"one",mode:"combined"}];panel.draft=null;
+ panel.points=[{minute:0,heat:20,cool:24},{minute:420,heat:22,cool:25}];
+ panel.alarmPoints=[{minute:0,heat:20,cool:24},{minute:480,heat:22,cool:25}];
+ const chart=panel.curvePlot();
+ const paths=all(chart).filter(e=>e.tag==="path"&&e.attributes["stroke-dasharray"]==="7 5");
+ assert.equal(paths.length,2);
+ assert.match(chart.attributes["aria-label"],/alarm-adjusted/);
+});

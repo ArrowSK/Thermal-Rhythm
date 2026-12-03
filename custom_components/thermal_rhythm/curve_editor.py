@@ -93,13 +93,15 @@ def validate_curve(options,patch,preview_warnings=None):
                     preview_warnings.append(message)
     return result
 
-def preview_curve(options,patch,day):
+def preview_curve(options,patch,day, wake_override=None):
     warnings=[]
     curve=validate_curve(options,patch,preview_warnings=warnings)
     points=[]
     # Include exact anchor times as well as regular samples. A time field can
     # contain any minute, so a regular grid alone can miss a point entirely.
     anchors=[curve["wake_time"],curve["bed_time"],*(p["time"] for p in curve["curve_points"])]
+    if wake_override is not None:
+        anchors.append(wake_override.clock.isoformat())
     anchor_minutes={t.hour*60+t.minute+t.second/60 for t in map(time.fromisoformat,anchors)}
     for minute in sorted(set(range(0,1441,15))|anchor_minutes):
         stamp=datetime.combine(day,time())+timedelta(minutes=minute)
@@ -107,7 +109,7 @@ def preview_curve(options,patch,day):
         heat,eco=adjust(stamp,curve["reference_temperature_c"],curve["eco_temperature_c"],curve["weekly_adjustments"])
         cool=curve["cool_comfort_c"]
         if curve["rhythm_enabled"]:
-            args=(time.fromisoformat(curve["wake_time"]),time.fromisoformat(curve["bed_time"]),curve["rise_minutes"],curve["fall_minutes"])
+            args=(time.fromisoformat(curve["wake_time"]),time.fromisoformat(curve["bed_time"]),curve["rise_minutes"],curve["fall_minutes"],wake_override)
             heat=smooth_target(stamp,heat,curve["sleep_temperature_c"],*args,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"])
             cool=smooth_target(stamp,cool,curve["cool_sleep_c"],*args,cooling=True,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"])
         elif options["daily_schedule"]:
