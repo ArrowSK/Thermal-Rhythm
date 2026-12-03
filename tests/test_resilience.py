@@ -6,14 +6,15 @@ from custom_components.thermal_rhythm.resilience import (
 class HealthTests(unittest.TestCase):
     def test_sustained_cold_requires_fresh_independent_observations(self):
         watch=UnservedHeatWatch()
-        self.assertEqual(watch.update(0,18,100,19,600),"waiting")
-        self.assertEqual(watch.update(600,18,100,19,600),"waiting")
-        self.assertEqual(watch.update(601,18,101,19,600),"temperature_unserved")
-        self.assertEqual(watch.update(602,None,None,19,600),"unknown")
-        self.assertEqual(watch.update(603,18,102,19,600),"waiting")
-        self.assertEqual(watch.update(604,19,103,19,600),"normal")
-        self.assertEqual(watch.update(605,18,104,19,600),"waiting")
-        self.assertEqual(watch.update(1205,18,99,19,600),"waiting")
+        self.assertEqual(watch.update(0,18,100,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(600,18,100,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(601,18,101,19,600,source="primary"),"temperature_unserved")
+        self.assertEqual(watch.update(602,18,102,19,600,source="backup"),"waiting")
+        self.assertEqual(watch.update(603,None,None,19,600,source="backup"),"unknown")
+        self.assertEqual(watch.update(604,18,103,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(605,19,104,19,600,source="primary"),"normal")
+        self.assertEqual(watch.update(606,18,105,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(1206,18,99,19,600,source="primary"),"waiting")
     def test_outlet_temperature_is_only_suggestive_and_must_be_fresh(self):
         args=dict(outlet_report=100,room_report=100,now=110,max_age=30,minimum_delta=3)
         self.assertEqual(outlet_heat_evidence(24,21,**args),"warm_air_suggested")

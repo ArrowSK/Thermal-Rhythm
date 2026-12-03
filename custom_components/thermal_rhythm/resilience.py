@@ -65,13 +65,17 @@ class UnservedHeatWatch:
     """
     since: float | None = None
     first_report: float | None = None
+    source: str | None = None
 
-    def update(self,now,temperature,report,threshold,confirmation_seconds):
+    def update(self,now,temperature,report,threshold,confirmation_seconds,*,source):
         now,temperature,report,threshold,delay=map(finite_number,
             (now,temperature,report,threshold,confirmation_seconds))
-        if None in (now,temperature,report,threshold,delay) or delay<0:
-            self.since=self.first_report=None
+        if None in (now,temperature,report,threshold,delay) or delay<0 or not isinstance(source,str) or not source:
+            self.since=self.first_report=self.source=None
             return "unknown"
+        if source!=self.source:
+            self.since=self.first_report=None
+            self.source=source
         if temperature>=threshold:
             self.since=self.first_report=None
             return "normal"
