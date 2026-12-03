@@ -1,9 +1,19 @@
 """Fault timing, authorization and essential temperature constraints."""
 import unittest
 from custom_components.thermal_rhythm.resilience import (
-    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
+    Health,HealthTracker,UnservedHeatWatch,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
 
 class HealthTests(unittest.TestCase):
+    def test_sustained_cold_requires_fresh_independent_observations(self):
+        watch=UnservedHeatWatch()
+        self.assertEqual(watch.update(0,18,100,19,600),"waiting")
+        self.assertEqual(watch.update(600,18,100,19,600),"waiting")
+        self.assertEqual(watch.update(601,18,101,19,600),"temperature_unserved")
+        self.assertEqual(watch.update(602,None,None,19,600),"unknown")
+        self.assertEqual(watch.update(603,18,102,19,600),"waiting")
+        self.assertEqual(watch.update(604,19,103,19,600),"normal")
+        self.assertEqual(watch.update(605,18,104,19,600),"waiting")
+        self.assertEqual(watch.update(1205,18,99,19,600),"waiting")
     def test_outlet_temperature_is_only_suggestive_and_must_be_fresh(self):
         args=dict(outlet_report=100,room_report=100,now=110,max_age=30,minimum_delta=3)
         self.assertEqual(outlet_heat_evidence(24,21,**args),"warm_air_suggested")
@@ -68,6 +78,8 @@ class BackupTests(unittest.TestCase):
             for value in (None, not args[key]):
                 self.assertNotEqual(select_parallel_heat_pump(failed,**{**args,key:value}),"backup_ready",(key,value))
         self.assertEqual(select_parallel_heat_pump(Health("suspect","unavailable"),**args),"normal")
+        self.assertEqual(select_parallel_heat_pump(Health("normal","available"),**args,temperature_unserved=True),"backup_ready")
+        self.assertEqual(select_parallel_heat_pump(Health("normal","available"),**args,temperature_unserved=None),"normal")
 
     def test_policy_and_all_gates(self):
         health=Health("failed","lockout")

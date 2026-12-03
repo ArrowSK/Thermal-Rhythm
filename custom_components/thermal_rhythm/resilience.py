@@ -56,6 +56,32 @@ class Health:
     since: float | None = None
 
 @dataclass
+class UnservedHeatWatch:
+    """Detect sustained cold demand, without claiming the boiler has failed.
+
+    The caller must pass a validated fresh room measurement and its report
+    timestamp. Two distinct reports are required; a single cached observation
+    must not become confirmed merely because time has passed.
+    """
+    since: float | None = None
+    first_report: float | None = None
+
+    def update(self,now,temperature,report,threshold,confirmation_seconds):
+        now,temperature,report,threshold,delay=map(finite_number,
+            (now,temperature,report,threshold,confirmation_seconds))
+        if None in (now,temperature,report,threshold,delay) or delay<0:
+            self.since=self.first_report=None
+            return "unknown"
+        if temperature>=threshold:
+            self.since=self.first_report=None
+            return "normal"
+        if self.since is None or now<self.since or report<self.first_report:
+            self.since,self.first_report=now,report
+        if now-self.since>=delay and report>self.first_report:
+            return "temperature_unserved"
+        return "waiting"
+
+@dataclass
 class HealthTracker:
     """Thermal deficit without activity is evidence, not proof of isolation."""
     started: dict = field(default_factory=dict)
@@ -168,7 +194,8 @@ def select_backup(role,health,*,policy,authorized,eligible,transfer,primary_off,
 
 def select_parallel_heat_pump(health,*,enabled,authorized,session_armed,eligible,
                               electrical_capacity_verified,cooling_inactive,
-                              competing_writer,power_ready,plan_valid,demand_present):
+                              competing_writer,power_ready,plan_valid,demand_present,
+                              temperature_unserved=False):
     """Plan an opt-in parallel heat-pump fallback without claiming isolation.
 
     This decision has no actuator output and does not apply to ordinary
@@ -176,7 +203,7 @@ def select_parallel_heat_pump(health,*,enabled,authorized,session_armed,eligible
     load. Cooling inactivity must be independently established; an assumed IR
     state or warm-air inference alone is not proof of shutdown.
     """
-    if health.state!="failed":
+    if health.state!="failed" and temperature_unserved is not True:
         return "normal"
     if demand_present is not True:
         return "failed_no_demand"
