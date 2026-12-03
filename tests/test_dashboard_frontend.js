@@ -76,6 +76,7 @@ test("failed save retains the original schedule and reports the error",async()=>
  assert.equal(panel.original.reference_temperature_c,21);
  assert.equal(panel.draft.reference_temperature_c,22);
  assert.match(panel.error,/Settings changed/);
+ assert.match(panel.saveMessage,/Settings changed/);
 });
 
 test("saving adopts server-normalized values for the next save",async()=>{
