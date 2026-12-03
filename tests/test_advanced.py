@@ -34,6 +34,8 @@ class AdvancedTests(unittest.TestCase):
         self.assertTrue(proximity_home(1,"towards",2))
         self.assertFalse(proximity_home(1,"away_from",2))
         self.assertIsNone(proximity_home(None,"towards",2))
+        self.assertFalse(proximity_home(1,"stationary",2))
+        self.assertIsNone(proximity_home(1,"unexpected",2))
     def test_responsive(self):
         self.assertEqual(bounded_adjustment(22,20,1,1),23)
         self.assertEqual(bounded_adjustment(22,21.5,1,1),22)

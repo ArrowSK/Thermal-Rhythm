@@ -59,7 +59,7 @@ def select_schedule(ids,states,names,choice=None):
 def proximity_home(distance,direction,threshold):
     value=finite_number(distance)
     limit=finite_number(threshold)
-    if value is None or value<0 or limit is None or limit<0 or direction in (None,"unknown","unavailable"):
+    if value is None or value<0 or limit is None or limit<0 or direction not in ("towards","arrived","away_from","stationary"):
         return None
     return value<=limit and direction in ("towards","arrived")
 
