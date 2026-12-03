@@ -221,6 +221,25 @@ async def test_curve_editor_rejects_invalid_writes_and_stale_edits(hass:HomeAssi
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_additional_curve_point_survives_zone_reload_in_monitoring(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id})
+    initial=await client.receive_json()
+    assert initial["success"]
+    points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,
+        "original":initial["result"]["settings"],"patch":{"rhythm_enabled":True,"curve_points":points}})
+    saved=await client.receive_json()
+    assert saved["success"],saved
+    await hass.async_block_till_done()
+    assert e.options["curve_points"][0]["time"]=="12:00:00"
+    assert e.runtime_data.options["curve_points"][0]["heat"]==21
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_curve_editor_cannot_write_standalone_settings(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass,mode="standalone")
