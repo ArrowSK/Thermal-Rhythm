@@ -12,6 +12,8 @@ Back up HA and record existing automations, settings, dashboards and device inte
 
 In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
 
+Thermal Rhythm's configuration and curve editor currently use degrees Celsius, including when Home Assistant is configured to display Fahrenheit. This is a known interface limitation; check the °C labels when entering values.
+
 The first selection, **Main thermostat, boiler or climate device**, is the primary device for this zone. To monitor a different boiler with its own temperature and schedule, add another Thermal Rhythm integration entry and choose that boiler. A separate zone must not control equipment already owned by another zone. Shared equipment and grouped devices have additional topology and verification requirements; see [shared heating](SHARED_HEATING.md). To replace a zone's main device, open its integration settings and choose **Change the main thermostat or boiler** while monitoring. The zone and entity IDs are retained, but the prior device increment and equipment confirmations are cleared for review.
 
 Example, not a universal recommendation: heating-only, Comfort 22 °C, Eco 19 °C, Sleep 20 °C, wake 07:00, bed 23:00. Enable the daily rhythm if you want gradual transitions. The default ramp durations are 90 minutes before waking and 120 minutes before bedtime. Start with fixed times; add external time helpers only after the simple configuration is understood.
