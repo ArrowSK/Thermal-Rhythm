@@ -33,6 +33,7 @@ Thermal Rhythm helps your home follow a comfortable daily temperature routine. I
 - Supports gradual morning and evening temperature transitions, including external wake-up and bedtime helpers.
 - Lets verified manual thermostat adjustments and guarded heating/cooling target requests expire automatically, without permanently changing the schedule.
 - Provides optional protected temperatures for pets, independent temperature monitoring and equipment-failure alerts.
+- Can use a second room-temperature sensor if the primary reading becomes stale or unavailable, with the selected source visible.
 - Coordinates supported heating and cooling equipment, with verified independent activity feedback and changeover protection.
 - Offers optional backup climate equipment, circulation fans, and advanced radiator control under additional safety conditions.
 

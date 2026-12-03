@@ -152,13 +152,14 @@ async def test_diagnostics_omits_household_identifiers_and_values(hass:HomeAssis
     source(hass,"climate.private_boiler")
     e=entry(hass,"climate.private_boiler")
     hass.config_entries.async_update_entry(e,title="Private room",options={**e.options,
-        "room_temperature_entity":"sensor.private_location","reference_temperature_c":22.7})
+        "room_temperature_entity":"sensor.private_location","room_temperature_fallback_entity":"sensor.private_backup","reference_temperature_c":22.7})
     await setup_zone(hass,e)
     result=await async_get_config_entry_diagnostics(hass,e)
     encoded=json.dumps(result)
-    assert "private_boiler" not in encoded and "private_location" not in encoded
+    assert "private_boiler" not in encoded and "private_location" not in encoded and "private_backup" not in encoded
     assert "Private room" not in encoded and "22.7" not in encoded
     assert result["configuration"]["control_mode"]=="observe"
+    assert result["configuration"]["backup_room_sensor_configured"]
     assert result["status"]["zone_loaded"] and not result["status"]["armed"]
     assert await hass.config_entries.async_unload(e.entry_id)
 
