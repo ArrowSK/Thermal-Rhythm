@@ -12,7 +12,7 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, 
 from .rhythm import smooth_target
 from .coordination import scope_devices
 from .coordinated import conflicts
-from .resilience import backup_devices
+from .resilience import backup_devices, backup_scope_issue
 from .migration import preview_import
 from .advanced import parse_adjustments
 import json
@@ -768,8 +768,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 backup=backup_devices(candidate)
                 roles=set().union(*primary.values())
                 backup_roles=set().union(*backup.values()) if backup else set()
-                if set(primary)&set(backup) or not backup_roles<=roles or user_input.get("cooling_peer_entity") in backup:
-                    errors["failover_policy"]="invalid_backup_scope"
+                scope_issue=backup_scope_issue(primary,backup,user_input.get("cooling_peer_entity"))
+                if scope_issue:
+                    errors["failover_policy"]=scope_issue
                 if user_input["failover_policy"]!="notify" and not backup:
                     errors["failover_policy"]="backup_required"
                 if backup and user_input["control_mode"]=="standalone":
@@ -798,7 +799,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                             if not user_input["backup_"+role+"_approved"]:
                                 errors["backup_"+role+"_approved"]="backup_safety_required"
             except (ValueError,TypeError):
-                errors["failover_policy"]="invalid_backup_scope"
+                heat=user_input.get("backup_heat_entity")
+                cool=user_input.get("backup_cool_entity")
+                errors["failover_policy"]=("backup_roles_duplicate" if heat and heat==cool else "invalid_backup_scope")
             if user_input["control_mode"]=="compatibility":
                 target=user_input.get("compatibility_target_entity")
                 native=user_input["compatibility_transport"]=="native_climate"

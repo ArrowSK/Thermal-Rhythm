@@ -14,6 +14,18 @@ def backup_devices(options):
             result[entity]=frozenset((role,))
     return result
 
+def backup_scope_issue(primary, backup, cooling_peer):
+    """Explain a rejected role assignment without relaxing any safety rule."""
+    roles=set().union(*primary.values())
+    backup_roles=set().union(*backup.values()) if backup else set()
+    if set(primary)&set(backup):
+        return "backup_primary_duplicate"
+    if not backup_roles<=roles:
+        return "backup_role_missing"
+    if cooling_peer in backup:
+        return "backup_peer_duplicate"
+    return None
+
 @dataclass(frozen=True)
 class Health:
     state: str
