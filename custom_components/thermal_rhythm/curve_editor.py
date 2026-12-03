@@ -7,13 +7,14 @@ from .advanced import parse_adjustments, adjusted_temperatures
 
 CURVE_KEYS=("reference_temperature_c","sleep_temperature_c","eco_temperature_c",
     "cool_comfort_c","cool_sleep_c","cool_eco_c","wake_time","bed_time",
-    "rise_minutes","fall_minutes","rhythm_enabled","weekly_adjustments","curve_points")
+    "rise_minutes","fall_minutes","rhythm_enabled","weekly_adjustments","curve_points","continuous_curve")
 
-def validate_curve(options,patch):
+def validate_curve(options,patch,preview_warnings=None):
     if not isinstance(patch,dict) or set(patch)-set(CURVE_KEYS):
         raise ValueError("Unsupported curve setting")
-    result={k:options[k] for k in CURVE_KEYS if k != "curve_points"}
+    result={k:options[k] for k in CURVE_KEYS if k not in ("curve_points","continuous_curve")}
     result["curve_points"]=options.get("curve_points",[])
+    result["continuous_curve"]=options.get("continuous_curve",False)
     result.update(patch)
     for k in CURVE_KEYS[:6]:
         n=finite_number(result[k])
@@ -35,6 +36,8 @@ def validate_curve(options,patch):
             raise ValueError("Ramp duration must be 0–360 minutes")
     if type(result["rhythm_enabled"]) is not bool:
         raise ValueError("Invalid rhythm setting")
+    if type(result["continuous_curve"]) is not bool:
+        raise ValueError("Invalid curve setting")
     points=result["curve_points"]
     if not isinstance(points,list) or len(points)>12:
         raise ValueError("Use at most 12 additional schedule points")
@@ -55,7 +58,7 @@ def validate_curve(options,patch):
     if result["rhythm_enabled"]:
         for cooling in (False,True):
             if smooth_target(datetime(2026,1,1,12),result["cool_comfort_c"] if cooling else result["reference_temperature_c"],result["cool_sleep_c"] if cooling else result["sleep_temperature_c"],
-                time.fromisoformat(result["wake_time"]),time.fromisoformat(result["bed_time"]),result["rise_minutes"],result["fall_minutes"],cooling=cooling,extra_points=normalized) is None:
+                time.fromisoformat(result["wake_time"]),time.fromisoformat(result["bed_time"]),result["rise_minutes"],result["fall_minutes"],cooling=cooling,extra_points=normalized,continuous_curve=result["continuous_curve"]) is None:
                 raise ValueError("Schedule points or transitions overlap; check their times and durations")
     try:
         result["weekly_adjustments"]=parse_adjustments(result["weekly_adjustments"])
@@ -63,12 +66,16 @@ def validate_curve(options,patch):
         raise ValueError("Invalid weekly temperature rules") from None
     if options["equipment_mode"] in ("combined","reversible"):
         clamp=lambda v:max(options["protected_min_c"],min(options["protected_max_c"],v)) if options["pet_guard"] else v
-        pairs=[(result["reference_temperature_c"],result["cool_comfort_c"]),(result["eco_temperature_c"],result["cool_eco_c"])]
+        pairs=[("Daytime",result["reference_temperature_c"],result["cool_comfort_c"]),("Eco",result["eco_temperature_c"],result["cool_eco_c"])]
         if result["rhythm_enabled"]:
-            pairs.append((result["sleep_temperature_c"],result["cool_sleep_c"]))
-            pairs.extend((point["heat"],point["cool"]) for point in normalized)
-        if any(clamp(c)-clamp(h)<options["hvac_deadband_c"]-1e-8 for h,c in pairs):
-            raise ValueError("Heating and cooling deadband is too narrow")
+            pairs.append(("Sleep",result["sleep_temperature_c"],result["cool_sleep_c"]))
+            pairs.extend((f"Point {index + 1} ({point['time'][:5]})",point["heat"],point["cool"]) for index,point in enumerate(normalized))
+        for label,h,c in pairs:
+            if clamp(c)-clamp(h)<options["hvac_deadband_c"]-1e-8:
+                message=f"{label}: heating and cooling must be at least {options['hvac_deadband_c']:g} °C apart after protection limits."
+                if preview_warnings is None:
+                    raise ValueError(message)
+                preview_warnings.append(message)
     # Validate fixed weekly rule combinations at every boundary, not just today.
     for weekday in range(7):
         start=datetime(2026,1,5)+timedelta(days=weekday)
@@ -79,11 +86,16 @@ def validate_curve(options,patch):
             if h is None or e is None or result["rhythm_enabled"] and result["sleep_temperature_c"]>h:
                 raise ValueError("Weekly rules conflict with Comfort, Eco or Sleep")
             if options["equipment_mode"] in ("combined","reversible") and any(clamp(c)-clamp(v)<options["hvac_deadband_c"]-1e-8 for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"]))):
-                raise ValueError("Weekly rule violates heating/cooling deadband")
+                message="A weekly rule leaves too little space between heating and cooling."
+                if preview_warnings is None:
+                    raise ValueError(message)
+                if message not in preview_warnings:
+                    preview_warnings.append(message)
     return result
 
 def preview_curve(options,patch,day):
-    curve=validate_curve(options,patch)
+    warnings=[]
+    curve=validate_curve(options,patch,preview_warnings=warnings)
     points=[]
     for minute in range(0,1441,15):
         stamp=datetime.combine(day,time())+timedelta(minutes=minute)
@@ -91,8 +103,8 @@ def preview_curve(options,patch,day):
         cool=curve["cool_comfort_c"]
         if curve["rhythm_enabled"]:
             args=(time.fromisoformat(curve["wake_time"]),time.fromisoformat(curve["bed_time"]),curve["rise_minutes"],curve["fall_minutes"])
-            heat=smooth_target(stamp,heat,curve["sleep_temperature_c"],*args,extra_points=curve["curve_points"])
-            cool=smooth_target(stamp,cool,curve["cool_sleep_c"],*args,cooling=True,extra_points=curve["curve_points"])
+            heat=smooth_target(stamp,heat,curve["sleep_temperature_c"],*args,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"])
+            cool=smooth_target(stamp,cool,curve["cool_sleep_c"],*args,cooling=True,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"])
         elif options["daily_schedule"]:
             if not in_period(stamp.time(),time.fromisoformat(options["comfort_start"]),time.fromisoformat(options["comfort_end"])):
                 heat,cool=eco,curve["cool_eco_c"]
@@ -102,4 +114,4 @@ def preview_curve(options,patch,day):
         mode=options["equipment_mode"]
         points.append({"minute":minute,"heat":round(heat,3) if heat is not None and mode!="cooling" else None,
             "cool":round(cool,3) if cool is not None and mode!="heating" else None})
-    return {"settings":curve,"points":points}
+    return {"settings":curve,"points":points,"warnings":warnings}

@@ -32,7 +32,7 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                   bed: time, rise_minutes: int, fall_minutes: int,
                   wake_override: Anchor | None = None,
                   bed_override: Anchor | None = None, *, cooling: bool = False,
-                  extra_points=()) -> float | None:
+                  extra_points=(), continuous_curve=False) -> float | None:
     """Reach comfort at wake and sleep at bedtime, using smoothstep ramps.
 
     Calendar anchors use local wall time, so DST gaps/folds follow HA local time.
@@ -72,10 +72,14 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
     if any(prev[1] == nxt[1] or nxt[0] <= prev[0] for prev, nxt in zip(anchors, anchors[1:])):
         return None
     for prev, nxt in zip(events, events[1:]):
-        if nxt[0] <= prev[0] or nxt[0] - timedelta(minutes=nxt[3]) < prev[0]:
+        if nxt[0] <= prev[0] or (not (extras and continuous_curve) and nxt[0] - timedelta(minutes=nxt[3]) < prev[0]):
             return None
     for prev, nxt in zip(events, events[1:]):
         if prev[0] <= now < nxt[0]:
+            if extras and continuous_curve:
+                fraction = (now - prev[0]).total_seconds() / (nxt[0] - prev[0]).total_seconds()
+                weight = fraction * fraction * (3 - 2 * fraction)
+                return prev[2] + (nxt[2] - prev[2]) * weight
             start = nxt[0] - timedelta(minutes=nxt[3])
             if now <= start or nxt[3] == 0:
                 return prev[2]

@@ -30,6 +30,16 @@ class CurveEditorTests(unittest.TestCase):
         self.assertEqual(r["points"][0]["heat"],21)
         with self.assertRaises(ValueError):
             validate_curve(o,{"cool_comfort_c":23})
+    def test_invalid_gap_is_previewed_but_not_saved(self):
+        o={**self.o,"equipment_mode":"combined","hvac_deadband_c":2}
+        patch={"rhythm_enabled":True,"reference_temperature_c":22.5,"cool_comfort_c":24}
+        preview=preview_curve(o,patch,date(2026,12,2))
+        wake=next(p for p in preview["points"] if p["minute"]==420)
+        self.assertEqual((wake["heat"],wake["cool"]),(22.5,24))
+        self.assertIn("Daytime",preview["warnings"][0])
+        self.assertIn("2 °C",preview["warnings"][0])
+        with self.assertRaisesRegex(ValueError,"Daytime"):
+            validate_curve(o,patch)
     def test_forbidden_fields_and_invalid_inputs(self):
         for p in ({"control_mode":"standalone"},{"rise_minutes":True},{"wake_time":"abc"},{"reference_temperature_c":float("nan")},{"rhythm_enabled":True,"wake_time":"22:55","bed_time":"23:00"}):
             with self.assertRaises(ValueError):
