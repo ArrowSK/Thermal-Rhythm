@@ -200,7 +200,7 @@ INVENTORY = {
         "status": "partial_mapping",
         "target": "away_offset_c",
         "kind": "delta",
-        "note": "Related implementation exists; semantics differ, requires review."
+        "note": "Away offset applies only to uncoordinated heating or explicitly configured heating-only demand/shared-boiler control, not combined or reversible mode. Review Eco and protection limits."
     },
     "input_away_scheduler_mode": {
         "status": "partial_mapping",
@@ -294,13 +294,13 @@ INVENTORY = {
         "status": "partial_mapping",
         "target": "frost_temperature_c",
         "kind": "temperature",
-        "note": "Related implementation exists; semantics differ, requires review."
+        "note": "Extended-absence frost target applies only to uncoordinated heating or explicitly configured heating-only demand/shared-boiler control, not combined or reversible mode. Independent protection limits still apply."
     },
     "input_frost_protection_duration": {
         "status": "partial_mapping",
         "target": "frost_after_hours",
         "kind": "hours",
-        "note": "Related implementation exists; semantics differ, requires review."
+        "note": "Extended-absence frost timing does not apply in combined or reversible mode. Review Eco and protection limits."
     },
     "input_liming_protection": {
         "status": "partial_mapping",
