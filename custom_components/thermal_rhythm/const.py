@@ -79,6 +79,8 @@ DEFAULTS = {
     "backup_heat_approved": False,
     "backup_cool_approved": False,
     "transfer_interlock_verified": False,
+    "parallel_heat_pump": False,
+    "parallel_load_verified": False,
     "fault_grace_minutes": 5,
     "failed_start_minutes": 15,
     "recovery_observation_minutes": 30,

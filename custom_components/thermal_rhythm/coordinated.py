@@ -349,6 +349,9 @@ class CoordinatedScope:
         return result
 
     async def _call(self,domain,service,data):
+        if self.failover.selected and not self.failover.backup_safe(monotonic()):
+            self.machine.stop("backup_safety_evidence_lost")
+            return
         if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
             self.machine.stop("master_paused" if not self.zone.master_enabled else "configuration_changed" if not self.zone.configuration_current else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
@@ -461,11 +464,16 @@ class CoordinatedScope:
         health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now,
             shared_demand=(shared_result[3] and shared_result[0].mode=="heat") if shared_result is not None else None)
         fail=self.failover
+        cold_confirmed=False
+        if fail.parallel and not fail.selected:
+            cold_confirmed=(fail.cold_watch.update(now,monitor.temperature_c,self.zone.monitor_report,
+                self.o["backup_heat_target_c"],self.o["failed_start_minutes"]*60,
+                source=self.zone.monitor_source)=="temperature_unserved")
         suspended=False
         if fail.selected:
             if not fail.backup_safe(now):
                 self.machine.stop("backup_safety_evidence_lost")
-                fail.phase="transfer_lost" if fail.transfer(now) is not True or not health.primary_off(now) else "backup_failed"
+                fail.phase="backup_failed" if fail.parallel else ("transfer_lost" if fail.transfer(now) is not True or not health.primary_off(now) else "backup_failed")
                 suspended=True
             elif fail.phase=="recovery_ready":
                 suspended=True
@@ -489,7 +497,7 @@ class CoordinatedScope:
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("fault_during_pending_command")
                 fail.phase="manual_intervention"
-        elif any(health.failed(role) for role in set().union(*self.primary_roles.values())):
+        elif cold_confirmed or any(health.failed(role) for role in set().union(*self.primary_roles.values())):
             fail.waiting_fault=True
             role=fail.choose(plan,monitor,now,self.machine.armed)
             if self.machine.pending or self.profile_pending:

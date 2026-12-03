@@ -107,7 +107,7 @@ def _options_schema(values,hass=None):
     for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
-    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
+    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
         {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
@@ -307,6 +307,8 @@ SETTINGS_GROUPS = {
         "backup_heat_approved",
         "backup_cool_approved",
         "transfer_interlock_verified",
+        "parallel_heat_pump",
+        "parallel_load_verified",
         "backup_heat_activity_entity",
         "backup_cool_activity_entity",
         "heat_fault_entity",
@@ -791,13 +793,18 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 backup=backup_devices(candidate)
                 roles=set().union(*primary.values())
                 backup_roles=set().union(*backup.values()) if backup else set()
-                scope_issue=backup_scope_issue(primary,backup,user_input.get("cooling_peer_entity"))
+                parallel=user_input["parallel_heat_pump"] and user_input["parallel_load_verified"]
+                if user_input["parallel_heat_pump"] and (not parallel or user_input.get("backup_cool_entity")
+                        or primary.get(user_input.get("backup_heat_entity"))!=frozenset(("cool",))
+                        or not any("heat" in rs for entity,rs in primary.items() if entity!=user_input.get("backup_heat_entity"))):
+                    errors["parallel_heat_pump"]="invalid_backup_scope"
+                scope_issue=backup_scope_issue(primary,backup,user_input.get("cooling_peer_entity"),parallel_heat_pump=parallel)
                 if scope_issue:
                     errors["failover_policy"]=scope_issue
                 if user_input["failover_policy"]!="notify" and not backup:
                     errors["failover_policy"]="backup_required"
                 if backup and user_input["control_mode"]=="standalone":
-                    keys=["mains_power_entity","backup_transfer_entity"]
+                    keys=["mains_power_entity"] + ([] if parallel else ["backup_transfer_entity"])
                     keys += [r+"_activity_entity" for r in roles]
                     keys += ["backup_"+r+"_activity_entity" for r in backup_roles]
                     values_proof=[]
@@ -809,7 +816,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     values_proof += [user_input[k] for k in ("heat_fault_entity","cool_fault_entity","backup_heat_fault_entity","backup_cool_fault_entity","primary_recovery_entity") if user_input.get(k)]
                     if len(values_proof)!=len(set(values_proof)):
                         errors["backup_transfer_entity"]="distinct_backup_proof"
-                    if not user_input["transfer_interlock_verified"]:
+                    if not parallel and not user_input["transfer_interlock_verified"]:
                         errors["transfer_interlock_verified"]="verify_transfer"
                     if not user_input.get("room_temperature_entity"):
                         errors["room_temperature_entity"]="monitor_required"

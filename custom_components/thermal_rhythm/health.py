@@ -110,7 +110,7 @@ class EquipmentHealth:
             return "critical","protected_temperature_breached"
         if self.o["pet_guard"] and monitor.temperature_c is not None and (monitor.temperature_c<=self.o["protected_min_c"]+0.5 or monitor.temperature_c>=self.o["protected_max_c"]-0.5) and (bad or suspect or not self.power_ready):
             return "critical","protected_temperature_approaching"
-        if phase in ("waiting_for_confirmation","backup_ineligible","backup_failed","transfer_lost","manual_intervention","recovery_ready","approval_required","notify_only","failed_no_demand"):
+        if phase in ("waiting_for_confirmation","waiting_for_cooling_confirmation","backup_ineligible","backup_failed","transfer_lost","manual_intervention","recovery_ready","approval_required","notify_only","failed_no_demand"):
             return "warning",phase
         if not self.power_ready:
             return "warning",self.power_status
