@@ -41,6 +41,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_boiler_and_air_conditioner_use_their_own_temperature_steps(self):
+        c,states,call=self.make(equipment_mode="combined",primary_step_c=0.5,
+                                additional_cooling_entities=["climate.ac"])
+        del states["climate.test"].attributes["target_temp_step"]
+        states["climate.ac"]=climate(mode="off")
+        states["climate.ac"].attributes["target_temp_step"]=1
+        self.assertEqual(c.coordinator._target("climate.test",22.4,19,27).target,22.5)
+        self.assertEqual(c.coordinator._target("climate.ac",24.4,19,27).target,24)
+        del states["climate.ac"].attributes["target_temp_step"]
+        self.assertIsNone(c.coordinator._target("climate.ac",24.4,19,27).target)
+        call.assert_not_awaited()
+
     async def test_additional_curve_point_drives_heating_and_cooling_in_observe(self):
         points=[{"time":"12:00","heat":21.0,"cool":25.0,"transition_minutes":60}]
         c, states, call = self.make(equipment_mode="combined",rhythm_enabled=True,curve_points=points,
