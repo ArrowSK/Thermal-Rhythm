@@ -739,7 +739,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if mode!="heating" or demand_control:
                 if not user_input.get("room_temperature_entity"):
                     errors["room_temperature_entity"]="monitor_required"
-                if user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
+                if user_input["control_mode"]!="emergency_only" and user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
                     errors["outdoor_temperature_entity"]="outdoor_required"
                 if mode=="combined" and not user_input.get("additional_cooling_entities"):
                     errors["additional_cooling_entities"]="cooling_required"

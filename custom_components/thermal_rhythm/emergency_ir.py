@@ -58,12 +58,14 @@ class EmergencyIR:
         scope=self.z.coordinator
         fault_key=self.o.get("backup_heat_fault_entity")
         backup_fault_clear=not fault_key or self.z.health.value("backup_heat_fault_entity",monotonic()) is False
+        mains_key=self.o.get("mains_power_entity")
+        mains_safe=not mains_key or self.z.health.value("mains_power_entity",monotonic()) is True
         return bool(self.o.get("control_mode")=="emergency_only" and self.o.get("emergency_ir_unverified")
             and self.o.get("parallel_load_verified") and self.o.get("backup_heat_approved")
             and self.o.get("pet_guard") and self.o.get("room_temperature_entity")
             and self.o.get("failover_policy")=="automatic" and entity and scope
             and entity!=self.z.source and scope.capable({entity:frozenset(("heat",))})
-            and self.z.health.power_ready
+            and self.z.health.power_ready and mains_safe
             and backup_fault_clear
             and not scope.ownership_conflict() and not scope.failover.competing_writer())
 

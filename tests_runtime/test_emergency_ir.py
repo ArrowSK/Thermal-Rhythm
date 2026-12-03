@@ -92,6 +92,18 @@ async def test_stale_room_and_reported_backup_fault_block_arm(hass,zone):
     assert emergency.arm()
 
 
+async def test_configured_mains_must_be_known_available_before_arm(hass,zone):
+    emergency=EmergencyIR(zone)
+    emergency.storage_ok=True
+    zone.options["mains_power_entity"]="binary_sensor.mains"
+    zone.health.value=lambda key,now:None
+    assert not emergency.arm()
+    zone.health.value=lambda key,now:False
+    assert not emergency.arm()
+    zone.health.value=lambda key,now:True
+    assert emergency.arm()
+
+
 async def test_master_pause_after_persistence_prevents_dispatch(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
@@ -106,6 +118,40 @@ async def test_master_pause_after_persistence_prevents_dispatch(hass,zone,monkey
     assert not emergency.armed
     assert emergency.status=="emergency_conditions_unavailable"
     assert emergency.attempt.attempt_recorded
+
+
+async def test_storage_failure_prevents_emergency_command(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    async def fail_save(data): raise OSError("storage unavailable")
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=fail_save)
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="storage_unavailable"
+
+
+async def test_room_sensor_loss_during_dwell_prevents_heat(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    hass.services.async_register("climate","set_hvac_mode",lambda call:None)
+    heat=AsyncMock()
+    hass.services.async_register("climate","set_temperature",heat)
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    zone._monitor().temperature_c=None
+    clock[0]=1200
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="emergency_conditions_unavailable"
+    heat.assert_not_awaited()
 
 
 async def test_external_mode_change_during_dwell_stops_attempt(hass,zone,monkeypatch):
