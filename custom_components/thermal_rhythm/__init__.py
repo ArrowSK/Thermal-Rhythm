@@ -33,7 +33,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await controller.trv.async_load()
     await controller.manual.load()
     await controller.incidents.load()
-    await controller.emergency.load()
+    if controller.options["control_mode"]=="emergency_only":
+        await controller.emergency.load()
     from .master import KEY
     entry.async_on_unload(hass.data[KEY].add(controller))
     entry.async_on_unload(controller.stop)

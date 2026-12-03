@@ -81,6 +81,31 @@ async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass
     assert not e.runtime_data.emergency.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_emergency_mode_is_selectable_with_shared_heat_pump(hass:HomeAssistant):
+    source(hass)
+    hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat","cool"],
+        "temperature":20,"min_temp":16,"max_temp":30,"target_temp_step":1,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("sensor.room","21",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.backup"],"backup_heat_entity":"climate.backup",
+        "parallel_heat_pump":True,"parallel_load_verified":True,"backup_heat_approved":True,
+        "emergency_ir_unverified":True,"failover_policy":"automatic","pet_guard":True,
+        "room_temperature_entity":"sensor.room"})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"equipment"})
+    fields=flow["data_schema"]({})
+    fields["control_mode"]="emergency_only"
+    result=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert result["type"]=="create_entry",result
+    await hass.async_block_till_done()
+    assert e.options["control_mode"]=="emergency_only"
+    assert not e.runtime_data.emergency.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_outlet_temperature_diagnostic_never_arms_zone(hass:HomeAssistant):
     source(hass)
     attrs={"device_class":"temperature","unit_of_measurement":"°C"}

@@ -615,6 +615,9 @@ class ZoneController:
             room,room_time=self._temperature_report(self.monitor_source,max_age)
             outlet_evidence=outlet_heat_evidence(outlet,room,outlet_report=outlet_time,room_report=room_time,
                 now=dt_util.utcnow().timestamp(),max_age=max_age,minimum_delta=self.options["backup_outlet_delta_c"])
+        if (self.options["control_mode"]=="emergency_only" and self.emergency.status=="heat_attempt_unconfirmed"
+                and outlet_evidence=="warm_air_suggested"):
+            severity,reason="critical","heat_attempt_warm_air_suggested"
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
             "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence})
         self.attrs["master_enabled"]=self.master_enabled
