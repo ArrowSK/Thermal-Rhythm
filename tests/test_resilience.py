@@ -101,6 +101,14 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(backup_scope_issue(primary,cool,None),"backup_role_missing")
         self.assertEqual(backup_scope_issue(primary,heat,"climate.backup"),"backup_peer_duplicate")
 
+    def test_shared_heat_pump_requires_explicit_parallel_role(self):
+        primary={"climate.boiler":frozenset(("heat",)),"climate.ac":frozenset(("cool",))}
+        backup={"climate.ac":frozenset(("heat",))}
+        self.assertEqual(backup_scope_issue(primary,backup,None),"backup_primary_duplicate")
+        self.assertIsNone(backup_scope_issue(primary,backup,None,parallel_heat_pump=True))
+        self.assertEqual(backup_scope_issue({"climate.ac":frozenset(("cool",))},backup,None,parallel_heat_pump=True),"backup_primary_duplicate")
+        self.assertEqual(backup_scope_issue({"climate.ac":frozenset(("heat","cool"))},backup,None,parallel_heat_pump=True),"backup_primary_duplicate")
+
     def test_backup_roles(self):
         self.assertEqual(backup_devices({"backup_heat_entity":"climate.fixed"}),{"climate.fixed":frozenset(("heat",))})
         with self.assertRaises(ValueError):

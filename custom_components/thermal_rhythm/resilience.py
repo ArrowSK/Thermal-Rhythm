@@ -32,15 +32,20 @@ def backup_devices(options):
             result[entity]=frozenset((role,))
     return result
 
-def backup_scope_issue(primary, backup, cooling_peer):
-    """Explain a rejected role assignment without relaxing any safety rule."""
+def backup_scope_issue(primary, backup, cooling_peer, *, parallel_heat_pump=False):
+    """Explain a rejected role assignment; parallel role use requires opt-in."""
     roles=set().union(*primary.values())
     backup_roles=set().union(*backup.values()) if backup else set()
-    if set(primary)&set(backup):
-        return "backup_primary_duplicate"
+    shared=set(primary)&set(backup)
+    if shared:
+        allowed=(parallel_heat_pump is True and len(shared)==1 and
+                 all(primary[entity]==frozenset(("cool",)) and backup[entity]==frozenset(("heat",)) for entity in shared)
+                 and any("heat" in r for entity,r in primary.items() if entity not in shared))
+        if not allowed:
+            return "backup_primary_duplicate"
     if not backup_roles<=roles:
         return "backup_role_missing"
-    if cooling_peer in backup:
+    if cooling_peer in backup and not (parallel_heat_pump is True and cooling_peer in shared):
         return "backup_peer_duplicate"
     return None
 
