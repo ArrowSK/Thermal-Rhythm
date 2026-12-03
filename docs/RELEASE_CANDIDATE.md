@@ -1,6 +1,6 @@
 # Release candidate checklist — v0.9
 
-Thermal Rhythm is in feature freeze. This is a development candidate, not an installed or published release. The objective is to prove that existing functionality works and that failure cannot silently grant new authority.
+This document records the original v0.9 candidate procedure. Monitoring prereleases may now be installed explicitly in Observe mode; that does not constitute acceptance of automatic equipment control. The objective is to prove that existing functionality works and that failure cannot silently grant new authority.
 
 ## What was preserved
 
@@ -27,12 +27,12 @@ Use HA 2026.11.0 with simulated devices and a separate configuration directory. 
 
 Automated fixture tests use simulated devices with actual HA infrastructure, not real equipment. Test actual ordinary-user navigation, visual rendering and accessibility separately. A measured CPU benchmark of pure functions is not whole-system performance.
 
-## Proposed first installation — v1.0, only with separate approval
+## Monitoring installation and later activation
 
 1. Confirm candidate CI and review unresolved scope and safety gates in [Release acceptance](RELEASE_ACCEPTANCE.md).
 2. Make a full HA backup and export existing thermostat automations, helpers, relevant entity/device IDs, dashboards, native schedules and control dependencies. Verify a restore path.
 3. Identify the existing single writer for each appliance. Do not change any manufacturer integration or AHC automation. Record native fallback and how to operate the wall thermostat.
-4. Install only the explicitly approved candidate using the agreed native update path. Create one **Observe** zone. Leave the existing controller in charge. Review recommendations, diagnostics and resource usage across a representative daily cycle.
+4. Install only the explicitly approved candidate using the agreed native update path. Create or retain an **Observe** zone. Leave the existing controller in charge. Review recommendations, diagnostics and resource usage across a representative daily cycle.
 5. Check native thermostat feedback and fault handling with safe manufacturer-approved procedures. Do not simulate electrical failures, bypass lockouts, force heat/cooling concurrently or test unverified backup equipment.
 6. Trial the household dashboard on a phone and browser. A household member should be able to understand the status, adjust temperature where supported, resume schedule and distinguish pause from appliance OFF without instruction from a developer.
 7. Only after a separate authorization decision, resolve competing writers, enable the verified mode and explicitly arm the zone. Observe and check the first command against the real appliance. Do not activate secondary equipment or auxiliary paths until separately validated.
