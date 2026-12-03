@@ -474,7 +474,12 @@ class CoordinatedScope:
                 self.o["backup_heat_target_c"],self.o["failed_start_minutes"]*60,
                 source=self.zone.monitor_source)=="temperature_unserved")
         suspended=False
-        if fail.selected:
+        if self.o["control_mode"]=="emergency_only":
+            # The separately armed emergency adapter owns the backup. The
+            # transfer-interlock failover is inactive in this operating mode.
+            fail.phase="notify_only" if any(health.failed(role) for role in ("heat","cool")) else "normal"
+            suspended=True
+        elif fail.selected:
             if not fail.backup_safe(now):
                 self.machine.stop("backup_safety_evidence_lost")
                 fail.phase="backup_failed" if fail.parallel else ("transfer_lost" if fail.transfer(now) is not True or not health.primary_off(now) else "backup_failed")

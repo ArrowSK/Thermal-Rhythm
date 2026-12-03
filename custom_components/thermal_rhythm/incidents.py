@@ -164,6 +164,7 @@ def describe_incident(reason):
         "temperature_monitor_unavailable":"The configured room temperature is unavailable or stale",
         "primary_temperature_sensor_unavailable_using_fallback":"The primary room sensor is unavailable; the fallback sensor is in use",
         "equipment_suspect":"An equipment issue is suspected but not confirmed",
+        "notify_only":"Primary equipment is reported unavailable or faulty; check its current status",
         "normal":"No active climate alert",
         "resolved":"The previous climate alert has cleared",
         "off_attempt_unconfirmed":"Emergency backup: an off command was attempted before heating; actual equipment state is unconfirmed",

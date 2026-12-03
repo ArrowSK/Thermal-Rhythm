@@ -74,6 +74,7 @@ async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass
     await hass.async_block_till_done()
     assert e.runtime_data.emergency.armed
     assert not e.runtime_data.coordinator.machine.armed
+    assert e.runtime_data.attrs["failover_phase"]=="normal"
     assert hass.states.get("climate.test").state=="heat"
     assert hass.states.get("climate.backup").state=="off"
     assert await hass.config_entries.async_reload(e.entry_id)
