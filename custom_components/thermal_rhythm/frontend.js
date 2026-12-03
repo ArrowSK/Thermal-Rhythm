@@ -112,7 +112,8 @@ class ThermalRhythmPanel extends HTMLElement{
   if(id!==this.selected)return;
   if(save){
    if(result?.saved!==true)throw Error("The schedule was not confirmed as saved.");
-   this.original=structuredClone(draft);
+   this.original=structuredClone(result.settings||draft);
+   this.draft=structuredClone(this.original);
    this.error="";
    this.saveMessage="Schedule saved. Automatic control remains in monitoring mode.";
    this.render();

@@ -94,7 +94,7 @@ def save_curve(hass,connection,msg):
         connection.send_error(msg["id"],"invalid_curve",str(err))
         return
     hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":"observe"})
-    connection.send_result(msg["id"],{"saved":True})
+    connection.send_result(msg["id"],{"saved":True,"settings":patch})
 
 @websocket_api.websocket_command({"type":"thermal_rhythm/resume_adaptive",vol.Required("entry_id"):str})
 @websocket_api.require_admin

@@ -72,3 +72,12 @@ test("failed save retains the original schedule and reports the error",async()=>
  assert.equal(panel.draft.reference_temperature_c,22);
  assert.match(panel.error,/Settings changed/);
 });
+
+test("saving adopts server-normalized values for the next save",async()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();
+ panel.selected="one";panel.draft={wake_time:"07:00"};panel.original={wake_time:"06:00:00"};panel.render=()=>{};
+ let calls=[];panel._hass={callWS:async message=>{calls.push(message);return {saved:true,settings:{wake_time:"07:00:00"}}}};
+ await panel.preview(true);await panel.preview(true);
+ assert.equal(panel.draft.wake_time,"07:00:00");
+ assert.equal(calls[1].original.wake_time,"07:00:00");
+});
