@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.6 — Schedule and setup test
+
+- Preview schedule edits as they change and adjust wake and bedtime anchors on the graph; saving remains an explicit, administrator-only action in Observe mode.
+- Identify equipment in the settings view, clarify automatic-control status, and add explanations throughout the configuration menus.
+- Reuse a known integration dashboard resource and remove obsolete aliases after the dashboard is ready, while preserving unrelated resources and customised cards.
+- This is a test prerelease. The revised interface, real equipment behaviour and complete AHC parity remain unverified; use Observe mode.
+
 ## 0.9.5 — Easier Advanced Heating Control import
 
 - Select a UI-editable Advanced Heating Control automation instead of copying its YAML. The existing paste option remains for other configurations.
