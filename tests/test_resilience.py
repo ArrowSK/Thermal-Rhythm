@@ -18,6 +18,10 @@ class HealthTests(unittest.TestCase):
         self.assertTrue(state.record_heat(300,300))
         self.assertEqual(state.next_action(1,**good),"already_attempted")
         self.assertEqual(UnverifiedHeatAttempt(attempt_recorded=True).next_action(20,**good),"already_attempted")
+        self.assertFalse(state.reset_after_recovery(fresh_temperature=False,sustained_recovery=True))
+        self.assertFalse(state.reset_after_recovery(fresh_temperature=True,sustained_recovery=False))
+        self.assertTrue(state.reset_after_recovery(fresh_temperature=True,sustained_recovery=True))
+        self.assertEqual(state.next_action(400,**good),"persist_attempt_before_off")
 
     def test_ir_transition_waits_after_off_attempt_without_claiming_physical_feedback(self):
         state=UnverifiedHeatAttempt()

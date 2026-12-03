@@ -134,6 +134,14 @@ class UnverifiedHeatAttempt:
             return True
         return False
 
+    def reset_after_recovery(self, *, fresh_temperature, sustained_recovery):
+        """Rearm the episode only after independently observed room recovery."""
+        if fresh_temperature is not True or sustained_recovery is not True:
+            return False
+        self.attempt_recorded=False
+        self.stop_requested_at=None
+        return True
+
 @dataclass
 class HealthTracker:
     """Thermal deficit without activity is evidence, not proof of isolation."""
