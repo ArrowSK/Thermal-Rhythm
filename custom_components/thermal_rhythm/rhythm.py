@@ -31,7 +31,8 @@ def _clock(day, default: time, override: Anchor | None) -> time:
 def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                   bed: time, rise_minutes: int, fall_minutes: int,
                   wake_override: Anchor | None = None,
-                  bed_override: Anchor | None = None, *, cooling: bool = False) -> float | None:
+                  bed_override: Anchor | None = None, *, cooling: bool = False,
+                  extra_points=()) -> float | None:
     """Reach comfort at wake and sleep at bedtime, using smoothstep ramps.
 
     Calendar anchors use local wall time, so DST gaps/folds follow HA local time.
@@ -43,6 +44,19 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
         return None
     if not 0 <= rise_minutes <= 360 or not 0 <= fall_minutes <= 360:
         return None
+    extras = []
+    try:
+        if not isinstance(extra_points, (list, tuple)) or len(extra_points) > 12:
+            return None
+        for point in extra_points:
+            clock = time.fromisoformat(point["time"])
+            value = finite_number(point["cool" if cooling else "heat"])
+            duration = point["transition_minutes"]
+            if clock.tzinfo is not None or value is None or not 5 <= value <= 40 or type(duration) is not int or not 0 <= duration <= 360:
+                return None
+            extras.append((clock, value, duration))
+    except (KeyError, TypeError, ValueError):
+        return None
     now = now.replace(tzinfo=None)
     events = []
     for offset in range(-2, 3):
@@ -51,9 +65,14 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
             (datetime.combine(day, _clock(day, wake, wake_override)), "wake", c, rise_minutes),
             (datetime.combine(day, _clock(day, bed, bed_override)), "bed", s, fall_minutes),
         ])
+        events.extend((datetime.combine(day, clock), "extra", value, duration)
+                      for clock, value, duration in extras)
     events.sort(key=lambda event: event[0])
+    anchors = [event for event in events if event[1] != "extra"]
+    if any(prev[1] == nxt[1] or nxt[0] <= prev[0] for prev, nxt in zip(anchors, anchors[1:])):
+        return None
     for prev, nxt in zip(events, events[1:]):
-        if prev[1] == nxt[1] or nxt[0] <= prev[0] or nxt[0] - timedelta(minutes=nxt[3]) < prev[0]:
+        if nxt[0] <= prev[0] or nxt[0] - timedelta(minutes=nxt[3]) < prev[0]:
             return None
     for prev, nxt in zip(events, events[1:]):
         if prev[0] <= now < nxt[0]:

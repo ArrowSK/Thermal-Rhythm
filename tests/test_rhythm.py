@@ -9,6 +9,22 @@ class RhythmTests(unittest.TestCase):
     def test_endpoints(self):
         for h,m,v in [(0,0,20),(5,0,20),(6,0,21),(7,0,22),(21,0,22),(22,0,21),(23,0,20)]:
             self.assertEqual(self.curve(h,m),v)
+    def test_extra_points_affect_the_same_runtime_curve(self):
+        points=[{"time":"12:00","heat":21.0,"cool":25.0,"transition_minutes":60},
+                {"time":"18:00","heat":22.0,"cool":24.0,"transition_minutes":60}]
+        self.assertEqual(self.curve(11,30,extra_points=points),21.5)
+        self.assertEqual(self.curve(12,extra_points=points),21)
+        self.assertEqual(self.curve(18,extra_points=points),22)
+        self.assertEqual(smooth_target(datetime(2026,12,2,12),24,23,time(7),time(23),120,120,cooling=True,extra_points=points),25)
+    def test_extra_points_reject_overlapping_transitions(self):
+        points=[{"time":"07:30","heat":21,"cool":25,"transition_minutes":60}]
+        self.assertIsNone(self.curve(7,extra_points=points))
+        points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":60}]
+        self.assertIsNone(self.curve(12,wake_override=parse_anchor("12:00:00"),extra_points=points))
+    def test_extra_points_wrap_around_midnight(self):
+        points=[{"time":"01:00","heat":19,"cool":26,"transition_minutes":60}]
+        self.assertEqual(self.curve(1,extra_points=points),19)
+        self.assertEqual(self.curve(0,30,extra_points=points),19.5)
     def test_monotonic_and_bounded(self):
         samples=[self.curve(h,m) for h in range(5,7) for m in range(60)]
         self.assertEqual(samples,sorted(samples))

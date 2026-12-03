@@ -13,6 +13,17 @@ class CurveEditorTests(unittest.TestCase):
         self.assertEqual(points[420]["heat"],22)
         self.assertEqual(points[1380]["heat"],20)
         self.assertIsNone(points[420]["cool"])
+    def test_additional_points_are_previewed_and_validated(self):
+        o={**self.o,"equipment_mode":"combined"}
+        extra=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":60}]
+        r=preview_curve(o,{"rhythm_enabled":True,"curve_points":extra},date(2026,12,2))
+        points={p["minute"]:p for p in r["points"]}
+        self.assertEqual((points[720]["heat"],points[720]["cool"]),(21,25))
+        self.assertEqual(r["settings"]["curve_points"][0]["time"],"12:00:00")
+        with self.assertRaises(ValueError):
+            validate_curve(o,{"rhythm_enabled":True,"curve_points":[{**extra[0],"cool":22}]})
+        with self.assertRaises(ValueError):
+            validate_curve(o,{"rhythm_enabled":True,"curve_points":extra+extra})
     def test_protection_and_deadband(self):
         o={**self.o,"equipment_mode":"combined","pet_guard":True,"protected_min_c":21,"protected_max_c":26}
         r=preview_curve(o,{"rhythm_enabled":True},date(2026,12,2))

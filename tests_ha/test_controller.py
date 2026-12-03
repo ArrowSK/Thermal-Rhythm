@@ -41,6 +41,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_additional_curve_point_drives_heating_and_cooling_in_observe(self):
+        points=[{"time":"12:00","heat":21.0,"cool":25.0,"transition_minutes":60}]
+        c, states, call = self.make(equipment_mode="combined",rhythm_enabled=True,curve_points=points,
+                                    additional_cooling_entities=["climate.ac"])
+        states["climate.ac"]=climate(mode="off")
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,2,12)), \
+             patch("custom_components.thermal_rhythm.coordinated.dt_util.now",return_value=datetime(2026,12,2,12)):
+            plan=c._policy()
+            self.assertEqual(plan.target_c,21)
+            self.assertEqual(c.coordinator._cool_target(plan),25)
+        call.assert_not_awaited()
+
     async def test_unknown_comfort_helper_reports_the_input_and_never_writes(self):
         c, states, call = self.make(comfort_temperature_entity="sensor.missing_comfort")
         await c._evaluate()

@@ -94,7 +94,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v0912.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v0913.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -218,6 +218,25 @@ async def test_curve_editor_rejects_invalid_writes_and_stale_edits(hass:HomeAssi
     assert not result["success"]
     assert result["error"]["code"]=="stale"
     assert dict(e.options)==before
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_additional_curve_point_survives_zone_reload_in_monitoring(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id})
+    initial=await client.receive_json()
+    assert initial["success"]
+    points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,
+        "original":initial["result"]["settings"],"patch":{"rhythm_enabled":True,"curve_points":points}})
+    saved=await client.receive_json()
+    assert saved["success"],saved
+    await hass.async_block_till_done()
+    assert e.options["curve_points"][0]["time"]=="12:00:00"
+    assert e.runtime_data.options["curve_points"][0]["heat"]==21
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
@@ -499,7 +518,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v0912.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v0913.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)

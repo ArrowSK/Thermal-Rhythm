@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.13 — Additional daily schedule points
+
+- Add up to 12 optional daily points with heating and cooling targets and transition durations.
+- Use the same points in schedule preview and runtime, with transition-overlap and temperature-gap validation.
+- Keep existing schedules unchanged until new points are explicitly saved.
+
 ## 0.9.12 — Schedule save repair
 
 - Fix schedule Preview and Save when Home Assistant assigns its own card preview property.

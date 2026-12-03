@@ -621,6 +621,13 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 errors["cooling_peer_entity"] = "same_climate"
             mode=user_input["equipment_mode"]
             candidate={**entry.data,**user_input}
+            candidate["curve_points"]=entry.options.get("curve_points",[])
+            if candidate["curve_points"] and user_input["rhythm_enabled"]:
+                from .curve_editor import validate_curve
+                try:
+                    validate_curve(candidate,{})
+                except (ValueError,TypeError,KeyError):
+                    errors["base"]="invalid_rhythm"
             if user_input["cool_eco_c"] < user_input["cool_comfort_c"]:
                 errors["cool_eco_c"]="invalid_cool_eco"
             if user_input["cool_above_c"]-user_input["heat_below_c"]<4:
@@ -821,6 +828,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
                 errors["equipment_mode"]="ownership_conflict"
             if not errors:
+                # The visual editor owns these structured points; ordinary
+                # options forms must retain them even though they omit the field.
+                user_input["curve_points"]=entry.options.get("curve_points",[])
                 return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
         if section=="quick_setup" and any(k not in _section_fields(section) and k!="base" for k in errors):
