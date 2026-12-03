@@ -112,3 +112,12 @@ test("additional points can be adjusted on the graph with the keyboard",()=>{
  handle.handlers.keydown({key:"ArrowDown",preventDefault(){}});handle.handlers.keydown({key:"ArrowRight",preventDefault(){}});
  assert.equal(panel.draft.curve_points[0].heat,20.5);assert.equal(panel.draft.curve_points[0].time,"12:15");
 });
+
+test("comfort band is shaded only where both curve values are present",()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();panel.selected="one";panel.zones=[{id:"one",mode:"combined"}];
+ panel.draft=null;panel.points=[{minute:0,heat:20,cool:24},{minute:15,heat:21,cool:25},{minute:30,heat:null,cool:25},{minute:45,heat:21,cool:25},{minute:60,heat:22,cool:25}];
+ const paths=all(panel.curvePlot()).filter(e=>e.tag==="path"&&e.attributes.opacity==="0.2");
+ assert.equal(paths.length,2);assert.ok(paths.every(e=>e.attributes.fill==="var(--primary-color)"));
+ panel.points=[{minute:0,heat:20,cool:null},{minute:15,heat:21,cool:null}];
+ assert.equal(all(panel.curvePlot()).filter(e=>e.tag==="path"&&e.attributes.opacity==="0.2").length,0);
+});

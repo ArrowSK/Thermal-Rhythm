@@ -46,7 +46,7 @@ function nextPointTime(draft){
  return null;
 }
 function plot(points,editor){
- const svg=S("svg",{viewBox:"0 0 660 240",role:"img","aria-label":"Daily target temperatures; orange heating and blue cooling"});
+ const svg=S("svg",{viewBox:"0 0 660 240",role:"img","aria-label":"Daily target temperatures; orange heating and blue cooling, with the space between them shaded"});
  const vals=points.flatMap(p=>[p.heat,p.cool]).filter(Number.isFinite);
  if(editor)for(const item of editor.anchors)if(Number.isFinite(item.value))vals.push(item.value);
  if(!vals.length)return svg;
@@ -54,6 +54,9 @@ function plot(points,editor){
  const x=m=>48+m/1440*590,y=v=>20+(hi-v)/(hi-lo)*176;
  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;svg.append(S("line",{x1:48,x2:638,y1:y(v),y2:y(v),stroke:"currentColor",opacity:.15}));const t=S("text",{x:42,y:y(v)+4,"text-anchor":"end"});t.textContent=v.toFixed(1)+"°";svg.append(t)}
  for(let m=0;m<=1440;m+=240){const t=S("text",{x:x(m),y:217,"text-anchor":"middle"});t.textContent=String(m/60).padStart(2,"0")+":00";svg.append(t)}
+ let band=[];
+ const drawBand=()=>{if(band.length>1){const upper=band.map(p=>`${x(p.minute)} ${y(p.cool)}`),lower=[...band].reverse().map(p=>`${x(p.minute)} ${y(p.heat)}`);svg.append(S("path",{d:`M${upper.join(" L")} L${lower.join(" L")} Z`,fill:"var(--primary-color)",opacity:.2,"aria-hidden":"true"}))}band=[]};
+ for(const point of points){if(Number.isFinite(point.heat)&&Number.isFinite(point.cool))band.push(point);else drawBand()}drawBand();
  for(const [key,color] of [["heat","#c78548"],["cool","#4a91d1"]]){
   let d="",first=true;
   for(const p of points){if(!Number.isFinite(p[key])){first=true;continue}d+=(first?"M":"L")+x(p.minute)+" "+y(p[key])+" ";first=false}

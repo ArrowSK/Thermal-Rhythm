@@ -17,7 +17,7 @@ For a shorter setup, open **All integration settings**, select the zone's config
 
 ## Add temperatures during the day
 
-On Overview, open the daily schedule and select **Add schedule point**. Choose the time, heating and cooling temperatures, and the number of minutes over which the curve should approach them. You can add up to 12 points alongside wake and bedtime, and drag their handles or use the arrow keys. The graph is a preview until you save it. Points cannot overlap another transition, and heating and cooling must remain sufficiently separated. Presence, protection, weekly rules and configured dynamic helpers can change the actual recommendation. Editing and saving requires Monitoring mode.
+On Overview, open the daily schedule and select **Add schedule point**. Choose the time, heating and cooling temperatures, and the number of minutes over which the curve should approach them. You can add up to 12 points alongside wake and bedtime, and drag their handles or use the arrow keys. The shaded band shows the space between the scheduled heating and cooling targets; it is not a measured temperature or a guarantee of comfort. The graph is a preview until you save it. Points cannot overlap another transition, and heating and cooling must remain sufficiently separated. Presence, protection, weekly rules and configured dynamic helpers can change the actual recommendation. Editing and saving requires Monitoring mode.
 
 ## I feel too cold or too warm
 
