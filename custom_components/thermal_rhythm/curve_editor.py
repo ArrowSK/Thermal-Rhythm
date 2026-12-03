@@ -103,6 +103,12 @@ def preview_curve(options,patch,day, wake_override=None, timezone_info=None):
     if wake_override is not None:
         anchors.append(wake_override.clock.isoformat())
     anchor_minutes={t.hour*60+t.minute+t.second/60 for t in map(time.fromisoformat,anchors)}
+    if timezone_info is not None:
+        for anchor in map(time.fromisoformat,anchors):
+            local=datetime.combine(day,anchor,tzinfo=timezone_info)
+            resolved=local.astimezone(timezone.utc).astimezone(timezone_info)
+            if resolved.date()==day:
+                anchor_minutes.add(resolved.hour*60+resolved.minute+resolved.second/60)
     for minute in sorted(set(range(0,1441,15))|anchor_minutes):
         stamp=datetime.combine(day,time())+timedelta(minutes=minute)
         if timezone_info is not None:

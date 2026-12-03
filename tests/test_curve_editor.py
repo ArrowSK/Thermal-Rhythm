@@ -27,6 +27,11 @@ class CurveEditorTests(unittest.TestCase):
             expected=smooth_target(stamp,22,20,time(3),time(23),120,120)
             self.assertAlmostEqual(points[minute]["heat"],expected,places=3)
         self.assertIn("skipped",spring["timeline_note"])
+        from custom_components.thermal_rhythm.rhythm import parse_anchor
+        alarm=parse_anchor("2026-03-29 02:07:00")
+        adjusted=preview_curve(self.o,patch,date(2026,3,29),alarm,timezone_info=zone)
+        shifted=next(p for p in adjusted["points"] if p["minute"]==187)
+        self.assertEqual(shifted["heat"],22)
         fall=preview_curve(self.o,patch,date(2026,10,25),timezone_info=zone)
         self.assertIn("first occurrence",fall["timeline_note"])
 
