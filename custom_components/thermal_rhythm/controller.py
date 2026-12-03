@@ -516,7 +516,8 @@ class ZoneController:
         self.value = decision.target
         if self.bridge:
             await self.bridge.evaluate(decision,now,self._bridge_allowed(plan,self.monitor))
-        if self.active_guard.armed and self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
+        if (self.options["control_mode"]!="emergency_only" and self.active_guard.armed
+                and self.options.get("migration_review") and not self.options["migration_review_confirmed"]):
             self.active_guard.stop("migration_review_required")
         if not self.bridge and not self.coordinator and self.guard.armed:
             if not self.health.power_ready or self.health.failed("heat"):

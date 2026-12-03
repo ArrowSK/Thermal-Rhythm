@@ -928,7 +928,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 preferences(user_input)
             except ValueError:
                 errors["incident_recipient_off"]="invalid_recipient_preferences"
-            if entry.options.get("migration_review") and user_input["control_mode"]!="observe" and not user_input["migration_review_confirmed"]:
+            if entry.options.get("migration_review") and user_input["control_mode"] in ("standalone","compatibility") and not user_input["migration_review_confirmed"]:
                 errors["migration_review_confirmed"]="migration_review_required"
             if user_input["control_mode"] in ("standalone","compatibility","emergency_only") and conflicts(self.hass,entry,candidate):
                 errors["equipment_mode"]="ownership_conflict"

@@ -66,7 +66,8 @@ async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass
     hass.config_entries.async_update_entry(e,options={**e.options,"control_mode":"emergency_only",
         "backup_heat_entity":"climate.backup","backup_heat_approved":True,
         "parallel_load_verified":True,"emergency_ir_unverified":True,"failover_policy":"automatic",
-        "pet_guard":True,"room_temperature_entity":"sensor.room","resilience_notifications":False})
+        "pet_guard":True,"room_temperature_entity":"sensor.room","resilience_notifications":False,
+        "migration_review":["Unmapped boiler controller input"],"migration_review_confirmed":False})
     await setup_zone(hass,e)
     switch=entity(hass,e,"switch","heating_control")
     assert switch and not e.runtime_data.emergency.armed
@@ -93,7 +94,8 @@ async def test_emergency_mode_is_selectable_with_shared_heat_pump(hass:HomeAssis
         "additional_cooling_entities":["climate.backup"],"backup_heat_entity":"climate.backup",
         "parallel_heat_pump":True,"parallel_load_verified":True,"backup_heat_approved":True,
         "emergency_ir_unverified":True,"failover_policy":"automatic","pet_guard":True,
-        "room_temperature_entity":"sensor.room"})
+        "room_temperature_entity":"sensor.room","migration_review":["Unmapped boiler controller input"],
+        "migration_review_confirmed":False})
     await setup_zone(hass,e)
     flow=await hass.config_entries.options.async_init(e.entry_id)
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
