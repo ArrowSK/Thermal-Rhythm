@@ -1,6 +1,6 @@
 # Release acceptance — v0.9 candidate
 
-Status: development prerelease available for Observe-mode testing. Automatic equipment control and catalogue submission have not been accepted. A test release is not milestone acceptance.
+Status: development prerelease available for opt-in Observe-mode testing. Earlier milestone rows below describe historical gates, not a prohibition on monitoring prereleases. Automatic equipment control and catalogue submission have not been accepted. A test release is not milestone acceptance.
 
 ## Verified baseline
 
@@ -23,8 +23,8 @@ The final v0.8 baseline, [a88fd67](https://github.com/ArrowSK/Thermal-Rhythm/com
 | Runtime reliability | Restart persistence, reload/unload, failed command, stale sensors, backup transfer, delivery and long-duration tests. |
 | Physical compatibility | Verify native mode and setpoint changes, wall dial, device feedback, compressor dwell, off confirmation, independent safety, fault/restore and backup hardware. |
 | Documentation accuracy | All limits exposed; example temperatures not universal safety advice. |
-| v0.9 | Isolated candidate, full regression, rollback and security review. No production installation. |
-| v1.0 | Separate maintainer approval, backup, first Observe installation and verified equipment trial before activation. Native release/update validation and catalogue submission after acceptance. |
+| v0.9 | Historical gate: isolated candidate, full regression, rollback and security review. This row's original no-install restriction has been superseded for explicitly approved Observe monitoring. |
+| v1.0 | Explicit approval, backup and Observe comparison; verified equipment trial and a separate decision before activation. Native release/update validation and catalogue submission after acceptance. |
 
 Do not publish if any unresolved issue can undermine safe equipment operation. Document remaining non-safety feature gaps and obtain explicit agreement before changing release scope.
 

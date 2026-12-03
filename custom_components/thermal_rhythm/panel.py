@@ -1,6 +1,6 @@
 """Local admin-only panel API. No device services exposed here."""
 from pathlib import Path
-from datetime import timedelta
+from datetime import date,timedelta
 import probatio as vol
 from homeassistant.components import websocket_api,frontend
 from homeassistant.exceptions import HomeAssistantError
@@ -10,9 +10,10 @@ from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .curve_editor import preview_curve,validate_curve
+from .rhythm import parse_anchor
 
-PATH="/thermal_rhythm/frontend-v0916.js"
-LEGACY_PATHS=("/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
+PATH="/thermal_rhythm/frontend-v110.js"
+LEGACY_PATHS=("/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
 
 def _zone(hass,entry_id):
     entry=hass.config_entries.async_get_entry(entry_id)
@@ -49,7 +50,7 @@ def zones(hass,connection,msg):
                 ("wake_entity","bed_entity","comfort_temperature_entity","eco_temperature_entity","schedule_entity","schedule_entities"))})
     connection.send_result(msg["id"],result)
 
-@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict,vol.Optional("weekday"):int})
+@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict,vol.Optional("weekday"):int,vol.Optional("date"):str})
 @websocket_api.require_admin
 def curve(hass,connection,msg):
     z=_zone(hass,msg["entry_id"])
@@ -57,13 +58,39 @@ def curve(hass,connection,msg):
         connection.send_error(msg["id"],"not_found","Zone unavailable")
         return
     try:
-        day=dt_util.now().date()
-        if "weekday" in msg:
+        local_now=dt_util.now()
+        day=local_now.date()
+        if "date" in msg:
+            if "weekday" in msg:
+                raise ValueError("Choose a date or a weekday")
+            day=date.fromisoformat(msg["date"])
+            if day.isoformat()!=msg["date"] or not 2000<=day.year<=2100:
+                raise ValueError("Invalid preview date")
+        elif "weekday" in msg:
             weekday=msg["weekday"]
             if type(weekday) is not int or not 0<=weekday<=6:
                 raise ValueError("Invalid weekday")
             day=day+timedelta(days=(weekday-day.weekday())%7)
-        result=preview_curve(z.options,msg.get("patch",{}),day)
+        result=preview_curve(z.options,msg.get("patch",{}),day,timezone_info=local_now.tzinfo)
+        result["preview_date"]=day.isoformat()
+        alarm_entity=z.options.get("wake_entity")
+        if alarm_entity and result["settings"]["rhythm_enabled"]:
+            try:
+                alarm=parse_anchor(z._state(alarm_entity))
+                adjusted=preview_curve(z.options,msg.get("patch",{}),day,alarm,timezone_info=local_now.tzinfo)
+                result["alarm_points"]=adjusted["points"]
+                result["alarm_description"]=("Alarm helper: " + (alarm.day.isoformat()+" " if alarm.day else "daily ") + alarm.clock.strftime("%H:%M"))
+                mode=z.options["equipment_mode"]
+                if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"] if not point.get("skipped")):
+                    result["alarm_description"]+=". Alarm-adjusted curve unavailable: check for overlapping schedule points."
+                elif alarm.day is not None and abs((alarm.day-day).days)>1:
+                    # A dated anchor farther away cannot affect this day or an
+                    # overnight transition into it; do not infer equality from
+                    # the chart's sampled points.
+                    result["alarm_description"]+=". No change to the usual schedule on this date."
+            except (TypeError,ValueError,OverflowError):
+                result["alarm_description"]="Alarm unavailable or invalid; usual schedule shown."
+
     except (ValueError,TypeError,KeyError) as err:
         connection.send_error(msg["id"],"invalid_curve",str(err))
         return

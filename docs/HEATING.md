@@ -1,5 +1,7 @@
 # Heating control (development only)
 
+> Historical milestone description: later releases added features described as future work below. For current operation and monitoring-only release status, see [the user guide](USER_GUIDE.md) and [README](../README.md).
+
 Default: Observe; add a climate entity and configure options. Comfort and Eco use Celsius internally. An optional HA schedule overrides the daily time period. Empty presence list means presence is not evaluated. All known-away people select Eco; at least one home person allows the schedule; unknown presence with nobody confirmed home suspends writes. Window sensors must use on=open, off=closed. Open windows request Eco even in forced Comfort. An optional seasonal input uses on=enabled; hold uses on=suspended. Force Eco/Comfort bypass presence and schedule, not windows/hold/season. Equal start/end means full-day comfort.
 
 Standalone is experimental. It requires selecting Standalone and explicitly turning on the heating control switch after disabling other controllers. One entry per source climate entity; external controllers are not locked out. Only set_temperature is used; only while the device is already in heat mode and advertises a single setpoint. No native mode, relay or boiler control. Disarm does not restore prior setpoints or stop heating. Device bounds and increments are applied to recommendations.

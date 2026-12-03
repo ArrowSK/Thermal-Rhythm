@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0 — Backup room sensor
+
+- Add an optional independent fallback room-temperature sensor. A valid primary remains preferred; the backup is used only while the primary is stale or unavailable.
+- Expose the active measurement source, show a dashboard warning when the backup is used, and suspend protected control when neither reading is usable.
+- Reset temperature-trend observations when the active sensor changes. Both sensor placement and fallback behavior must be checked in the actual home.
+
+## 1.0.0 — Monitoring release
+
+- Show date-specific alarm changes alongside the usual schedule, including daylight-saving transitions.
+- Clarify household holds, backup configuration and equipment selection; add an optional, diagnostic-only outlet temperature sensor.
+- Improve mobile curve editing and support two independently configured household proximity pairs.
+- Intended for Observe-mode monitoring. Automatic backup heating without an interlock is not implemented; physical equipment behavior and long-term operation still require validation.
+
 ## 0.9.17 — Usual wake time
 
 - Make the usual daily wake time available alongside the optional date-specific alarm in setup.

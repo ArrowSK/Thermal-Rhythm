@@ -96,11 +96,11 @@ INVENTORY = {
     },
     "input_proximity": {
         "status": "review_required",
-        "note": "Select explicit distance and direction sensors instead of a device ID."
+        "note": "Select an explicit distance-and-direction pair for each person, up to two. AHC can evaluate more people; review extra devices, the threshold and the delay."
     },
     "input_proximity_duration": {
         "status": "review_required",
-        "note": "Review timing with explicit proximity sensors."
+        "note": "Review the approach and clear delays with explicit proximity sensors; legacy AHC can delay both transitions."
     },
     "input_proximity_distance": {
         "status": "review_required",
@@ -200,7 +200,7 @@ INVENTORY = {
         "status": "partial_mapping",
         "target": "away_offset_c",
         "kind": "delta",
-        "note": "Related implementation exists; semantics differ, requires review."
+        "note": "Away offset is available for combined and reversible systems, but a stored offset alone does not mean AHC enabled it. Review the original scheduler/presence away-mode selectors and protection limits before configuring it."
     },
     "input_away_scheduler_mode": {
         "status": "partial_mapping",
@@ -294,13 +294,13 @@ INVENTORY = {
         "status": "partial_mapping",
         "target": "frost_temperature_c",
         "kind": "temperature",
-        "note": "Related implementation exists; semantics differ, requires review."
+        "note": "Extended-absence heating target is available for combined and reversible systems; cooling retains its own Eco target. Independent protection limits still apply."
     },
     "input_frost_protection_duration": {
         "status": "partial_mapping",
         "target": "frost_after_hours",
         "kind": "hours",
-        "note": "Related implementation exists; semantics differ, requires review."
+        "note": "Extended-absence timing is available for combined and reversible systems. Review absence semantics, Eco and protection limits."
     },
     "input_liming_protection": {
         "status": "partial_mapping",
@@ -525,6 +525,13 @@ def _load(text):
     except (yaml.YAMLError,TypeError,RecursionError) as err:
         raise ValueError("invalid YAML") from err
 
+# Legacy AHC blueprint names for the same Eco inputs. The pinned upstream
+# inventory remains unchanged; aliases are reviewed as input compatibility.
+LEGACY_INPUT_ALIASES = {
+    "input_temperature_minimum": "input_temperature_eco",
+    "input_temperature_minimum_static": "input_temperature_eco_static",
+}
+
 def preview_import(text,source):
     if not isinstance(text,str) or len(text)>100000:
         raise ValueError("invalid import size")
@@ -543,7 +550,16 @@ def preview_import(text,source):
     mapped=[]
     review=[]
     for key,value in raw.items():
-        spec=INVENTORY.get(key)
+        if key=="input_away_options":
+            if value not in (None,[],""):
+                review.append(key+": review scheduler and presence away-mode selections; they are not imported automatically")
+            continue
+        canonical=LEGACY_INPUT_ALIASES.get(key,key)
+        aliases=[name for name,target in LEGACY_INPUT_ALIASES.items() if target==canonical]
+        if canonical in raw and any(alias in raw for alias in aliases):
+            review.append(key+": duplicate Eco inputs; select the intended value manually")
+            continue
+        spec=INVENTORY.get(canonical)
         if spec is None:
             label=key if re.fullmatch(r"[a-zA-Z0-9_]{1,100}",key) else "Unrecognized field"
             review.append(label+": unknown upstream input")

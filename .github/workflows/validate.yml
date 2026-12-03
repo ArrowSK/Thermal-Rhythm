@@ -62,3 +62,14 @@ jobs:
           python-version: "3.14"
       - run: python -m pip install homeassistant==2026.11.0 pytest-homeassistant==2026.11.0 home-assistant-frontend==20261028.4
       - run: python -m pytest tests_runtime -v
+  ha-runtime-2026-12:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install homeassistant==2026.12.0 pytest-homeassistant==2026.12.0 home-assistant-frontend==20261125.4
+      - run: python -m pytest tests_runtime -v

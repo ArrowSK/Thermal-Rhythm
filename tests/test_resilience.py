@@ -1,9 +1,19 @@
 """Fault timing, authorization and essential temperature constraints."""
 import unittest
 from custom_components.thermal_rhythm.resilience import (
-    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,essential_target,backup_devices)
+    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
 
 class HealthTests(unittest.TestCase):
+    def test_outlet_temperature_is_only_suggestive_and_must_be_fresh(self):
+        args=dict(outlet_report=100,room_report=100,now=110,max_age=30,minimum_delta=3)
+        self.assertEqual(outlet_heat_evidence(24,21,**args),"warm_air_suggested")
+        self.assertEqual(outlet_heat_evidence(20,21,**args),"inconclusive")
+        self.assertEqual(outlet_heat_evidence(21,21,**args),"inconclusive")
+        for update in ({"outlet_report":79},{"room_report":79},{"outlet_report":111},
+                       {"room_report":None},{"max_age":0},{"minimum_delta":0}):
+            self.assertEqual(outlet_heat_evidence(24,21,**{**args,**update}),"unavailable")
+        self.assertEqual(outlet_heat_evidence(float("nan"),21,**args),"unavailable")
+
     def test_unavailable_grace_and_recovery(self):
         h=HealthTracker()
         self.assertEqual(h.update("heat",0,available=False).state,"suspect")
@@ -71,6 +81,15 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(essential_target("heat",18,20,19.5,27),19.5)
         self.assertEqual(essential_target("cool",24,28,19.5,27),27)
         self.assertIsNone(essential_target("heat",22,20,27,19))
+    def test_backup_scope_explains_each_conflict(self):
+        primary={"climate.boiler":frozenset(("heat",))}
+        heat={"climate.backup":frozenset(("heat",))}
+        cool={"climate.cool_backup":frozenset(("cool",))}
+        self.assertIsNone(backup_scope_issue(primary,heat,None))
+        self.assertEqual(backup_scope_issue(primary,{"climate.boiler":frozenset(("heat",))},None),"backup_primary_duplicate")
+        self.assertEqual(backup_scope_issue(primary,cool,None),"backup_role_missing")
+        self.assertEqual(backup_scope_issue(primary,heat,"climate.backup"),"backup_peer_duplicate")
+
     def test_backup_roles(self):
         self.assertEqual(backup_devices({"backup_heat_entity":"climate.fixed"}),{"climate.fixed":frozenset(("heat",))})
         with self.assertRaises(ValueError):

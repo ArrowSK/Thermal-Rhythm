@@ -1,6 +1,6 @@
 """Pure wall-clock daily rhythm and temperature protection."""
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 import re
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 
@@ -35,7 +35,7 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                   extra_points=(), continuous_curve=False) -> float | None:
     """Reach comfort at wake and sleep at bedtime, using smoothstep ramps.
 
-    Calendar anchors use local wall time, so DST gaps/folds follow HA local time.
+    Calendar anchors use local time; interpolation follows elapsed time across DST.
     A dated helper overrides only its own calendar day; other days use defaults.
     Reject overlapping or non-alternating anchors rather than invent a curve.
     """
@@ -57,15 +57,26 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
             extras.append((clock, value, duration))
     except (KeyError, TypeError, ValueError):
         return None
-    now = now.replace(tzinfo=None)
+    # Local anchors are resolved onto an elapsed-time axis. Ambiguous times
+    # use their first occurrence; nonexistent times shift forward by the gap.
+    # Naive callers retain the original wall-clock behavior.
+    local_day=now.date()
+    zone=now.tzinfo if now.utcoffset() is not None else None
+    def instant(day, clock):
+        event=datetime.combine(day,clock)
+        return event.replace(tzinfo=zone,fold=0).astimezone(timezone.utc) if zone else event
+    if zone:
+        now=now.astimezone(timezone.utc)
+    else:
+        now=now.replace(tzinfo=None)
     events = []
     for offset in range(-2, 3):
-        day = now.date() + timedelta(days=offset)
+        day = local_day + timedelta(days=offset)
         events.extend([
-            (datetime.combine(day, _clock(day, wake, wake_override)), "wake", c, rise_minutes),
-            (datetime.combine(day, _clock(day, bed, bed_override)), "bed", s, fall_minutes),
+            (instant(day, _clock(day, wake, wake_override)), "wake", c, rise_minutes),
+            (instant(day, _clock(day, bed, bed_override)), "bed", s, fall_minutes),
         ])
-        events.extend((datetime.combine(day, clock), "extra", value, duration)
+        events.extend((instant(day, clock), "extra", value, duration)
                       for clock, value, duration in extras)
     events.sort(key=lambda event: event[0])
     anchors = [event for event in events if event[1] != "extra"]

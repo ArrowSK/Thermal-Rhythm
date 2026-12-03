@@ -1,6 +1,6 @@
 # Native UX and air circulation — v0.6
 
-Development preview. Do not install before v1.0.
+Development preview. Prereleases may be evaluated in Observe mode; circulation control requires separate acceptance and verification.
 
 ## Setup and settings
 The native wizard selects a climate entity and heating reference, then equipment type and independent sensors, then household/pet protection. It creates an Observe-only entry. Existing entries and entity unique IDs remain unchanged. Eight focused options sections cover equipment, comfort/rhythm, household, protection, coordination/device profiles, resilience, circulation and advanced thermostat settings. All settings remains available, along with import and rollback. Section saves preserve unrelated options and use the existing cross-field validator. Some cross-section errors return to the full settings form. Options reload and do not restore arming.

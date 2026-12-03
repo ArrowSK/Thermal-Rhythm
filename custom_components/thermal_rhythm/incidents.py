@@ -183,6 +183,8 @@ def assess(attrs,monitor,options):
         return "critical",reason,0
     if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"]):
         return "warning","temperature_monitor_unavailable",options["incident_sensor_seconds"]
+    if attrs.get("using_fallback_temperature") and (options["pet_guard"] or options["temperature_notifications"]):
+        return "warning","primary_temperature_sensor_unavailable_using_fallback",options["incident_sensor_seconds"]
     if reason=="startup_grace":
         return "normal","normal",0
     if health=="warning":

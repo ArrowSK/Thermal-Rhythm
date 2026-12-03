@@ -29,6 +29,13 @@ async def setup_zone(hass,e):
     assert await hass.config_entries.async_setup(e.entry_id)
     await hass.async_block_till_done()
 
+async def test_config_entry_only_schema_uses_home_assistant_validator(hass:HomeAssistant):
+    from custom_components.thermal_rhythm import CONFIG_SCHEMA
+    from homeassistant.helpers import config_validation as cv
+    config={"another_integration":{"enabled":True}}
+    assert CONFIG_SCHEMA(config)==cv.config_entry_only_config_schema(DOMAIN)(config)
+    assert callable(CONFIG_SCHEMA)
+
 async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     source(hass)
     e=entry(hass)
@@ -47,19 +54,112 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+async def test_outlet_temperature_diagnostic_never_arms_zone(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","20",attrs)
+    hass.states.async_set("sensor.outlet","24",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,
+        "room_temperature_entity":"sensor.room","backup_outlet_temperature_entity":"sensor.outlet",
+        "backup_outlet_delta_c":3})
+    await setup_zone(hass,e)
+    health=entity(hass,e,"sensor","equipment_health")
+    assert hass.states.get(health).attributes["backup_outlet_heat_evidence"]=="warm_air_suggested"
+    assert not e.runtime_data.active_guard.armed
+    hass.states.async_set("sensor.outlet","unavailable",attrs)
+    await hass.async_block_till_done()
+    assert hass.states.get(health).attributes["backup_outlet_heat_evidence"]=="unavailable"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_room_temperature_fallback_and_recovery_in_observe(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","22",attrs)
+    hass.states.async_set("sensor.fallback","21",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"pet_guard":True,
+        "room_temperature_entity":"sensor.room","room_temperature_fallback_entity":"sensor.fallback"})
+    await setup_zone(hass,e)
+    rec=entity(hass,e,"sensor","recommended_temperature")
+    assert hass.states.get(rec).attributes["independent_temperature_source"]=="sensor.room"
+    hass.states.async_set("sensor.room","unavailable",attrs)
+    await hass.async_block_till_done()
+    result=hass.states.get(rec)
+    assert result.attributes["independent_temperature_source"]=="sensor.fallback"
+    assert result.attributes["using_fallback_temperature"]
+    assert result.attributes["independent_temperature_c"]==21
+    assert not result.attributes["armed"]
+    hass.states.async_set("sensor.fallback","unavailable",attrs)
+    await hass.async_block_till_done()
+    assert hass.states.get(rec).attributes["monitor_status"]=="sensor_unavailable"
+    assert not hass.states.get(rec).attributes["monitor_allows_control"]
+    hass.states.async_set("sensor.room","22",attrs)
+    await hass.async_block_till_done()
+    assert hass.states.get(rec).attributes["independent_temperature_source"]=="sensor.room"
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_fallback_setup_rejects_primary_and_preserves_other_options(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","22",attrs)
+    hass.states.async_set("sensor.fallback","21",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"room_temperature_entity":"sensor.room","fan_comfort_c":26})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    fields=flow["data_schema"]({})
+    fields["room_temperature_entity"]="sensor.room"
+    fields["room_temperature_fallback_entity"]="sensor.room"
+    invalid=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert invalid["type"]=="form" and invalid["errors"]["room_temperature_fallback_entity"]=="invalid_fallback_monitor"
+    fields["room_temperature_fallback_entity"]="sensor.fallback"
+    done=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert done["type"]=="create_entry",done
+    await hass.async_block_till_done()
+    assert e.options["room_temperature_fallback_entity"]=="sensor.fallback"
+    assert e.options["fan_comfort_c"]==26 and not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_outlet_diagnostic_setup_requires_separate_temperature_sensor(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","20",attrs)
+    hass.states.async_set("sensor.outlet","24",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"room_temperature_entity":"sensor.room"})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"resilience"})
+    fields=flow["data_schema"]({})
+    fields["backup_outlet_temperature_entity"]="sensor.room"
+    invalid=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert invalid["type"]=="form" and invalid["errors"]["backup_outlet_temperature_entity"]=="invalid_outlet_sensor"
+    fields["backup_outlet_temperature_entity"]="sensor.outlet"
+    done=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert done["type"]=="create_entry",done
+    await hass.async_block_till_done()
+    assert e.options["backup_outlet_temperature_entity"]=="sensor.outlet"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_diagnostics_omits_household_identifiers_and_values(hass:HomeAssistant):
     import json
     from custom_components.thermal_rhythm.diagnostics import async_get_config_entry_diagnostics
     source(hass,"climate.private_boiler")
     e=entry(hass,"climate.private_boiler")
     hass.config_entries.async_update_entry(e,title="Private room",options={**e.options,
-        "room_temperature_entity":"sensor.private_location","reference_temperature_c":22.7})
+        "room_temperature_entity":"sensor.private_location","room_temperature_fallback_entity":"sensor.private_backup","reference_temperature_c":22.7})
     await setup_zone(hass,e)
     result=await async_get_config_entry_diagnostics(hass,e)
     encoded=json.dumps(result)
-    assert "private_boiler" not in encoded and "private_location" not in encoded
+    assert "private_boiler" not in encoded and "private_location" not in encoded and "private_backup" not in encoded
     assert "Private room" not in encoded and "22.7" not in encoded
     assert result["configuration"]["control_mode"]=="observe"
+    assert result["configuration"]["backup_room_sensor_configured"]
     assert result["status"]["zone_loaded"] and not result["status"]["armed"]
     assert await hass.config_entries.async_unload(e.entry_id)
 
@@ -103,6 +203,76 @@ async def test_master_native_switch_pause_and_reload(hass:HomeAssistant):
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
+    source(hass)
+    hass.states.async_set("person.test","not_home")
+    hass.states.async_set("binary_sensor.room","off")
+    hass.states.async_set("sensor.distance","300",{"unit_of_measurement":"m"})
+    hass.states.async_set("sensor.direction","towards")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"presence_entities":["person.test"],
+        "presence_on_seconds":900,"room_presence_entities":["binary_sensor.room"],
+        "proximity_distance_entity":"sensor.distance","proximity_direction_entity":"sensor.direction",
+        "proximity_distance_km":0.5,"proximity_seconds":600})
+    await setup_zone(hass,e)
+    from custom_components.thermal_rhythm.advanced import DelayedState
+    inputs=e.runtime_data.inputs
+    inputs.presence=DelayedState();inputs.proximity=DelayedState();inputs.towards=DelayedState()
+    assert inputs.evaluate(0,())[0] is None
+    assert inputs.evaluate(600,())[0] is True
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant):
+    from custom_components.thermal_rhythm.advanced import DelayedState
+    source(hass)
+    for entity,state,attrs in (("person.first","home",{}),("binary_sensor.room","off",{}),
+        ("sensor.first_distance","0",{"unit_of_measurement":"m"}),("sensor.first_direction","arrived",{}),
+        ("sensor.second_distance","300",{"unit_of_measurement":"m"}),("sensor.second_direction","towards",{})):
+        hass.states.async_set(entity,state,attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"presence_entities":["person.first"],
+        "room_presence_entities":["binary_sensor.room"],"proximity_distance_entity":"sensor.first_distance",
+        "proximity_direction_entity":"sensor.first_direction","proximity_second_distance_entity":"sensor.second_distance",
+        "proximity_second_direction_entity":"sensor.second_direction","proximity_distance_km":0.5,
+        "proximity_seconds":600,"proximity_off_seconds":600})
+    await setup_zone(hass,e)
+    inputs=e.runtime_data.inputs
+    inputs.presence=DelayedState();inputs.room=DelayedState();inputs.proximity=DelayedState();inputs.towards=DelayedState()
+    assert inputs.evaluate(0,())[0] is False
+    assert inputs.evaluate(599,())[0] is False
+    assert inputs.evaluate(600,())[0] is True
+    hass.states.async_set("sensor.second_direction","away_from")
+    assert inputs.evaluate(601,())[0] is True
+    assert inputs.evaluate(1201,())[0] is False
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_combined_away_and_frost_preserve_cooling_and_protection(hass:HomeAssistant):
+    from time import monotonic
+    source(hass)
+    source(hass,"climate.test_ac")
+    hass.states.async_set("person.test","not_home")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.test_ac"],"presence_entities":["person.test"],
+        "away_offset_c":7,"away_schedule_offset":True,"frost_after_hours":1,
+        "frost_temperature_c":7,"pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
+    await setup_zone(hass,e)
+    zone=e.runtime_data
+    away=zone._policy()
+    assert away.reason=="away" and away.target_c==15
+    assert zone.coordinator._cool_target(away)==zone.options["cool_eco_c"]
+    assert zone.coordinator._target("climate.test",away.target_c,19.5,27).target==19.5
+    zone.inputs.absent_since=monotonic()-3601
+    frost=zone._policy()
+    assert frost.reason=="frost_after_absence" and frost.target_c==7
+    assert zone.coordinator._cool_target(frost)==zone.options["cool_eco_c"]
+    assert zone.coordinator._target("climate.test",frost.target_c,19.5,27).target==19.5
+    assert not zone.active_guard.armed
+    assert hass.states.get("climate.test").attributes["temperature"]==22
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass)
@@ -128,7 +298,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v0916.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v110.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -136,6 +306,35 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     assert result["success"] and result["result"]["sidebar_hidden"],result
     from homeassistant.components.frontend import DATA_PANELS
     assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_household_flow_validates_and_saves_two_proximity_pairs(hass:HomeAssistant):
+    source(hass)
+    for sensor,state,attrs in (("sensor.distance_one","300",{"unit_of_measurement":"m"}),
+        ("sensor.direction_one","towards",{}),("sensor.distance_two","400",{"unit_of_measurement":"m"}),
+        ("sensor.direction_two","away_from",{})):
+        hass.states.async_set(sensor,state,attrs)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"household"})
+    fields=flow["data_schema"]({})
+    fields.update({"proximity_distance_entity":"sensor.distance_one","proximity_direction_entity":"sensor.direction_one",
+                   "proximity_second_distance_entity":"sensor.distance_two","proximity_seconds":600,"proximity_off_seconds":600})
+    invalid=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert invalid["type"]=="form" and invalid["errors"]["proximity_second_distance_entity"]=="proximity_pair_required"
+    assert not e.options.get("proximity_distance_entity")
+    fields["proximity_second_direction_entity"]="sensor.direction_one"
+    duplicate=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert duplicate["type"]=="form" and duplicate["errors"]["proximity_second_distance_entity"]=="proximity_duplicate"
+    fields["proximity_second_direction_entity"]="sensor.direction_two"
+    done=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert done["type"]=="create_entry",done
+    await hass.async_block_till_done()
+    assert e.options["proximity_second_distance_entity"]=="sensor.distance_two"
+    assert e.options["proximity_off_seconds"]==600 and e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
 async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:HomeAssistant):
@@ -334,6 +533,71 @@ async def test_curve_editor_rejects_invalid_writes_and_stale_edits(hass:HomeAssi
     assert not result["success"]
     assert result["error"]["code"]=="stale"
     assert dict(e.options)==before
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,hass_ws_client):
+    from homeassistant.util import dt as dt_util
+    source(hass)
+    day=dt_util.now().date()
+    hass.states.async_set("input_datetime.test_alarm",f"{day.isoformat()} 08:07:00")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"wake_entity":"input_datetime.test_alarm","rhythm_enabled":True})
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"weekday":day.weekday()})
+    response=await client.receive_json()
+    assert response["success"],response
+    result=response["result"]
+    assert result["preview_date"]==day.isoformat()
+    assert "08:07" in result["alarm_description"]
+    assert any(point["minute"]==487 and point["heat"]==22 for point in result["alarm_points"])
+    from datetime import timedelta
+    old=day-timedelta(days=5)
+    hass.states.async_set("input_datetime.test_alarm",f"{old.isoformat()} 08:07:00")
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":day.isoformat()})
+    stale=await client.receive_json()
+    assert stale["success"] and "No change to the usual schedule" in stale["result"]["alarm_description"]
+    assert not e.runtime_data.active_guard.armed
+    assert hass.states.get("climate.test").attributes["temperature"]==22
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_curve_preview_handles_dst_in_home_assistant(hass:HomeAssistant,hass_ws_client):
+    from datetime import datetime
+    from unittest.mock import patch
+    from zoneinfo import ZoneInfo
+    source(hass)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"rhythm_enabled":True,"wake_time":"03:00","rise_minutes":120})
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    local=datetime(2026,3,29,1,0,tzinfo=ZoneInfo("Europe/Budapest"))
+    with patch("custom_components.thermal_rhythm.panel.dt_util.now",return_value=local):
+        await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"2026-03-29"})
+        result=await client.receive_json()
+    assert result["success"],result
+    preview=result["result"]
+    points={point["minute"]:point for point in preview["points"]}
+    assert points[135]["skipped"] and points[135]["heat"] is None
+    assert points[180]["heat"]==22
+    assert "skipped" in preview["timeline_note"]
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_curve_editor_specific_date_and_invalid_dates(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"2027-01-15"})
+    result=await client.receive_json()
+    assert result["success"] and result["result"]["preview_date"]=="2027-01-15"
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"2027-01-15","weekday":4})
+    conflict=await client.receive_json()
+    assert not conflict["success"]
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"9999-12-31"})
+    invalid=await client.receive_json()
+    assert not invalid["success"]
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
@@ -634,7 +898,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v0916.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v110.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)

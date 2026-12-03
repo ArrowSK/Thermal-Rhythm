@@ -57,6 +57,8 @@ class ZoneController:
         self.attrs = {}
         self.unit = hass.config.units.temperature_unit
         self.monitor = Monitor(None, "not_configured")
+        self.monitor_source = None
+        self.monitor_report = None
         self.ventilation_detector = VentilationDetector()
         self.ventilation = Ventilation(False, "disabled")
         self.outdoor_season = OutdoorSeason()
@@ -137,6 +139,9 @@ class ZoneController:
     def _policy(self, *, apply_rhythm=True):
         o = self.options
         heat_policy=self.coordinator is None or (o["equipment_mode"]=="heating" and (o["heating_demand_control"] or o["shared_heat_room_entities"]))
+        # Combined scopes may apply the heating away target while keeping
+        # cooling on its independently calculated Eco target.
+        away_heat_policy=heat_policy or o["equipment_mode"] in ("combined","reversible")
         if o["schedule_entities"]:
             scheduled=self.inputs.schedule()
         elif o.get("schedule_entity"):
@@ -199,7 +204,7 @@ class ZoneController:
             if target is None or not 5<=target<=40:
                 return Policy(None,"window_temperature_unknown",False)
             plan=Policy(target,"window_open",True)
-        if plan.reason=="away" and o["away_offset_c"]>0 and heat_policy:
+        if plan.reason=="away" and o["away_offset_c"]>0 and away_heat_policy:
             schedule_away=o["away_schedule_offset"] and scheduled is True and self.inputs.household_home is False
             room_away=o["away_room_offset"] and self.inputs.room_home is False and self.inputs.room_gate is True and (self.inputs.household_home is True or o["away_room_ignore_people"] and self.inputs.household_home is False)
             if schedule_away or room_away:
@@ -211,7 +216,7 @@ class ZoneController:
             if maximum is not None:
                 maximum=TemperatureConverter.convert(maximum,self.unit,UnitOfTemperature.CELSIUS)
                 plan=Policy(min(o["force_max_temperature_c"],maximum),"force_max",True)
-        if plan.reason=="away" and heat_policy and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
+        if plan.reason=="away" and away_heat_policy and o["frost_after_hours"]>0 and self.inputs.absent_since is not None and now-self.inputs.absent_since>=o["frost_after_hours"]*3600:
             plan=Policy(o["frost_temperature_c"],"frost_after_absence",True)
         if inferred and plan.reason == "window_open":
             plan = Policy(plan.target_c, "suspected_ventilation", plan.permits_write)
@@ -273,7 +278,7 @@ class ZoneController:
         self.weather_preference = self.outdoor_season.update(monotonic(),self.outdoor_c, heat_below=o["heat_below_c"],cool_above=o["cool_above_c"])
         if not o["thermal_window_detection"]:
             return
-        indoor, report = self._temperature_report(o.get("room_temperature_entity"),o["window_period_minutes"]*60)
+        indoor, report = self._temperature_report(self.monitor_source,o["window_period_minutes"]*60)
         cooling_possible = (state is None or state.state not in ("heat","off")
             or state.attributes.get("hvac_action") == "cooling" or not self._peer_clear())
         if self.coordinator:
@@ -288,25 +293,46 @@ class ZoneController:
 
     def _monitor(self):
         o = self.options
-        entity = o.get("room_temperature_entity")
-        if not entity:
+        primary = o.get("room_temperature_entity")
+        self.monitor_source = self.monitor_report = None
+        if not primary:
             return Monitor(None, "sensor_unavailable" if o["pet_guard"] else "not_configured")
-        state = self.hass.states.get(entity)
-        if state is None or state.attributes.get("device_class") != "temperature":
-            return Monitor(None, "sensor_unavailable")
-        raw = finite_number(state.state)
-        unit = state.attributes.get("unit_of_measurement")
-        if raw is None or unit not in (UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
-            return Monitor(None, "sensor_unavailable")
-        measured = TemperatureConverter.convert(raw, unit, UnitOfTemperature.CELSIUS)
-        reported = getattr(state, "last_reported", None) or getattr(state, "last_updated", None)
-        age = (dt_util.utcnow() - reported).total_seconds() if reported else None
-        return monitor_temperature(measured, age, o["sensor_max_age_minutes"] * 60,
-            o["protected_min_c"], o["protected_max_c"])
+        def read(entity):
+            state=self.hass.states.get(entity) if entity else None
+            if state is None or state.attributes.get("device_class")!="temperature":
+                return Monitor(None,"sensor_unavailable"),None
+            raw=finite_number(state.state)
+            unit=state.attributes.get("unit_of_measurement")
+            if raw is None or unit not in (UnitOfTemperature.CELSIUS,UnitOfTemperature.FAHRENHEIT,UnitOfTemperature.KELVIN):
+                return Monitor(None,"sensor_unavailable"),None
+            reported=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+            age=(dt_util.utcnow()-reported).total_seconds() if reported else None
+            monitor=monitor_temperature(TemperatureConverter.convert(raw,unit,UnitOfTemperature.CELSIUS),age,
+                o["sensor_max_age_minutes"]*60,o["protected_min_c"],o["protected_max_c"])
+            return monitor,reported.timestamp() if reported and monitor.temperature_c is not None else None
+        result,report=read(primary)
+        selected=primary
+        if result.status in ("sensor_unavailable","sensor_stale") and o.get("room_temperature_fallback_entity"):
+            selected=o["room_temperature_fallback_entity"]
+            fallback,fallback_report=read(selected)
+            if fallback.temperature_c is not None:
+                result,report=fallback,fallback_report
+            else:
+                selected=None
+        if result.temperature_c is not None:
+            self.monitor_source,self.monitor_report=selected,report
+        return result
 
     def _monitor_allows_write(self, monitor):
         return (not self.options["pet_guard"] and not self.options.get("room_temperature_entity")
                 or monitor.status in ("normal", "too_cold", "too_hot"))
+
+    def _refresh_monitor(self):
+        previous_source=self.monitor_source
+        self.monitor=self._monitor()
+        if previous_source!=self.monitor_source:
+            self.ventilation_detector=VentilationDetector()
+            self.health.tracker.trend.clear()
 
     def _recommendation(self, state, plan):
         attrs = state.attributes if state else {}
@@ -352,6 +378,7 @@ class ZoneController:
         if not self.dispatch_permitted or monotonic()-self.loaded_at<self.options["startup_delay_seconds"]:
             return False
         state = self.hass.states.get(self.source)
+        self._refresh_monitor()
         self._environment(state)
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
         if self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
@@ -450,10 +477,10 @@ class ZoneController:
         state = self.hass.states.get(self.source)
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
+        self._refresh_monitor()
         self._environment(state)
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
         self.unit = self.hass.config.units.temperature_unit
-        self.monitor = self._monitor()
         base_plan=plan
         now = monotonic()
         if not self.coordinator:
@@ -528,6 +555,8 @@ class ZoneController:
             "protected_min_c": self.options["protected_min_c"],
             "protected_max_c": self.options["protected_max_c"],
             "independent_temperature_c": self.monitor.temperature_c,
+            "independent_temperature_source": self.monitor_source,
+            "using_fallback_temperature": bool(self.monitor_source and self.monitor_source==self.options.get("room_temperature_fallback_entity")),
             "monitor_status": self.monitor.status,
             "monitor_allows_control": self._monitor_allows_write(self.monitor),
             "outdoor_temperature_c": self.outdoor_c,
@@ -562,8 +591,16 @@ class ZoneController:
         self.attrs.update(await self.circulation.evaluate(plan,self.monitor,now))
         phase=self.attrs.get("failover_phase","normal")
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
+        outlet_evidence="not_configured"
+        if self.options.get("backup_outlet_temperature_entity"):
+            from .resilience import outlet_heat_evidence
+            max_age=self.options["activity_max_age_minutes"]*60
+            outlet,outlet_time=self._temperature_report(self.options["backup_outlet_temperature_entity"],max_age)
+            room,room_time=self._temperature_report(self.monitor_source,max_age)
+            outlet_evidence=outlet_heat_evidence(outlet,room,outlet_report=outlet_time,room_report=room_time,
+                now=dt_util.utcnow().timestamp(),max_age=max_age,minimum_delta=self.options["backup_outlet_delta_c"])
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
-            "resilience_severity":severity,"resilience_reason":reason})
+            "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence})
         self.attrs["master_enabled"]=self.master_enabled
         self.incidents.submit(self.attrs,self.monitor)
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:

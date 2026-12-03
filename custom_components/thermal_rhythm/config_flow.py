@@ -12,7 +12,7 @@ from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, 
 from .rhythm import smooth_target
 from .coordination import scope_devices
 from .coordinated import conflicts
-from .resilience import backup_devices
+from .resilience import backup_devices, backup_scope_issue
 from .migration import preview_import
 from .advanced import parse_adjustments
 import json
@@ -89,6 +89,11 @@ def _options_schema(values,hass=None):
     for key,lo,hi in (("calibration_interval_minutes",5,120),("valve_interval_minutes",2,120),("maintenance_duration_minutes",1,15),("maintenance_weekday",0,6)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))
     fields[vol.Required("force_max_temperature_c",default=values["force_max_temperature_c"])]=_temperature()
+    fields[vol.Required("backup_outlet_delta_c",default=values["backup_outlet_delta_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0.1,max=30))
+    key="room_temperature_fallback_entity"
+    fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["sensor"])
+    key="backup_outlet_temperature_entity"
+    fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["sensor"])
     for key in ("compatibility_verified","season_invert","dynamic_fallback","migration_review_confirmed"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     fields[vol.Optional("weekly_adjustments_text",default=json.dumps(values["weekly_adjustments"],ensure_ascii=False))]=selector.TextSelector(selector.TextSelectorConfig(multiline=True))
@@ -96,7 +101,7 @@ def _options_schema(values,hass=None):
         fields[vol.Optional(key,default=values[key])]=_entities(domains,True)
     for key in ("party_temperature_c","frost_temperature_c"):
         fields[vol.Required(key,default=values[key])]=_temperature()
-    for key in ("presence_on_seconds","presence_off_seconds","window_on_seconds","window_off_seconds","proximity_seconds","room_on_seconds","room_off_seconds"):
+    for key in ("presence_on_seconds","presence_off_seconds","window_on_seconds","window_off_seconds","proximity_seconds","proximity_off_seconds","room_on_seconds","room_off_seconds"):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=7200))
     fields[vol.Required("frost_after_hours",default=values["frost_after_hours"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=720))
     for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
@@ -151,7 +156,7 @@ def _options_schema(values,hass=None):
         fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
     for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
-    for key, domains in (("fan_secondary_sensor", ["sensor"]), ("compatibility_automation_entity", ["automation"]), ("valve_entity", ["number"]), ("maintenance_button_entity", ["button"]), ("calibration_entity", ["number"]), ("force_max_entity", ["binary_sensor","input_boolean","switch"]), ("comfort_fallback_entity", ["input_number","number","sensor"]), ("eco_fallback_entity", ["input_number","number","sensor"]), ("custom_enable_entity", ["binary_sensor","input_boolean","switch"]), ("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
+    for key, domains in (("fan_secondary_sensor", ["sensor"]), ("compatibility_automation_entity", ["automation"]), ("valve_entity", ["number"]), ("maintenance_button_entity", ["button"]), ("calibration_entity", ["number"]), ("force_max_entity", ["binary_sensor","input_boolean","switch"]), ("comfort_fallback_entity", ["input_number","number","sensor"]), ("eco_fallback_entity", ["input_number","number","sensor"]), ("custom_enable_entity", ["binary_sensor","input_boolean","switch"]), ("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("proximity_second_distance_entity", ["sensor"]), ("proximity_second_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
         fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
     return vol.Schema(fields)
 
@@ -168,6 +173,7 @@ SETTINGS_GROUPS = {
         "startup_delay_seconds",
         "additional_cooling_entities",
         "room_temperature_entity",
+        "room_temperature_fallback_entity",
         "outdoor_temperature_entity",
         "cooling_peer_entity",
         "space_heating_off_safe",
@@ -229,7 +235,10 @@ SETTINGS_GROUPS = {
         "room_off_seconds",
         "proximity_distance_entity",
         "proximity_direction_entity",
+        "proximity_second_distance_entity",
+        "proximity_second_direction_entity",
         "proximity_seconds",
+        "proximity_off_seconds",
         "proximity_distance_km",
         "away_offset_c",
         "off_when_away",
@@ -293,6 +302,8 @@ SETTINGS_GROUPS = {
         "backup_cool_entity",
         "backup_heat_target_c",
         "backup_cool_target_c",
+        "backup_outlet_temperature_entity",
+        "backup_outlet_delta_c",
         "backup_heat_approved",
         "backup_cool_approved",
         "transfer_interlock_verified",
@@ -360,7 +371,7 @@ SETTINGS_GROUPS = {
 }
 
 QUICK_SETUP_FIELDS = (
-    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
+    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity", "room_temperature_fallback_entity",
     "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c", "rhythm_enabled", "wake_time", "wake_entity",
     "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
 )
@@ -670,6 +681,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 sensor_state = self.hass.states.get(user_input["room_temperature_entity"])
                 if sensor_state is None or sensor_state.attributes.get("device_class") != "temperature":
                     errors["room_temperature_entity"] = "invalid_monitor"
+            if user_input.get("room_temperature_fallback_entity"):
+                fallback=self.hass.states.get(user_input["room_temperature_fallback_entity"])
+                if (fallback is None or fallback.attributes.get("device_class")!="temperature"
+                        or not user_input.get("room_temperature_entity")
+                        or user_input["room_temperature_fallback_entity"] in (user_input.get("room_temperature_entity"),user_input.get("outdoor_temperature_entity"))):
+                    errors["room_temperature_fallback_entity"]="invalid_fallback_monitor"
             if user_input["thermal_window_detection"]:
                 for key in ("room_temperature_entity","outdoor_temperature_entity"):
                     if not user_input.get(key):
@@ -678,6 +695,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 outdoor = self.hass.states.get(user_input["outdoor_temperature_entity"])
                 if outdoor is None or outdoor.attributes.get("device_class") != "temperature" or user_input["outdoor_temperature_entity"] == user_input.get("room_temperature_entity"):
                     errors["outdoor_temperature_entity"] = "invalid_outdoor"
+            if user_input.get("backup_outlet_temperature_entity"):
+                outlet=self.hass.states.get(user_input["backup_outlet_temperature_entity"])
+                if (outlet is None or outlet.attributes.get("device_class")!="temperature"
+                        or not user_input.get("room_temperature_entity")
+                        or user_input["backup_outlet_temperature_entity"]==user_input.get("room_temperature_entity")):
+                    errors["backup_outlet_temperature_entity"]="invalid_outlet_sensor"
             if user_input.get("cooling_peer_entity") == entry.data[CONF_CLIMATE]:
                 errors["cooling_peer_entity"] = "same_climate"
             mode=user_input["equipment_mode"]
@@ -768,8 +791,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 backup=backup_devices(candidate)
                 roles=set().union(*primary.values())
                 backup_roles=set().union(*backup.values()) if backup else set()
-                if set(primary)&set(backup) or not backup_roles<=roles or user_input.get("cooling_peer_entity") in backup:
-                    errors["failover_policy"]="invalid_backup_scope"
+                scope_issue=backup_scope_issue(primary,backup,user_input.get("cooling_peer_entity"))
+                if scope_issue:
+                    errors["failover_policy"]=scope_issue
                 if user_input["failover_policy"]!="notify" and not backup:
                     errors["failover_policy"]="backup_required"
                 if backup and user_input["control_mode"]=="standalone":
@@ -798,7 +822,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                             if not user_input["backup_"+role+"_approved"]:
                                 errors["backup_"+role+"_approved"]="backup_safety_required"
             except (ValueError,TypeError):
-                errors["failover_policy"]="invalid_backup_scope"
+                heat=user_input.get("backup_heat_entity")
+                cool=user_input.get("backup_cool_entity")
+                errors["failover_policy"]=("backup_roles_duplicate" if heat and heat==cool else "invalid_backup_scope")
             if user_input["control_mode"]=="compatibility":
                 target=user_input.get("compatibility_target_entity")
                 native=user_input["compatibility_transport"]=="native_climate"
@@ -820,8 +846,15 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     errors["compatibility_target_entity"]="feedback_loop"
                 if user_input["pet_guard"] and not user_input.get("room_temperature_entity"):
                     errors["room_temperature_entity"]="monitor_required"
-            if bool(user_input.get("proximity_distance_entity"))!=bool(user_input.get("proximity_direction_entity")):
-                errors["proximity_distance_entity"]="proximity_pair_required"
+            for distance_key,direction_key in (("proximity_distance_entity","proximity_direction_entity"),
+                                                ("proximity_second_distance_entity","proximity_second_direction_entity")):
+                if bool(user_input.get(distance_key))!=bool(user_input.get(direction_key)):
+                    errors[distance_key]="proximity_pair_required"
+            selected=[user_input.get(k) for k in ("proximity_distance_entity","proximity_direction_entity",
+                "proximity_second_distance_entity","proximity_second_direction_entity") if user_input.get(k)]
+            if len(selected)!=len(set(selected)):
+                field="proximity_second_distance_entity" if user_input.get("proximity_second_distance_entity") else "proximity_distance_entity"
+                errors[field]="proximity_duplicate"
             if user_input["responsive_offset_c"]>0 and not user_input.get("room_temperature_entity"):
                 errors["room_temperature_entity"]="monitor_required"
             if user_input["calibration_mode"]!="off":
@@ -860,7 +893,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 if user_input["fan_mode"]=="balance":
                     secondary=user_input.get("fan_secondary_sensor")
                     sensor=self.hass.states.get(secondary) if secondary else None
-                    if not sensor or secondary==user_input.get("room_temperature_entity") or sensor.attributes.get("device_class")!="temperature":
+                    if not sensor or secondary in (user_input.get("room_temperature_entity"),user_input.get("room_temperature_fallback_entity")) or sensor.attributes.get("device_class")!="temperature":
                         errors["fan_secondary_sensor"]="fan_sensor_required"
                 if user_input["fan_hysteresis_c"]>=user_input["fan_gradient_c"]:
                     errors["fan_hysteresis_c"]="fan_hysteresis_invalid"
