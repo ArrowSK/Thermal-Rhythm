@@ -123,3 +123,22 @@ test("comfort band is shaded only where both curve values are present",()=>{
  panel.points=[{minute:0,heat:20,cool:null},{minute:15,heat:21,cool:null}];
  assert.equal(all(panel.curvePlot()).filter(e=>e.tag==="path"&&e.attributes.opacity==="0.2").length,0);
 });
+
+test("Fahrenheit schedule editing displays configured units and stores Celsius",()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();
+ panel.selected="one";panel.zones=[{id:"one",mode:"combined",control_mode:"observe"}];
+ panel._hass={config:{unit_system:{temperature:"°F"}}};panel.queueCurvePreview=()=>{};
+ panel.draft={rhythm_enabled:true,reference_temperature_c:22,sleep_temperature_c:20,eco_temperature_c:19,cool_comfort_c:24,cool_sleep_c:23,wake_time:"07:00",bed_time:"23:00",rise_minutes:90,fall_minutes:120,curve_points:[{time:"12:00",heat:21,cool:24,transition_minutes:30}],weekly_adjustments:[{days:[0],time:"08:00",comfort:22}]};
+ panel.points=[{minute:0,heat:20,cool:23},{minute:420,heat:22,cool:24}];
+ const view=panel.renderRhythm(panel.zones[0]);
+ const fields=all(view);const base=fields.find(e=>e.attributes["data-curve-field"]==="reference_temperature_c");
+ const extra=fields.find(e=>e.attributes["data-point-field"]==="heat");
+ assert.equal(base.value,71.6);assert.equal(extra.value,69.8);
+ assert.ok(fields.some(e=>e.textContent==="Heating °F"));
+ const handle=fields.find(e=>e.attributes["data-anchor"]==="reference_temperature_c");
+ assert.equal(handle.attributes["aria-valuetext"],"71.6 °F at 07:00");
+ base.value="73.4";base.oninput();extra.value="68";extra.oninput();
+ assert.equal(panel.draft.reference_temperature_c,23);assert.equal(panel.draft.curve_points[0].heat,20);
+ const weekly=fields.find(e=>e.textContent==="Comfort °F (optional)").children[0];
+ weekly.value="75.2";weekly.onchange();assert.equal(panel.draft.weekly_adjustments[0].comfort,24);
+});

@@ -1,6 +1,9 @@
 // Local web components. No CDN, external network requests or HTML interpolation.
 const E=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const S=(tag,attrs)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e};
+const temperatureUnit=hass=>hass?.config?.unit_system?.temperature==="°F"?"°F":"°C";
+const displayTemperature=(value,unit)=>value==null?"":Number((unit==="°F"?value*9/5+32:value).toFixed(2));
+const internalTemperature=(value,unit)=>value===""?null:Number((unit==="°F"?(Number(value)-32)*5/9:Number(value)).toFixed(4));
 const labels={reference_temperature_c:"Heating comfort",sleep_temperature_c:"Heating sleep",eco_temperature_c:"Heating Eco",cool_comfort_c:"Cooling comfort",cool_sleep_c:"Cooling sleep",cool_eco_c:"Cooling Eco",wake_time:"Wake time",bed_time:"Bedtime",rise_minutes:"Wake ramp (minutes)",fall_minutes:"Sleep ramp (minutes)",rhythm_enabled:"Smooth daily rhythm"};
 const style=`
 :host{display:block;color:var(--primary-text-color);font:inherit}
@@ -44,14 +47,14 @@ function nextPointTime(draft){
  for(let offset=0;offset<1440;offset+=15){const minute=(720+offset)%1440;if(!events.some(e=>e.minute===minute))return String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0")}
  return null;
 }
-function plot(points,editor){
+function plot(points,editor,unit="°C"){
  const svg=S("svg",{viewBox:"0 0 660 240",role:editor?"group":"img","aria-label":"Daily target temperatures; orange heating and blue cooling, with the space between them shaded"});
  const vals=points.flatMap(p=>[p.heat,p.cool]).filter(Number.isFinite);
  if(editor)for(const item of editor.anchors)if(Number.isFinite(item.value))vals.push(item.value);
  if(!vals.length)return svg;
  const lo=Math.floor(Math.min(...vals)-1),hi=Math.ceil(Math.max(...vals)+1);
  const x=m=>48+m/1440*590,y=v=>20+(hi-v)/(hi-lo)*176;
- for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;svg.append(S("line",{x1:48,x2:638,y1:y(v),y2:y(v),stroke:"currentColor",opacity:.15}));const t=S("text",{x:42,y:y(v)+4,"text-anchor":"end"});t.textContent=v.toFixed(1)+"°";svg.append(t)}
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;svg.append(S("line",{x1:48,x2:638,y1:y(v),y2:y(v),stroke:"currentColor",opacity:.15}));const t=S("text",{x:42,y:y(v)+4,"text-anchor":"end"});t.textContent=displayTemperature(v,unit).toFixed(1)+"°";svg.append(t)}
  for(let m=0;m<=1440;m+=240){const t=S("text",{x:x(m),y:217,"text-anchor":"middle"});t.textContent=String(m/60).padStart(2,"0")+":00";svg.append(t)}
  let band=[];
  const drawBand=()=>{if(band.length>1){const upper=band.map(p=>`${x(p.minute)} ${y(p.cool)}`),lower=[...band].reverse().map(p=>`${x(p.minute)} ${y(p.heat)}`);svg.append(S("path",{d:`M${upper.join(" L")} L${lower.join(" L")} Z`,fill:"var(--primary-color)",opacity:.2,"aria-hidden":"true"}))}band=[]};
@@ -64,12 +67,12 @@ function plot(points,editor){
  if(editor){
   for(const anchor of editor.anchors){
    if(!Number.isFinite(anchor.value)||!Number.isFinite(anchor.minute))continue;
-   const handle=S("circle",{cx:x(anchor.minute),cy:y(anchor.value),r:8,fill:"var(--card-background-color)",stroke:anchor.color,"stroke-width":3,tabindex:0,role:"slider","data-anchor":anchor.key,"aria-label":anchor.label,"aria-valuemin":5,"aria-valuemax":40,"aria-valuenow":anchor.value,"aria-valuetext":`${anchor.value} °C at ${anchor.time}`});
+   const handle=S("circle",{cx:x(anchor.minute),cy:y(anchor.value),r:8,fill:"var(--card-background-color)",stroke:anchor.color,"stroke-width":3,tabindex:0,role:"slider","data-anchor":anchor.key,"aria-label":anchor.label,"aria-valuemin":displayTemperature(5,unit),"aria-valuemax":displayTemperature(40,unit),"aria-valuenow":displayTemperature(anchor.value,unit),"aria-valuetext":`${displayTemperature(anchor.value,unit)} ${unit} at ${anchor.time}`});
    handle.style.cursor="grab";handle.style.touchAction="none";
    const coordinate=event=>{const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
    let drag=null,original=null;
    handle.addEventListener("pointerdown",event=>{if(event.button!==0)return;event.preventDefault();drag=event.pointerId;original={minute:editor.minute(anchor),value:editor.value(anchor)};handle.setPointerCapture(drag);handle.style.cursor="grabbing"});
-   handle.addEventListener("pointermove",event=>{if(drag!==event.pointerId)return;const p=coordinate(event);const minute=Math.max(0,Math.min(1439,Math.round((p.x-48)/590*1440/15)*15));const value=Math.max(5,Math.min(40,Math.round((hi-(p.y-20)/176*(hi-lo))*2)/2));editor.change(anchor,minute,value,false);handle.setAttribute("cx",x(minute));handle.setAttribute("cy",y(value));handle.setAttribute("aria-valuenow",value);handle.setAttribute("aria-valuetext",`${value} °C at ${String(Math.floor(minute/60)).padStart(2,"0")}:${String(minute%60).padStart(2,"0")}`)});
+   handle.addEventListener("pointermove",event=>{if(drag!==event.pointerId)return;const p=coordinate(event);const minute=Math.max(0,Math.min(1439,Math.round((p.x-48)/590*1440/15)*15));const value=Math.max(5,Math.min(40,Math.round((hi-(p.y-20)/176*(hi-lo))*2)/2));editor.change(anchor,minute,value,false);handle.setAttribute("cx",x(minute));handle.setAttribute("cy",y(value));handle.setAttribute("aria-valuenow",displayTemperature(value,unit));handle.setAttribute("aria-valuetext",`${displayTemperature(value,unit)} ${unit} at ${String(Math.floor(minute/60)).padStart(2,"0")}:${String(minute%60).padStart(2,"0")}`)});
    const finish=event=>{if(drag!==event.pointerId)return;drag=null;handle.style.cursor="grab";editor.preview()};
    handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",event=>{if(drag!==event.pointerId)return;editor.change(anchor,original.minute,original.value,false);finish(event)});
    handle.addEventListener("keydown",event=>{if(!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();let minute=editor.minute(anchor),value=editor.value(anchor);if(event.key==="ArrowUp")value+=0.5;if(event.key==="ArrowDown")value-=0.5;if(event.key==="ArrowRight")minute+=15;if(event.key==="ArrowLeft")minute-=15;editor.change(anchor,Math.max(0,Math.min(1439,minute)),Math.max(5,Math.min(40,value)),true)});
@@ -89,8 +92,8 @@ class ThermalRhythmPanel extends HTMLElement{
  }catch(e){this.error=e.message||String(e);this.render()}finally{this.busy=false}}
  async loadCurve(){this.error="";const id=this.selected,generation=++this.previewGeneration;try{const data=await this._hass.callWS({type:"thermal_rhythm/curve",entry_id:id,weekday:this.weekday});if(generation!==this.previewGeneration||id!==this.selected)return;this.original=structuredClone(data.settings);this.draft=structuredClone(data.settings);this.points=data.points;this.render()}catch(e){if(generation!==this.previewGeneration)return;this.error=e.message;this.render()}}
  curvePlot(){
-  const z=this.zones.find(item=>item.id===this.selected),draft=this.draft;
-  if(!draft?.rhythm_enabled||!z)return plot(this.points||[]);
+  const z=this.zones.find(item=>item.id===this.selected),draft=this.draft,unit=temperatureUnit(this._hass);
+  if(!draft?.rhythm_enabled||!z)return plot(this.points||[],null,unit);
   const anchors=[];
   const add=(key,timeKey,label,color)=>{const clock=String(draft[timeKey]).slice(0,5),parts=clock.split(":").map(Number);anchors.push({key,timeKey,label,color,value:draft[key],minute:parts[0]*60+parts[1],time:clock})};
   if(z.mode!=="cooling"){add("reference_temperature_c","wake_time","Heating comfort at wake time", "#c78548");add("sleep_temperature_c","bed_time","Heating sleep at bedtime", "#c78548")}
@@ -101,8 +104,8 @@ class ThermalRhythmPanel extends HTMLElement{
    anchors.push({key:`point-${index}-${role}`,index,role,label:`${role==="heat"?"Heating":"Cooling"} point ${index+1}`,color,value:point[role],minute:h*60+m,time:clock})
   }
   const editor={anchors,minute:a=>{const source=a.index===undefined?this.draft[a.timeKey]:this.draft.curve_points[a.index].time;const [h,m]=String(source).split(":").map(Number);return h*60+m},value:a=>a.index===undefined?this.draft[a.key]:this.draft.curve_points[a.index][a.role],
-   change:(a,minute,value,preview)=>{const time=String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");if(a.index===undefined){this.draft[a.key]=value;this.draft[a.timeKey]=time;for(const [key,val] of [[a.key,value],[a.timeKey,time]]){const field=this.shadowRoot.querySelector(`[data-curve-field="${key}"]`);if(field)field.value=val}}else{const point=this.draft.curve_points[a.index];point[a.role]=value;point.time=time;for(const [key,val] of [[a.role,value],["time",time]]){const field=this.shadowRoot.querySelector(`[data-point-index="${a.index}"][data-point-field="${key}"]`);if(field)field.value=val}}if(preview)this.queueCurvePreview()},preview:()=>this.queueCurvePreview()};
-  return plot(this.points||[],editor)
+   change:(a,minute,value,preview)=>{const time=String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");if(a.index===undefined){this.draft[a.key]=value;this.draft[a.timeKey]=time;for(const [key,val] of [[a.key,displayTemperature(value,unit)],[a.timeKey,time]]){const field=this.shadowRoot.querySelector(`[data-curve-field="${key}"]`);if(field)field.value=val}}else{const point=this.draft.curve_points[a.index];point[a.role]=value;point.time=time;for(const [key,val] of [[a.role,displayTemperature(value,unit)],["time",time]]){const field=this.shadowRoot.querySelector(`[data-point-index="${a.index}"][data-point-field="${key}"]`);if(field)field.value=val}}if(preview)this.queueCurvePreview()},preview:()=>this.queueCurvePreview()};
+  return plot(this.points||[],editor,unit)
  }
  queueCurvePreview(){
   clearTimeout(this.previewTimer);if(this.saveMessage?.startsWith("Schedule was not saved")){this.error="";this.shadowRoot.querySelector(".curve-save-error")?.remove()}this.saveMessage="";const generation=++this.previewGeneration;
@@ -226,18 +229,18 @@ class ThermalRhythmPanel extends HTMLElement{
   }catch(e){this.error=e.message||String(e);this.render()}finally{this.creating=false}
  }
  renderRhythm(z){
-  const rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily schedule"),E("p","Adjust your heating and cooling schedule throughout the day.","muted"),explanation("How does the preview work?","The curve shows the base schedule, not the measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection can change the target that is actually recommended."));
+  const unit=temperatureUnit(this._hass),rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily schedule"),E("p","Adjust your heating and cooling schedule throughout the day.","muted"),explanation("How does the preview work?","The curve shows the base schedule, not the measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection can change the target that is actually recommended."));
   if(z.dynamic_inputs)rhythm.append(E("p","Dynamic inputs are configured; fixed-anchor preview does not reproduce those inputs.","muted"));
   if(!this.draft){const b=E("button","Open visual curve editor");b.onclick=()=>this.loadCurve();rhythm.append(b)}
   else{
    const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p",this.saveMessage||"Changes are saved only when you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(day,graph,E("p",z.mode==="heating"?"Orange: scheduled heating target.":z.mode==="cooling"?"Blue: scheduled cooling target.":"Orange: scheduled heating · Blue: scheduled cooling · Shaded: the space between the targets.","muted"),status,E("p",this.draft.rhythm_enabled?"Drag a point to adjust temperature and time. Arrow keys also work.":"To edit the curve, open Schedule settings and enable Smooth daily rhythm.","muted"));const fields=E("div",undefined,"grid");
    for(const [k,label] of Object.entries(labels)){
     if(z.mode==="heating"&&k.startsWith("cool_")||z.mode==="cooling"&&["reference_temperature_c","sleep_temperature_c","eco_temperature_c"].includes(k))continue;
-    const l=E("label",label),i=E("input");
+    const isTemp=k.endsWith("_c"),l=E("label",isTemp?`${label} (${unit})`:label),i=E("input");
     i.setAttribute("data-curve-field",k);
     i.type=k==="rhythm_enabled"?"checkbox":k.endsWith("_time")?"time":"number";
-    if(i.type==="checkbox")i.checked=this.draft[k];else{i.value=i.type==="time"?String(this.draft[k]).slice(0,5):this.draft[k];if(i.type==="number"){i.step=k.endsWith("_minutes")?"1":"0.5";i.min=k.endsWith("_minutes")?"0":"5";i.max=k.endsWith("_minutes")?"360":"40"}}
-    i.oninput=()=>{this.draft[k]=i.type==="checkbox"?i.checked:i.type==="number"?(i.value===""?null:Number(i.value)):i.value;if(k==="rhythm_enabled")this.render();this.queueCurvePreview()};l.append(i);fields.append(l)
+    if(i.type==="checkbox")i.checked=this.draft[k];else{i.value=i.type==="time"?String(this.draft[k]).slice(0,5):isTemp?displayTemperature(this.draft[k],unit):this.draft[k];if(i.type==="number"){i.step=isTemp?(unit==="°F"?"any":"0.5"):"1";i.min=isTemp?displayTemperature(5,unit):"0";i.max=isTemp?displayTemperature(40,unit):"360"}}
+    i.oninput=()=>{this.draft[k]=i.type==="checkbox"?i.checked:i.type==="number"?(isTemp?internalTemperature(i.value,unit):i.value===""?null:Number(i.value)):i.value;if(k==="rhythm_enabled")this.render();this.queueCurvePreview()};l.append(i);fields.append(l)
    }
    if(!this.draft.rhythm_enabled){const enable=E("button","Use a smooth daily schedule");enable.onclick=()=>{this.draft.rhythm_enabled=true;this.render();this.queueCurvePreview()};rhythm.append(enable)}
    const points=E("section");points.append(E("h2","Additional schedule points"),E("p","Add temperatures at other times. A continuous curve changes smoothly between every point, including overnight.","muted"));
@@ -245,11 +248,11 @@ class ThermalRhythmPanel extends HTMLElement{
    if(extras.length&&!this.draft.continuous_curve){const convert=E("button","Use a continuous curve");convert.onclick=()=>{this.draft.continuous_curve=true;this.render();this.queueCurvePreview()};points.append(E("p","Your saved schedule uses timed transitions. Choose a continuous curve to change smoothly between all points.","muted"),convert)}
    for(const [index,point] of extras.entries()){
     const row=E("div",undefined,"card"),fields=E("div",undefined,"grid");row.append(E("h3",`Point ${index+1}`));
-    for(const [key,label,type] of [["time","Time","time"],["heat","Heating °C","number"],["cool","Cooling °C","number"],...(!this.draft.continuous_curve?[["transition_minutes","Transition minutes","number"]]:[])]){
+    for(const [key,label,type] of [["time","Time","time"],["heat",`Heating ${unit}`,"number"],["cool",`Cooling ${unit}`,"number"],...(!this.draft.continuous_curve?[["transition_minutes","Transition minutes","number"]]:[])]){
      if(z.mode==="heating"&&key==="cool"||z.mode==="cooling"&&key==="heat")continue;
-     const l=E("label",label),input=E("input");input.type=type;input.setAttribute("data-point-index",index);input.setAttribute("data-point-field",key);input.value=type==="time"?String(point[key]).slice(0,5):point[key];
-     if(type==="number"){input.step=key==="transition_minutes"?"1":"0.5";input.min=key==="transition_minutes"?"0":"5";input.max=key==="transition_minutes"?"360":"40"}
-     input.oninput=()=>{point[key]=type==="number"?(input.value===""?null:Number(input.value)):input.value;this.queueCurvePreview()};l.append(input);fields.append(l)
+     const isTemp=key==="heat"||key==="cool",l=E("label",label),input=E("input");input.type=type;input.setAttribute("data-point-index",index);input.setAttribute("data-point-field",key);input.value=type==="time"?String(point[key]).slice(0,5):isTemp?displayTemperature(point[key],unit):point[key];
+     if(type==="number"){input.step=isTemp?(unit==="°F"?"any":"0.5"):"1";input.min=isTemp?displayTemperature(5,unit):"0";input.max=isTemp?displayTemperature(40,unit):"360"}
+     input.oninput=()=>{point[key]=type==="number"?(isTemp?internalTemperature(input.value,unit):input.value===""?null:Number(input.value)):input.value;this.queueCurvePreview()};l.append(input);fields.append(l)
     }
     const remove=E("button","Remove point");remove.onclick=()=>{extras.splice(index,1);this.render();this.queueCurvePreview()};row.append(fields,remove);points.append(row)
    }
@@ -266,7 +269,7 @@ class ThermalRhythmPanel extends HTMLElement{
       const l=E("label",n),check=E("input");check.type="checkbox";check.checked=rule.days.includes(i);check.onchange=()=>{rule.days=check.checked?[...new Set([...rule.days,i])]:rule.days.filter(d=>d!==i);this.queueCurvePreview()};l.append(check);days.append(l)
      }
      row.append(days);const g=E("div",undefined,"grid"),clock=E("label","From"),ti=E("input");ti.type="time";ti.value=rule.time.slice(0,5);ti.onchange=()=>{if(ti.value){rule.time=ti.value;this.queueCurvePreview()}};clock.append(ti);g.append(clock);
-     for(const k of ["comfort","eco"]){const l=E("label",k==="comfort"?"Comfort °C (optional)":"Eco °C (optional)"),i=E("input");i.type="number";i.min=5;i.max=40;i.step=.5;i.value=rule[k]??"";i.onchange=()=>{if(i.value==="")delete rule[k];else rule[k]=Number(i.value);this.queueCurvePreview()};l.append(i);g.append(l)}
+     for(const k of ["comfort","eco"]){const l=E("label",`${k==="comfort"?"Comfort":"Eco"} ${unit} (optional)`),i=E("input");i.type="number";i.min=displayTemperature(5,unit);i.max=displayTemperature(40,unit);i.step=unit==="°F"?"any":0.5;i.value=displayTemperature(rule[k],unit);i.onchange=()=>{if(i.value==="")delete rule[k];else rule[k]=internalTemperature(i.value,unit);this.queueCurvePreview()};l.append(i);g.append(l)}
      const del=E("button","Remove rule");del.onclick=()=>{rules.splice(index,1);this.render();this.queueCurvePreview()};row.append(g,del);weekly.append(row)
     }
     const add=E("button","Add weekly rule");add.disabled=rules.length>=100;add.onclick=()=>{rules.push({days:[this.weekday],time:"08:00",comfort:this.draft.reference_temperature_c});this.draft.weekly_adjustments=rules;this.render();this.queueCurvePreview()};weekly.append(add);if(rules.length)weekly.open=true;rhythm.append(weekly)
