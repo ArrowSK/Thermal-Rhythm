@@ -264,6 +264,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   wrap.append(E("div",format(c.indoor),"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
   const appliance=c.source&&h.states[c.source];
   if(appliance?.attributes?.temperature!=null)wrap.append(E("p","Current appliance setpoint: "+appliance.attributes.temperature+" "+(appliance.attributes.temperature_unit||""),"muted"));
+  if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)&&appliance&&appliance.attributes?.target_temp_step==null){const help=E("p","No heating recommendation yet. If your thermostat does not report its temperature step, enter its supported step in Climate settings → All integration settings → Start here — essentials.","note");wrap.append(help)}
   const targets=E("div",undefined,"targets");
   const note=E("p","Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
   for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){
