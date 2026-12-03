@@ -17,6 +17,7 @@ jobs:
           python-version: "3.14"
       - run: python -m compileall -q custom_components tests tests_ha tests_runtime
       - run: node --check custom_components/thermal_rhythm/frontend.js
+      - run: node --test tests/test_dashboard_frontend.js
       - run: python -m unittest discover -s tests -v
       - run: python tools/check_docs.py
       - run: python tools/check_production.py

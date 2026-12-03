@@ -97,3 +97,10 @@ class AdvancedTests(unittest.TestCase):
         self.assertNotIn("guest_entity",preview.options)
         self.assertEqual(preview.options["comfort_temperature_entity"],"input_number.comfort")
         self.assertEqual(len(preview.review),3)
+
+    def test_import_panhans_blueprint_path(self):
+        preview=preview_import(json.dumps({"use_blueprint":{"path":"panhans/heating_control.yaml","input":{"input_trvs":["climate.test"],"input_temperature_comfort_static":22}}}),"climate.test")
+        self.assertEqual(preview.options["reference_temperature_c"],22)
+        self.assertEqual(preview.options["control_mode"],"observe")
+        with self.assertRaises(ValueError):
+            preview_import(json.dumps({"use_blueprint":{"path":"other/heating_control.yaml","input":{}}}),"climate.test")

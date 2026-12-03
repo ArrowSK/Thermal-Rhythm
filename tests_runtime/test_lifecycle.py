@@ -91,6 +91,59 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     result=await client.receive_json()
     assert result["success"],result
     assert result["result"]==config
+    await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
+    result=await client.receive_json()
+    assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v0911.js"})
+    result=await client.receive_json()
+    assert result["success"],result
+    await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
+    result=await client.receive_json()
+    assert result["success"] and result["result"]["sidebar_hidden"],result
+    from homeassistant.components.frontend import DATA_PANELS
+    assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"fan_comfort_c":26})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    assert "quick_setup" in flow["menu_options"]
+    assert set(flow["menu_options"])=={"quick_setup","import_ahc","rollback_import","more_options"}
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    assert flow["step_id"]=="quick_setup"
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "equipment_mode":"heating","additional_cooling_entities":[],
+        "reference_temperature_c":23,"cool_comfort_c":25,"presence_entities":[],
+        "pet_guard":False,"protected_min_c":19.5,"protected_max_c":27})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["fan_comfort_c"]==26
+    assert e.options["control_mode"]=="observe"
+    assert e.options["reference_temperature_c"]==23
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_quick_setup_combines_separate_heating_and_cooling(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.cooling")
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("sensor.outdoor","5",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "equipment_mode":"combined","additional_cooling_entities":["climate.cooling"],
+        "room_temperature_entity":"sensor.room","outdoor_temperature_entity":"sensor.outdoor",
+        "reference_temperature_c":22,"cool_comfort_c":25,"presence_entities":[],
+        "pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["additional_cooling_entities"]==["climate.cooling"]
+    assert e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
 async def test_two_independent_observers(hass:HomeAssistant):
@@ -129,7 +182,8 @@ async def test_read_only_user_cannot_create_or_edit_configuration(hass:HomeAssis
     e=entry(hass)
     await setup_zone(hass,e)
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
-    for msg in ({"type":"thermal_rhythm/dashboard_spec"},
+    for msg in ({"type":"thermal_rhythm/finish_dashboard"},
+                {"type":"thermal_rhythm/dashboard_spec"},
                 {"type":"thermal_rhythm/zones"},
                 {"type":"thermal_rhythm/curve","entry_id":e.entry_id},
                 {"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":{},"patch":{}},
@@ -260,7 +314,7 @@ async def test_dashboard_user_changes_survive_reload(hass:HomeAssistant,hass_ws_
     config=await request({"type":"thermal_rhythm/dashboard_spec"})
     path="thermal-rhythm-climate"
     await request({"type":"lovelace/dashboards/create","url_path":path,"title":"Climate Control","require_admin":False})
-    config["views"][0]["cards"].append({"type":"markdown","content":"Household customisation"})
+    config["views"][0]["sections"][0]["cards"].append({"type":"markdown","content":"Household customisation"})
     await request({"type":"lovelace/config/save","url_path":path,"config":config})
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
@@ -316,7 +370,7 @@ async def test_guarded_native_number_service_and_read_only_permissions(hass:Home
     await hass.async_block_till_done()
     number=entity(hass,e,"number","temporary_target_cool")
     assert float(hass.states.get(number).state)==25
-    cards=dashboard_spec(hass)["views"][0]["cards"]
+    cards = [card for section in dashboard_spec(hass)["views"][0]["sections"] for card in section["cards"]]
     assert any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
     await client.send_json_auto_id({"type":"call_service","domain":"number","service":"set_value",
@@ -346,3 +400,126 @@ async def test_real_rollback_rejects_stale_confirmation(hass:HomeAssistant):
     assert flow["type"]=="abort" and flow["reason"]=="import_changed",flow
     assert dict(e.options)==newer
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_user_selected_primary_step_works_in_combined_observe_mode(hass:HomeAssistant):
+    hass.states.async_set("climate.test","heat",{"temperature":22,"current_temperature":21,"min_temp":5,"max_temp":30,"supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("climate.cooling","off",{"temperature":25,"current_temperature":22,"min_temp":16,"max_temp":30,"target_temp_step":1,"supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("sensor.outdoor","5",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"equipment_mode":"combined","additional_cooling_entities":["climate.cooling"],"primary_step_c":0.5,"room_temperature_entity":"sensor.room","outdoor_temperature_entity":"sensor.outdoor","reference_temperature_c":22,"cool_comfort_c":25.3,"presence_entities":[],"pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["primary_step_c"]==0.5
+    assert not e.runtime_data.active_guard.armed
+    heat=entity(hass,e,"sensor","recommended_temperature")
+    assert float(hass.states.get(heat).state)==22
+    assert e.runtime_data.attrs["cooling_targets"]["climate.cooling"]==25
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_selected_ahc_import_and_stale_source(hass:HomeAssistant):
+    from pathlib import Path
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    reg=er.async_get(hass)
+    automation=reg.async_get_or_create("automation","automation","ahc-test-id",suggested_object_id="ahc_test")
+    hass.states.async_set(automation.entity_id,"on",{"id":"ahc-test-id"})
+    path=Path(hass.config.path("automations.yaml"))
+    original='- id: ahc-test-id\n  alias: Existing AHC\n  use_blueprint:\n    path: panhans/heating_control.yaml\n    input:\n      input_trvs: [climate.test]\n      input_temperature_comfort_static: 23\n'
+    await hass.async_add_executor_job(path.write_text,original)
+    before=dict(e.options)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":automation.entity_id})
+    assert flow["step_id"]=="review_import",flow
+    assert "Reference temperature c: 23" in flow["description_placeholders"]["mapped"]
+    assert dict(e.options)==before
+    await hass.async_add_executor_job(path.write_text,original.replace('static: 23','static: 24'))
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="abort" and flow["reason"]=="import_changed",flow
+    assert dict(e.options)==before
+    await hass.async_add_executor_job(path.write_text,original)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":automation.entity_id})
+    assert flow["step_id"]=="review_import",flow
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"confirm":True})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["reference_temperature_c"]==23
+    assert e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.async_add_executor_job(path.read_text)==original
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_import_needs_exactly_one_source(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"import_ahc"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{})
+    assert flow["errors"]["base"]=="select_import_source",flow
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":"automation.test","ahc_json":"{}"})
+    assert flow["errors"]["base"]=="select_import_source",flow
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: HomeAssistant, hass_ws_client):
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+    from custom_components.thermal_rhythm.dashboard import DASHBOARD_PATH, dashboard_spec
+    from custom_components.thermal_rhythm.dashboard_update import async_refresh_dashboard
+    from pytest_homeassistant.common import async_mock_service
+
+    source(hass)
+    e = entry(hass)
+    commands = async_mock_service(hass, "climate", "set_temperature")
+    mode_commands = async_mock_service(hass, "climate", "set_hvac_mode")
+    await setup_zone(hass, e)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "lovelace/dashboards/create",
+                                   "url_path": DASHBOARD_PATH, "title": "Climate Control",
+                                   "require_admin": False})
+    assert (await client.receive_json())["success"]
+    dashboard = hass.data[LOVELACE_DATA].dashboards[DASHBOARD_PATH]
+    stock = dashboard_spec(hass, legacy=True)
+    overview = stock["views"][0]
+    overview["cards"].insert(0, overview["cards"].pop(2))
+    health = stock["views"][2]
+    health["cards"].append({"type": "markdown", "content": "My maintenance notes"})
+    user_view = {"title": "My view", "path": "notes", "cards": []}
+    stock["views"].append(user_view)
+    await dashboard.async_save(stock)
+    await client.send_json_auto_id({"type": "lovelace/resources/create", "res_type": "module",
+                                   "url": "/thermal_rhythm/frontend-v096.js"})
+    assert (await client.receive_json())["success"]
+
+    await async_refresh_dashboard(hass)
+    resources = hass.data[LOVELACE_DATA].resources
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v0911.js"
+               for resource in resources.async_items())
+    updated = await dashboard.async_load(False)
+    generated = dashboard_spec(hass)
+    assert updated["views"][:2] == generated["views"][:2]
+    assert updated["views"][2] == health
+    assert updated["views"][-1] == user_view
+    from homeassistant.components.frontend import DATA_PANELS
+    assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
+
+    # A renamed zone can update previously claimed views from the new runtime spec.
+    hass.config_entries.async_update_entry(e, title="Renamed room")
+    await hass.async_block_till_done()
+    await async_refresh_dashboard(hass)
+    renamed = await dashboard.async_load(False)
+    assert renamed["views"][:2] == dashboard_spec(hass)["views"][:2]
+    assert renamed["views"][2] == health
+    assert renamed["views"][-1] == user_view
+    assert not e.runtime_data.active_guard.armed
+    assert not commands and not mode_commands
+
+    # Repeated starts are idempotent and avoid rewriting the saved configuration.
+    await async_refresh_dashboard(hass)
+    assert await dashboard.async_load(False) is renamed

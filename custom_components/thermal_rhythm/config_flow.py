@@ -5,6 +5,7 @@ from datetime import datetime, time
 from math import isfinite
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, DEFAULTS
@@ -29,7 +30,10 @@ def _options_schema(values,hass=None):
     fields = {
         vol.Required(CONF_REFERENCE_C, default=values[CONF_REFERENCE_C]): _temperature(),
         vol.Required("eco_temperature_c", default=values["eco_temperature_c"]): _temperature(),
-        vol.Required("control_mode", default=values["control_mode"]): vol.In(["observe", "standalone", "compatibility"]),
+        vol.Required("control_mode", default=values["control_mode"]): selector.SelectSelector(selector.SelectSelectorConfig(options=[
+            {"value":"observe","label":"Monitoring only — no equipment commands"},
+            {"value":"standalone","label":"Thermal Rhythm controls equipment after explicit arming"},
+            {"value":"compatibility","label":"Send recommendations to a verified existing controller"}])),
         vol.Required("profile", default=values["profile"]): vol.In(["auto", "comfort", "eco"]),
         vol.Required("daily_schedule", default=values["daily_schedule"]): selector.BooleanSelector(),
         vol.Required("comfort_start", default=values["comfort_start"]): selector.TimeSelector(),
@@ -100,7 +104,11 @@ def _options_schema(values,hass=None):
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
     for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
-    fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = vol.In(["heating","cooling","combined","reversible"])
+    fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
+        {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
+        {"value":"combined","label":"Separate heating and cooling devices"}, {"value":"reversible","label":"One device for heating and cooling"}]))
+    marker = vol.Optional("primary_step_c", default=values["primary_step_c"]) if values.get("primary_step_c") is not None else vol.Optional("primary_step_c", description={"suggested_value": 0.5})
+    fields[marker] = vol.All(vol.Coerce(float), vol.Range(min=0.1, max=5))
     fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round","suspended"])
     fields[vol.Required("activation_policy",default=values["activation_policy"])]=selector.SelectSelector(
         selector.SelectSelectorConfig(options=[
@@ -152,6 +160,7 @@ SETTINGS_GROUPS = {
     "equipment": [
         "control_mode",
         "equipment_mode",
+        "primary_step_c",
         "additional_heating_entities",
         "shared_heat_room_entities",
         "shared_heat_verified",
@@ -350,14 +359,23 @@ SETTINGS_GROUPS = {
     ]
 }
 
+QUICK_SETUP_FIELDS = (
+    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
+    "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c",
+    "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
+)
+
+def _section_fields(section):
+    return QUICK_SETUP_FIELDS if section == "quick_setup" else SETTINGS_GROUPS[section]
+
 def _section_schema(values,section,hass=None):
     fields=_options_schema(values,hass).schema
-    keys=SETTINGS_GROUPS[section]
-    return vol.Schema({key:validator for key,validator in fields.items() if key.schema in keys})
+    keys=_section_fields(section)
+    return vol.Schema({key:validator for name in keys for key,validator in fields.items() if key.schema == name})
 
 def _merge_section(values,section,submitted):
     # Clearing an optional selector removes its prior value, not other sections.
-    result={k:v for k,v in values.items() if k not in SETTINGS_GROUPS[section] and k not in ("climate_entity","_import_rollback","migration_review")}
+    result={k:v for k,v in values.items() if k not in _section_fields(section) and k not in ("climate_entity","_import_rollback","migration_review")}
     result.update(submitted)
     result.setdefault("weekly_adjustments_text",json.dumps([] if section=="comfort" else values.get("weekly_adjustments",[])))
     return result
@@ -406,6 +424,7 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="equipment",data_schema=vol.Schema({
             vol.Required("equipment_mode",default="heating"):vol.In(["heating","cooling","combined","reversible"]),
             vol.Optional("additional_cooling_entities",default=[]):_entities("climate",True),
+            vol.Optional("primary_step_c",description={"suggested_value":0.5}):vol.All(vol.Coerce(float),vol.Range(min=0.1,max=5)),
             vol.Optional("room_temperature_entity"):_entities("sensor"),
             vol.Optional("outdoor_temperature_entity"):_entities("sensor")}),errors=errors)
 
@@ -434,25 +453,74 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init",menu_options=[*SETTINGS_GROUPS,"settings","import_ahc","rollback_import"])
+        return self.async_show_menu(step_id="init",menu_options=["quick_setup","import_ahc","rollback_import","more_options"])
+
+    async def async_step_quick_setup(self,user_input=None):
+        return await self.async_step_settings(user_input,section="quick_setup")
+
+    async def async_step_more_options(self,user_input=None):
+        return self.async_show_menu(step_id="more_options",menu_options=[*SETTINGS_GROUPS,"settings","rollback_import"])
+
+    async def _read_selected_automation(self, entity_id):
+        """Read the same UI-editable automation configuration as HA's editor."""
+        from homeassistant.config import AUTOMATION_CONFIG_PATH
+        from homeassistant.helpers import entity_registry as er
+        from homeassistant.util.yaml import load_yaml
+        registry = er.async_get(self.hass)
+        registered = registry.async_get(entity_id)
+        if not registered or not registered.entity_id.startswith("automation.") or registered.platform != "automation" or not registered.unique_id:
+            raise ValueError("Automation is not available in the editor")
+        path = self.hass.config.path(AUTOMATION_CONFIG_PATH)
+        try:
+            configs = await self.hass.async_add_executor_job(load_yaml, path)
+        except (OSError, UnicodeError, HomeAssistantError) as err:
+            raise ValueError("Automation configuration could not be read") from err
+        if not isinstance(configs, list):
+            raise ValueError("Automation configuration is not editable")
+        matches = [item for item in configs if isinstance(item, dict) and str(item.get("id", "")) == registered.unique_id]
+        if len(matches) != 1:
+            raise ValueError("Automation was not found uniquely")
+        try:
+            document = json.dumps(matches[0], ensure_ascii=False, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError, OverflowError) as err:
+            raise ValueError("Automation contains unsupported data") from err
+        if len(document) > 100000:
+            raise ValueError("Automation is too large")
+        return document
 
     async def async_step_import_ahc(self,user_input=None):
         errors={}
         if user_input is not None:
-            try:
-                self._import_preview=preview_import(user_input["ahc_json"],self.config_entry.data[CONF_CLIMATE])
-                self._import_baseline=(dict(self.config_entry.data),dict(self.config_entry.options))
-                return await self.async_step_review_import()
-            except ValueError:
-                errors["ahc_json"]="invalid_ahc_json"
+            selected=user_input.get("ahc_automation")
+            pasted=user_input.get("ahc_json", "").strip()
+            if bool(selected)==bool(pasted):
+                errors["base"]="select_import_source"
+            else:
+                try:
+                    document=await self._read_selected_automation(selected) if selected else pasted
+                    self._import_preview=preview_import(document,self.config_entry.data[CONF_CLIMATE])
+                    self._import_baseline=(dict(self.config_entry.data),dict(self.config_entry.options))
+                    self._import_source=(selected,document) if selected else None
+                    return await self.async_step_review_import()
+                except ValueError:
+                    errors["base"]="automation_import_unavailable" if selected else "invalid_ahc_json"
         return self.async_show_form(step_id="import_ahc",data_schema=vol.Schema({
-            vol.Required("ahc_json"):selector.TextSelector(selector.TextSelectorConfig(multiline=True))}),errors=errors)
+            vol.Optional("ahc_automation"):_entities("automation"),
+            vol.Optional("ahc_json"):selector.TextSelector(selector.TextSelectorConfig(multiline=True))}),errors=errors)
 
     async def async_step_review_import(self,user_input=None):
         preview=self._import_preview
         if user_input is not None and user_input.get("confirm"):
             if self._import_baseline!=(dict(self.config_entry.data),dict(self.config_entry.options)):
                 return self.async_abort(reason="import_changed")
+            if self._import_source:
+                try:
+                    if await self._read_selected_automation(self._import_source[0]) != self._import_source[1]:
+                        return self.async_abort(reason="import_changed")
+                except ValueError:
+                    return self.async_abort(reason="import_changed")
+                if self._import_baseline!=(dict(self.config_entry.data),dict(self.config_entry.options)):
+                    return self.async_abort(reason="import_changed")
             current=dict(self.config_entry.options)
             snapshot={k:v for k,v in current.items() if k!="_import_rollback"}
             result={**current,**preview.options,"control_mode":"observe","_import_rollback":snapshot,
@@ -460,8 +528,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             return self.async_create_entry(title="",data=result)
         return self.async_show_form(step_id="review_import",data_schema=vol.Schema({
             vol.Required("confirm",default=False):selector.BooleanSelector()}),
-            description_placeholders={"mapped":"; ".join(preview.mapped) or "None",
-                "review":"; ".join(preview.review) or "None"})
+            description_placeholders={"mapped":"; ".join(
+                key.replace("_", " ").capitalize()+": "+(", ".join(map(str,value)) if isinstance(value,list) else str(value))
+                for key,value in preview.options.items() if key != "control_mode") or "None",
+                "review":"; ".join(item.replace("_", " ") for item in preview.review) or "None"})
 
     async def async_step_rollback_import(self,user_input=None):
         snapshot=self.config_entry.options.get("_import_rollback")
@@ -753,6 +823,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
-        if section and (not errors or all(k in SETTINGS_GROUPS[section] or k=="base" for k in errors)):
+        if section=="quick_setup" and any(k not in _section_fields(section) and k!="base" for k in errors):
+            errors={k:v for k,v in errors.items() if k in _section_fields(section) or k=="base"}
+            errors["base"]="other_settings_require_review"
+        if section and (not errors or all(k in _section_fields(section) or k=="base" for k in errors)):
             return self.async_show_form(step_id=section,data_schema=_section_schema(values,section,self.hass),errors=errors)
         return self.async_show_form(step_id="settings", data_schema=_options_schema(values,self.hass), errors=errors)

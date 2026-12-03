@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.9.11 — Clearer climate and schedule
+
+- Accept explicit C and F helper units and identify unavailable schedule inputs without guessing device capabilities.
+- Confirm schedule saves and keep the server-normalized settings for subsequent edits.
+- Present combined heating and cooling equipment together, offer compact native equipment controls, and make the smooth schedule easier to discover.
+- Show the primary-device temperature increment during setup and support additional heating devices in essentials.
+
+## 0.9.8 — Daily schedule on the dashboard
+
+- Show the interactive daily schedule on Overview with accessible keyboard controls and explicit saving in Monitoring mode.
+- Upgrade the integration resource and recognized generated dashboard views in place.
+
+## 0.9.7 — Dashboard maintenance
+
+- Refresh recognized Climate Control views in place at Home Assistant startup. Updates preserve edited views and use the existing dashboard and URL.
+- Show a single household climate card per zone, direct links to the schedule and equipment, a wider history chart, and separate alert and temperature protection groups.
+
+## 0.9.6 — Schedule and setup test
+
+- Preview schedule edits as they change and adjust wake and bedtime anchors on the graph; saving remains an explicit, administrator-only action in Observe mode.
+- Identify equipment in the settings view, clarify automatic-control status, and add explanations throughout the configuration menus.
+- Reuse a known integration dashboard resource and remove obsolete aliases after the dashboard is ready, while preserving unrelated resources and customised cards.
+- This is a test prerelease. The revised interface, real equipment behaviour and complete AHC parity remain unverified; use Observe mode.
+
+## 0.9.5 — Easier Advanced Heating Control import
+
+- Select a UI-editable Advanced Heating Control automation instead of copying its YAML. The existing paste option remains for other configurations.
+- Recognize the installed `panhans/heating_control.yaml` blueprint path; preview mappings and recheck the selected source before applying.
+- Explain verification switches and control modes while preserving their existing safety gates.
+- This prerelease is for Observe-mode testing; imported settings require review and do not provide full AHC parity.
+
+## 0.9.4 — Clearer setup and thermostat step
+
+- Put equipment first in essentials and replace technical equipment-mode names with plain language.
+- Allow the user to enter a supported temperature step for the primary thermostat when the device does not report one; 0.5 °C is suggested. Device-reported steps take precedence, and no step is assumed for existing settings.
+- This is an Observe-mode test prerelease; the user-entered step must match the thermostat before enabling automatic control.
+
+## 0.9.3 — Dashboard clarity test release
+
+- Clarify monitoring, season-helper and alert descriptions and provide expandable explanations.
+- Show the appliance setpoint separately from Thermal Rhythm’s recommendation, including a reason when the device does not report its setpoint increment.
+- Expand the generated configuration tab and add configured appliance cards to compatible existing dashboards without removing personal cards.
+- Observe-mode test release: usability and physical equipment behaviour remain unverified.
+
+## 0.9.2 — Simpler setup test release
+
+- Start with a short essentials form for equipment, sensors, comfort and pet limits; advanced settings remain available under More settings.
+- Preserve existing settings and safety checks; saving reloads the zone and does not arm equipment.
+- Keep Advanced Heating Control import and rollback directly accessible.
+
+## 0.9.1 — Dashboard test release
+
+- Add one household climate card for configured heating and cooling and include the existing administrator controls as a Configuration tab.
+- Preserve existing dashboard cards during the administrator-initiated update and hide the separate sidebar entry after the new configuration tab is verified.
+- Display configured heating and cooling appliances in Equipment. Temperature adjustments use existing guarded requests.
+- This prerelease is intended for Observe-mode testing. Full options still open in Home Assistant integration settings; physical equipment and final browser acceptance remain outstanding.
+
 ## 0.9.0 — Release-candidate development (unreleased)
 
 - Add native guarded temporary heating/cooling target requests through existing hold policy and coordinator, with HA permissions and no direct equipment writes.

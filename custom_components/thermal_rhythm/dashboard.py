@@ -1,20 +1,34 @@
-"""Native household Lovelace configuration; never edits existing dashboards."""
+"""Native household Lovelace views generated from the loaded zones."""
 from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN
 from .master import KEY
 
 DASHBOARD_PATH="thermal-rhythm-climate"
 
-def dashboard_spec(hass):
+def dashboard_spec(hass, *, legacy=False):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
-    overview=[{"type":"markdown","content":"## Your home\nAdjust the temperature when you need to. Automatic control follows your schedule when active. Pause stops automatic changes, not heating or cooling itself."},
-        {"type":"entities","title":"Automatic climate management","show_header_toggle":False,"entities":[{"entity":master,"name":"Automatic climate control"}]}]
+    overview = [
+        {"type": "markdown", "content": (
+            "## Your home\n"
+            "The main switch allows armed zones to make automatic changes. Monitoring zones "
+            "do not control equipment. Pausing automatic control does not turn appliances off."
+            if legacy else
+            "In monitoring mode, Thermal Rhythm shows recommendations while your existing "
+            "thermostats remain in control.\n\n"
+            f"[Climate settings](/{DASHBOARD_PATH}/configuration) · "
+            f"[Appliance controls](/{DASHBOARD_PATH}/equipment)"
+        )},
+        {"type": "entities", "title": "Automatic climate management" if legacy else "Automatic control", "show_header_toggle": False,
+         "entities": [{"entity": master, "name": "Allow automatic control"}]},
+    ]
     health=[]
     history=[]
-    equipment=[{"type":"markdown","content":"Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation."}]
-    for entry in hass.config_entries.async_entries(DOMAIN):
+    equipment=[{"type":"markdown","content":("Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation." if legacy else "## Your equipment\nSelect a device to see its controls. Changing a device directly may pause automatic management.")}]
+    shown_equipment=set()
+    entries = hass.config_entries.async_entries(DOMAIN)
+    for entry in entries:
         z=getattr(entry,"runtime_data",None)
         if z is None or z.closed:
             continue
@@ -30,14 +44,33 @@ def dashboard_spec(hass):
         cool=entity("sensor","recommended_cooling_temperature")
         control=entity("switch","heating_control")
         resume=entity("button","resume_adaptive")
-        rows=[row(e,n) for e,n in ((status,"Climate status"),(indoor,"Room temperature"),
-            (target,"Scheduled / effective target"),(cool,"Cooling target"),
-            (control,"Automatic control for this room"),(resume,"Resume schedule")) if available(e)]
+        overview.append({"type":"custom:thermal-rhythm-household-card",
+            "name":("Home climate" if len(entries)==1 else f"Climate · {entry.title}") if z.options.get("equipment_mode") == "combined" else entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
+            "cool_sources":z.options.get("additional_cooling_entities",[]),
+            "cool":cool,"master":master,
+            "heat_control":entity("number","temporary_target_heat"),
+            "cool_control":entity("number","temporary_target_cool")})
+        controls = [(control, "Automatic control for this room"), (resume, "Resume schedule")]
+        if legacy:
+            controls[:0] = [(status, "Climate status"), (indoor, "Room temperature"),
+                            (target, "Scheduled / effective target"), (cool, "Cooling target")]
+        rows = [row(e, n) for e, n in controls if available(e)]
         # Expose an everyday native dial only when a verified standalone manual hold
         # can accept changes. Never add direct HVAC mode features here.
-        native={"type":"thermostat","entity":z.source,"name":entry.title+" — appliance control","show_current_as_primary":True}
-        if available(z.source):
-            equipment.append(native)
+        # Use the configured scope rather than discovering every climate entity:
+        # multiple integrations can expose the same physical device.
+        scoped=[z.source]
+        if z.coordinator:
+            scoped.extend(z.coordinator.primary_roles)
+        for appliance in scoped:
+            if appliance in shown_equipment or not available(appliance):
+                continue
+            shown_equipment.add(appliance)
+            appliance_state=hass.states.get(appliance)
+            name=appliance_state.attributes.get("friendly_name") or appliance
+            equipment.append({"type":"thermostat","entity":appliance,
+                "name":name+" — appliance control","show_current_as_primary":True} if legacy else
+                {"type":"tile","entity":appliance,"name":name,"tap_action":{"action":"more-info"}})
         if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
                 and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating" and not z.coordinator):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
@@ -48,7 +81,7 @@ def dashboard_spec(hass):
                 (entity("number","temporary_target_cool"),"Temporary cooling target")) if available(e)]
             if controls:
                 overview.append({"type":"entities","title":entry.title+" — adjust temperature","show_header_toggle":False,"entities":controls})
-        elif available(z.source):
+        elif legacy and available(z.source):
             overview.append({"type":"markdown","content":"Use Equipment for native thermostat adjustments. Temporary adaptive holds require verified manual control."})
         if rows:
             overview.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":rows})
@@ -58,12 +91,51 @@ def dashboard_spec(hass):
             (entity("button","incident_snooze"),"Snooze reminders"),(entity("binary_sensor","temperature_low"),"Temperature too low"),
             (entity("binary_sensor","temperature_high"),"Temperature too high"),(entity("binary_sensor","temperature_fault"),"Sensor problem")) if available(e)]
         if ids:
-            health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
-        ids=[e for e in (indoor,target,cool) if available(e)]
-        if ids:
-            history.append({"type":"history-graph","title":entry.title+" — temperature","hours_to_show":24,"entities":ids})
+            if legacy:
+                health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
+            else:
+                for title, names in (
+                    ("Equipment and alerts", {"Active incident", "Equipment health", "Acknowledge", "Snooze reminders"}),
+                    ("Temperature protection", {"Temperature too low", "Temperature too high", "Sensor problem"}),
+                ):
+                    group = [item for item in ids if item["name"] in names]
+                    if group:
+                        health.append({"type": "entities", "title": f"{entry.title} — {title}" if len(entries) > 1 else title,
+                                       "show_header_toggle": False, "entities": group})
+        series = [(e, label) for e, label in ((indoor, "Room temperature"),
+                  (target, "Heating recommendation"), (cool, "Cooling recommendation")) if available(e)]
+        if series:
+            chart = {"type":"history-graph","title":("Home climate" if z.options.get("equipment_mode") == "combined" else entry.title)+" — temperature","hours_to_show":24,
+                     "entities":[e if legacy else row(e, label) for e, label in series]}
+            if not legacy:
+                chart.update(expand_legend=True, grid_options={"columns": "full", "rows": 6})
+            history.append(chart)
+    overview_view = {"title": "Overview", "path": "overview", "icon": "mdi:thermometer-auto"}
+    if legacy:
+        overview_view["cards"] = overview
+    else:
+        overview_view.update(type="sections", max_columns=2, sections=[
+            _section(overview[2:]), _section([overview[1], overview[0]]),
+            _section([{"type": "custom:thermal-rhythm-schedule-card", "grid_options": {"columns": "full"}}], 2),
+        ])
     return {"title":"Climate Control","views":[
-        {"title":"Overview","path":"overview","icon":"mdi:thermometer-auto","cards":overview},
-        {"title":"History","path":"history","icon":"mdi:chart-line","cards":history or [{"type":"markdown","content":"No temperature history yet."}]},
-        {"title":"Health","path":"health","icon":"mdi:shield-check","cards":health or [{"type":"markdown","content":"No loaded zone health entities."}]},
-        {"title":"Equipment","path":"equipment","icon":"mdi:cog","cards":equipment}]}
+        overview_view,
+        _detail_view("History", "mdi:chart-line", history, "No temperature history yet.", legacy),
+        _detail_view("Health", "mdi:shield-check", health, "No loaded zone health entities.", legacy),
+        {"title":"Equipment","path":"equipment","icon":"mdi:devices","cards":equipment},
+        {"title":"Configuration","path":"configuration","icon":"mdi:cog","type":"panel",
+         "cards":[{"type":"custom:thermal-rhythm-admin-card"}]}]}
+
+
+def _detail_view(title, icon, cards, empty, legacy):
+    cards = cards or [{"type": "markdown", "content": empty}]
+    view = {"title": title, "path": title.lower(), "icon": icon}
+    if legacy:
+        return {**view, "cards": cards}
+    width = 2 if title == "History" else 1
+    return {**view, "type": "sections", "max_columns": 2,
+            "sections": [_section([card], width) for card in cards]}
+
+
+def _section(cards, width=1):
+    return {"type": "grid", "column_span": width, "cards": cards}

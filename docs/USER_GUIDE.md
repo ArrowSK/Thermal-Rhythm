@@ -1,6 +1,6 @@
 # Living with Thermal Rhythm
 
-This is the guide for people who live in the home, not people who maintain Home Assistant. The described interface is implemented in development; it still needs a real browser and household trial. No production installation before v1.0.
+This is the guide for people who live in the home, not people who maintain Home Assistant. The interface still needs a real browser and household trial. The test prerelease is for Observe-mode evaluation; automatic equipment control has not been accepted.
 
 ## What to open
 
@@ -11,11 +11,13 @@ Open **Climate Control** in the Home Assistant sidebar or Companion App. The adm
 - **Health:** equipment problems and alerts. Acknowledge a problem to stop repeated reminders; snooze temporarily postpones noncritical reminders.
 - **Equipment:** direct controls for your appliances. Use this only when you intend to change the appliance itself.
 
-The separate Thermal Rhythm administrator panel is for setting schedules and configuring equipment.
+**Configuration** is an administrator-only dashboard tab containing the Thermal Rhythm configuration panel, schedule editor, diagnostics and the link to integration settings. The administrator creates the dashboard once from the Thermal Rhythm panel. On Home Assistant startup, the integration refreshes its generated views in place. Views you edit in Lovelace and any extra tabs stay as you configured them. The old sidebar entry is hidden only after the combined configuration tab and bundled resource are verified. The direct administrator panel URL remains available.
+
+For a shorter setup, open **All integration settings**, select the zone's configuration and choose **Start here — essentials**. Choose the equipment and sensors, comfort temperatures, household presence and optional pet limits. Other settings remain under **More settings**. Saving reloads the zone and may pause automatic control; it does not arm equipment.
 
 ## I feel too cold or too warm
 
-In a simple active, verified heating-only zone, use the temperature dial on Overview. In a coordinated heating or cooling zone, use **Temporary heating target** or **Temporary cooling target** where available. These request a temperature, not an appliance mode. The system can wait for safe conditions before applying it. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
+The Overview climate card displays heating and cooling together. Its adjustment buttons appear only where guarded temporary target entities exist; they remain unavailable while monitoring or when the corresponding control is not eligible. In a simple active, verified heating-only zone, use the temperature dial on Overview. In a coordinated heating or cooling zone, use **Temporary heating target** or **Temporary cooling target** where available. These request a temperature, not an appliance mode. The system can wait for safe conditions before applying it. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
 
 These are configurable defaults, and the feature is off until configured. Temperature controls are not available in every equipment configuration. They can become unavailable if automatic control is paused, an equipment command is awaiting confirmation, or protection is active. If the control is missing or a request is rejected, check the room status or ask the administrator. Direct equipment controls are not the same as a temporary adaptive adjustment.
 

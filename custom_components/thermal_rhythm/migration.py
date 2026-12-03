@@ -533,7 +533,7 @@ def preview_import(text,source):
         raise ValueError("expected object")
     if "use_blueprint" in raw:
         wrapper=raw["use_blueprint"]
-        if not isinstance(wrapper,dict) or not str(wrapper.get("path","")).endswith("advanced_heating_control.yaml"):
+        if not isinstance(wrapper,dict) or not (str(wrapper.get("path","")).endswith("advanced_heating_control.yaml") or wrapper.get("path")=="panhans/heating_control.yaml"):
             raise ValueError("not AHC")
         raw=wrapper.get("input",{})
     if not isinstance(raw,dict):

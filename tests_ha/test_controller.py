@@ -41,6 +41,36 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_unknown_comfort_helper_reports_the_input_and_never_writes(self):
+        c, states, call = self.make(comfort_temperature_entity="sensor.missing_comfort")
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"], "advanced_input_unknown")
+        self.assertEqual(c.attrs["input_issues"], [{"input": "Comfort temperature", "entities": ["sensor.missing_comfort"]}])
+        self.assertIsNone(c.value)
+        call.assert_not_awaited()
+
+    async def test_unknown_comfort_helper_with_valid_fallback_is_not_an_issue(self):
+        c, states, call = self.make(comfort_temperature_entity="sensor.missing_comfort", dynamic_fallback=True)
+        await c._evaluate()
+        self.assertNotEqual(c.attrs["reason"], "advanced_input_unknown")
+        self.assertEqual(c.attrs["input_issues"], [])
+        call.assert_not_awaited()
+
+    async def test_temperature_helper_accepts_ascii_celsius_unit(self):
+        c, states, call = self.make(comfort_temperature_entity="input_number.comfort")
+        states["input_number.comfort"] = SimpleNamespace(state="22.0", attributes={"unit_of_measurement":"C"})
+        await c._evaluate()
+        self.assertNotEqual(c.attrs["reason"], "advanced_input_unknown")
+        self.assertEqual(c.value, 22)
+        call.assert_not_awaited()
+
+    async def test_temperature_helper_does_not_assume_missing_unit(self):
+        c, states, call = self.make(comfort_temperature_entity="input_number.comfort")
+        states["input_number.comfort"] = SimpleNamespace(state="22.0", attributes={})
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"], "advanced_input_unknown")
+        call.assert_not_awaited()
+
     async def test_explicit_arm_then_ack(self):
         c, states, call = self.make("standalone")
         await c._evaluate()
@@ -713,7 +743,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call.assert_not_awaited()
 
     async def test_settings_section_preserves_other_options(self):
-        from custom_components.thermal_rhythm.config_flow import _merge_section,_section_schema,SETTINGS_GROUPS
+        from custom_components.thermal_rhythm.config_flow import _merge_section,_section_schema,SETTINGS_GROUPS,QUICK_SETUP_FIELDS
         values={**DEFAULTS,"reference_temperature_c":22,"room_temperature_entity":"sensor.room",
             "fan_secondary_sensor":"sensor.upper","weekly_adjustments":[{"days":[0],"time":"12:00:00","comfort":22}]}
         result=_merge_section(values,"circulation",{"fan_mode":"off","fan_entities":[]})
@@ -725,6 +755,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(grouped),all_keys)
         self.assertEqual(len(grouped),len(set(grouped)))
         self.assertEqual({key.schema for key in _section_schema(values,"circulation").schema},set(SETTINGS_GROUPS["circulation"]))
+        quick=_merge_section(values,"quick_setup",{"equipment_mode":"heating","reference_temperature_c":23})
+        self.assertEqual(quick["fan_mode"],values["fan_mode"])
+        self.assertEqual(quick["weekly_adjustments"],values["weekly_adjustments"])
+        self.assertEqual(quick["reference_temperature_c"],23)
+        self.assertEqual({key.schema for key in _section_schema(values,"quick_setup").schema},set(QUICK_SETUP_FIELDS))
 
     def manual_scope(self,**options):
         config=dict(manual_override_enabled=True,manual_override_verified=True,
@@ -967,10 +1002,32 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
-        self.assertEqual(spec["views"][0]["cards"][1]["entities"],[{"entity":"switch.master_renamed","name":"Automatic climate control"}])
-        rows=[r["entity"] for card in spec["views"][0]["cards"] if card["type"]=="entities" for r in card["entities"]]
-        self.assertIn("switch.zone_renamed",rows)
-        self.assertIn("sensor.target_renamed",rows)
+        cards = [card for section in spec["views"][0]["sections"] for card in section["cards"]]
+        master = next(card for card in cards if card.get("title") == "Automatic control")
+        self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Allow automatic control"}])
+        thermostat = next(card for card in cards if card["type"] == "custom:thermal-rhythm-household-card")
+        self.assertEqual(thermostat["heat"], "sensor.target_renamed")
+        rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
+        self.assertIn("switch.zone_renamed", rows)
+        self.assertNotIn("sensor.target_renamed", rows)
+        call.assert_not_awaited()
+
+    async def test_dashboard_includes_only_configured_equipment_once(self):
+        from custom_components.thermal_rhythm.dashboard import dashboard_spec
+        c,states,call=self.make("observe",equipment_mode="combined",
+            additional_cooling_entities=["climate.ac"])
+        c.entry.domain="thermal_rhythm"
+        c.entry.runtime_data=c
+        c.hass.config_entries=SimpleNamespace(async_entries=lambda _: [c.entry])
+        c.hass.data["thermal_rhythm_master"].entity=SimpleNamespace(entity_id="switch.master")
+        states["climate.ac"]=climate(mode="off")
+        states["climate.unrelated"]=climate(mode="off")
+        registry=SimpleNamespace(async_get_entity_id=lambda *args:None)
+        with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
+            spec=dashboard_spec(c.hass)
+        cards=spec["views"][3]["cards"]
+        equipment=[card["entity"] for card in cards if card["type"]=="tile"]
+        self.assertEqual(equipment,["climate.test","climate.ac"])
         call.assert_not_awaited()
 
     async def test_notification_failure_does_not_disarm_or_retry(self):

@@ -65,6 +65,19 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
             return prev[2] + (nxt[2] - prev[2]) * weight
     return None
 
+def resolve_primary_step(reported, configured_c, unit):
+    """Use a user-entered increment only when the device does not report one."""
+    if reported is not None:
+        return reported
+    step = finite_number(configured_c)
+    if step is None or step <= 0:
+        return None
+    if str(unit) == "°C":
+        return step
+    if str(unit) == "°F":
+        return step * 1.8
+    return None
+
 def protected_target(requested, minimum, maximum, step, *, lower=None,
                      upper=None, available=True) -> Decision:
     """Quantize inside guard limits, on the original device's temperature grid."""

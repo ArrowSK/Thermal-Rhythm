@@ -31,7 +31,7 @@ from .policy_inputs import PolicyInputs
 from .advanced import bounded_adjustment, adjusted_temperatures
 from .environment import Ventilation, VentilationDetector, OutdoorSeason, heating_peer_clear
 from .heating import CommandGuard, Policy, in_period, policy, same
-from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, smooth_target
+from .rhythm import Monitor, monitor_temperature, parse_anchor, protected_target, resolve_primary_step, smooth_target
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -156,7 +156,23 @@ class ZoneController:
         now=monotonic()
         home,windows,party,force_eco=self.inputs.evaluate(now,windows)
         comfort,eco=self.inputs.comfort_eco()
+        input_comfort,input_eco=comfort,eco
         comfort,eco=adjusted_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
+        self.input_issues=[]
+        for value,label,key,fallback in (
+            (input_comfort,"Comfort temperature","comfort_temperature_entity","comfort_fallback_entity"),
+            (input_eco,"Eco temperature","eco_temperature_entity","eco_fallback_entity"),
+        ):
+            if value is None:
+                entities=[o.get(key)]
+                if o.get("dynamic_fallback"):
+                    entities.append(o.get(fallback))
+                self.input_issues.append({"input":label,"entities":[entity for entity in entities if entity]})
+        if (comfort is None or eco is None) and not self.input_issues:
+            self.input_issues.append({"input":"Comfort and Eco temperatures or weekly adjustments are inconsistent","entities":[]})
+        for value,label,key in ((party,"Comfort override","party_entities"),(force_eco,"Eco override","force_eco_entities")):
+            if value is None:
+                self.input_issues.append({"input":label,"entities":[entity for entity in o[key] if self.inputs.boolean(entity) is None]})
         if o.get("custom_enable_entity") and self.inputs.boolean(o["custom_enable_entity"]) is not True:
             return Policy(None,"custom_condition_blocked",False)
         if comfort is None or eco is None or party is None or force_eco is None:
@@ -295,7 +311,7 @@ class ZoneController:
         requested = convert(plan.target_c) if plan.target_c is not None else None
         guard = self.options["pet_guard"]
         return protected_target(requested, attrs.get("min_temp"), attrs.get("max_temp"),
-            attrs.get("target_temp_step"),
+            resolve_primary_step(attrs.get("target_temp_step"), self.options.get("primary_step_c"), unit),
             lower=convert(self.options["protected_min_c"]) if guard else None,
             upper=convert(self.options["protected_max_c"]) if guard else None,
             available=state is not None and state.state not in ("unknown", "unavailable"))
@@ -492,6 +508,7 @@ class ZoneController:
             "armed": self.active_guard.armed,
             "control_status": self.active_guard.status,
             "reason": plan.reason,
+            "input_issues": self.input_issues if plan.reason == "advanced_input_unknown" else [],
             "adaptive_reference_c": base_plan.target_c,
             "season_gate_mode":self.options["season_gate_mode"],
             "device_limit_reason": decision.reason,
