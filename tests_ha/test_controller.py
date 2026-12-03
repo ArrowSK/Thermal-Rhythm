@@ -246,6 +246,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(c.value)
         self.assertEqual(c.attrs["reason"],"rhythm_invalid")
 
+    async def test_alarm_moves_heating_and_cooling_continuous_wake_anchor(self):
+        points=[{"time":"01:00","heat":20,"cool":23,"transition_minutes":30},
+                {"time":"12:00","heat":21,"cool":24,"transition_minutes":30}]
+        c,states,call=self.make(equipment_mode="combined",rhythm_enabled=True,
+            continuous_curve=True,curve_points=points,wake_entity="input_datetime.wake",
+            sleep_temperature_c=20,cool_sleep_c=23,cool_comfort_c=25)
+        states["input_datetime.wake"]=SimpleNamespace(state="2026-12-02 09:00:00")
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,2,9)), \
+             patch("custom_components.thermal_rhythm.coordinated.dt_util.now",return_value=datetime(2026,12,2,9)):
+            plan=c._policy()
+            self.assertEqual(plan.target_c,22)
+            self.assertEqual(c.coordinator._cool_target(plan),25)
+        call.assert_not_awaited()
+
     async def test_native_alerts_and_notification_transitions(self):
         c, states, call = self.make(room_temperature_entity="sensor.room", temperature_notifications=True,
             incident_breach_seconds=0,incident_sensor_seconds=0,incident_recovery_seconds=0)
