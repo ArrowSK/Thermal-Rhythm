@@ -20,12 +20,12 @@ def dashboard_spec(hass, *, legacy=False):
             f"[Climate settings](/{DASHBOARD_PATH}/configuration) · "
             f"[Appliance controls](/{DASHBOARD_PATH}/equipment)"
         )},
-        {"type": "entities", "title": "Automatic climate management", "show_header_toggle": False,
+        {"type": "entities", "title": "Automatic climate management" if legacy else "Automatic control", "show_header_toggle": False,
          "entities": [{"entity": master, "name": "Allow automatic control"}]},
     ]
     health=[]
     history=[]
-    equipment=[{"type":"markdown","content":"Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation."}]
+    equipment=[{"type":"markdown","content":("Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation." if legacy else "## Your equipment\nSelect a device to see its controls. Changing a device directly may pause automatic management.")}]
     shown_equipment=set()
     entries = hass.config_entries.async_entries(DOMAIN)
     for entry in entries:
@@ -69,7 +69,8 @@ def dashboard_spec(hass, *, legacy=False):
             appliance_state=hass.states.get(appliance)
             name=appliance_state.attributes.get("friendly_name") or appliance
             equipment.append({"type":"thermostat","entity":appliance,
-                "name":name+" — appliance control","show_current_as_primary":True})
+                "name":name+" — appliance control","show_current_as_primary":True} if legacy else
+                {"type":"tile","entity":appliance,"name":name,"tap_action":{"action":"more-info"}})
         if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
                 and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating" and not z.coordinator):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},

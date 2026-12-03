@@ -155,7 +155,7 @@ class ThermalRhythmPanel extends HTMLElement{
     const oldIntro="## Your home\nAdjust the temperature when you need to. Automatic control follows your schedule when active. Pause stops automatic changes, not heating or cooling itself.";
     const newIntro=generatedCards.find(c=>c.type==="markdown"&&c.content?.startsWith("## Your home\n"));
     for(const card of cards)if(card.type==="markdown"&&card.content===oldIntro&&newIntro)card.content=newIntro.content;
-    const generatedMaster=generatedCards.find(c=>c.type==="entities"&&c.title==="Automatic climate management");
+    const generatedMaster=generatedCards.find(c=>c.type==="entities"&&["Automatic control","Automatic climate management"].includes(c.title));
     for(const card of cards){
      if(card.type!=="entities"||card.title!=="Automatic climate management"||card.show_header_toggle!==false||card.entities?.length!==1)continue;
      const row=card.entities[0],fresh=generatedMaster?.entities?.[0];
@@ -175,9 +175,9 @@ class ThermalRhythmPanel extends HTMLElement{
     const generatedEquipment=config.views.find(v=>v.path==="equipment");
     const originalNotice="Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation.";
     if(Array.isArray(equipment?.cards)&&equipment.cards.some(c=>c.type==="markdown"&&c.content===originalNotice)){
-     const existingEntities=new Set(equipment.cards.filter(c=>c.type==="thermostat").map(c=>c.entity));
+     const existingEntities=new Set(equipment.cards.filter(c=>["thermostat","tile"].includes(c.type)).map(c=>c.entity));
      for(const card of generatedEquipment?.cards||[]){
-      if(card.type==="thermostat"&&!existingEntities.has(card.entity)){equipment.cards.push(card);existingEntities.add(card.entity)}
+      if(["thermostat","tile"].includes(card.type)&&!existingEntities.has(card.entity)){equipment.cards.push(card);existingEntities.add(card.entity)}
      }
     }
     const admin=config.views.find(v=>v.path==="configuration");

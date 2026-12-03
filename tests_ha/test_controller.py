@@ -988,7 +988,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
         cards = [card for section in spec["views"][0]["sections"] for card in section["cards"]]
-        master = next(card for card in cards if card.get("title") == "Automatic climate management")
+        master = next(card for card in cards if card.get("title") == "Automatic control")
         self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Allow automatic control"}])
         thermostat = next(card for card in cards if card["type"] == "custom:thermal-rhythm-household-card")
         self.assertEqual(thermostat["heat"], "sensor.target_renamed")
@@ -1011,7 +1011,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
         cards=spec["views"][3]["cards"]
-        equipment=[card["entity"] for card in cards if card["type"]=="thermostat"]
+        equipment=[card["entity"] for card in cards if card["type"]=="tile"]
         self.assertEqual(equipment,["climate.test","climate.ac"])
         call.assert_not_awaited()
 
