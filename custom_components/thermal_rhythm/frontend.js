@@ -149,13 +149,13 @@ class ThermalRhythmPanel extends HTMLElement{
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -164,7 +164,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v100.js";
+   const resource="/thermal_rhythm/frontend-v110.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -370,7 +370,14 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const card=E("ha-card"),wrap=E("section",undefined,"climate");
   wrap.append(E("div","Your climate","eyebrow"),E("h2",c.name||"Home"));
   const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};
-  wrap.append(E("div",format(c.indoor),"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
+  const temperatureInfo=h.states[c.heat||c.cool]?.attributes||{};
+  const fallbackTemperature=Number(temperatureInfo.independent_temperature_c);
+  const fallback=temperatureInfo.using_fallback_temperature===true&&temperatureInfo.independent_temperature_c!=null&&Number.isFinite(fallbackTemperature);
+  const monitorUnavailable=["sensor_unavailable","sensor_stale","invalid_monitor_limits"].includes(temperatureInfo.monitor_status);
+  const indoorDisplay=fallback?`${displayTemperature(fallbackTemperature,temperatureUnit(h))} ${temperatureUnit(h)}`:monitorUnavailable?"—":format(c.indoor);
+  wrap.append(E("div",indoorDisplay,"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
+  if(fallback)wrap.append(E("p","Using the backup room temperature sensor because the primary sensor is unavailable or stale.","muted"));
+  else if(monitorUnavailable)wrap.append(E("p","Room temperature is unavailable or too old to use.","muted"));
   const status=h.states[c.status],hold=status?.attributes||{};
   if(["Temporary temperature hold","Returning to schedule","Hold paused by protection"].includes(status?.state)){
    const role=hold.temporary_role==="heat"?"Heating":hold.temporary_role==="cool"?"Cooling":"Temperature";

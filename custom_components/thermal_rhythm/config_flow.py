@@ -90,6 +90,8 @@ def _options_schema(values,hass=None):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))
     fields[vol.Required("force_max_temperature_c",default=values["force_max_temperature_c"])]=_temperature()
     fields[vol.Required("backup_outlet_delta_c",default=values["backup_outlet_delta_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0.1,max=30))
+    key="room_temperature_fallback_entity"
+    fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["sensor"])
     key="backup_outlet_temperature_entity"
     fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["sensor"])
     for key in ("compatibility_verified","season_invert","dynamic_fallback","migration_review_confirmed"):
@@ -171,6 +173,7 @@ SETTINGS_GROUPS = {
         "startup_delay_seconds",
         "additional_cooling_entities",
         "room_temperature_entity",
+        "room_temperature_fallback_entity",
         "outdoor_temperature_entity",
         "cooling_peer_entity",
         "space_heating_off_safe",
@@ -368,7 +371,7 @@ SETTINGS_GROUPS = {
 }
 
 QUICK_SETUP_FIELDS = (
-    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
+    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity", "room_temperature_fallback_entity",
     "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c", "rhythm_enabled", "wake_time", "wake_entity",
     "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
 )
@@ -678,6 +681,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 sensor_state = self.hass.states.get(user_input["room_temperature_entity"])
                 if sensor_state is None or sensor_state.attributes.get("device_class") != "temperature":
                     errors["room_temperature_entity"] = "invalid_monitor"
+            if user_input.get("room_temperature_fallback_entity"):
+                fallback=self.hass.states.get(user_input["room_temperature_fallback_entity"])
+                if (fallback is None or fallback.attributes.get("device_class")!="temperature"
+                        or not user_input.get("room_temperature_entity")
+                        or user_input["room_temperature_fallback_entity"] in (user_input.get("room_temperature_entity"),user_input.get("outdoor_temperature_entity"))):
+                    errors["room_temperature_fallback_entity"]="invalid_fallback_monitor"
             if user_input["thermal_window_detection"]:
                 for key in ("room_temperature_entity","outdoor_temperature_entity"):
                     if not user_input.get(key):
@@ -884,7 +893,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 if user_input["fan_mode"]=="balance":
                     secondary=user_input.get("fan_secondary_sensor")
                     sensor=self.hass.states.get(secondary) if secondary else None
-                    if not sensor or secondary==user_input.get("room_temperature_entity") or sensor.attributes.get("device_class")!="temperature":
+                    if not sensor or secondary in (user_input.get("room_temperature_entity"),user_input.get("room_temperature_fallback_entity")) or sensor.attributes.get("device_class")!="temperature":
                         errors["fan_secondary_sensor"]="fan_sensor_required"
                 if user_input["fan_hysteresis_c"]>=user_input["fan_gradient_c"]:
                     errors["fan_hysteresis_c"]="fan_hysteresis_invalid"

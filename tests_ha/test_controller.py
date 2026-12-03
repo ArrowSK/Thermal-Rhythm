@@ -225,6 +225,42 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.monitor.status,"sensor_stale")
         call.assert_not_awaited()
 
+    async def test_room_sensor_fallback_and_primary_recovery(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup",sensor_max_age_minutes=1)
+        states["sensor.room"]=self.room("22")
+        states["sensor.backup"]=self.room("21")
+        await c._evaluate()
+        self.assertEqual(c.monitor_source,"sensor.room")
+        self.assertFalse(c.attrs["using_fallback_temperature"])
+        states["sensor.room"]=self.room("22",age=120)
+        await c._evaluate()
+        self.assertEqual(c.monitor.temperature_c,21)
+        self.assertEqual(c.monitor_source,"sensor.backup")
+        self.assertTrue(c.attrs["using_fallback_temperature"])
+        self.assertIsNotNone(c.monitor_report)
+        states["sensor.room"]=self.room("22")
+        await c._evaluate()
+        self.assertEqual(c.monitor_source,"sensor.room")
+        self.assertFalse(c.attrs["using_fallback_temperature"])
+        states["sensor.room"]=self.room("unavailable")
+        states["sensor.backup"]=self.room("20",age=120)
+        await c._evaluate()
+        self.assertIsNone(c.monitor_source)
+        self.assertIsNone(c.monitor.temperature_c)
+        self.assertFalse(c._monitor_allows_write(c.monitor))
+        call.assert_not_awaited()
+
+    async def test_fallback_breach_remains_a_protection_alarm(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup")
+        states["sensor.room"]=self.room("unavailable")
+        states["sensor.backup"]=self.room("15")
+        await c._evaluate()
+        self.assertTrue(c.attrs["using_fallback_temperature"])
+        self.assertEqual(c.monitor.status,"too_cold")
+        call.assert_not_awaited()
+
     async def test_monitor_fahrenheit_and_alert(self):
         c, states, call = self.make(room_temperature_entity="sensor.room")
         states["sensor.room"]=self.room("82.4",unit="°F")

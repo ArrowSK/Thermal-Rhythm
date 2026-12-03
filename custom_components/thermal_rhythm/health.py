@@ -48,7 +48,7 @@ class EquipmentHealth:
             self.o["restoration_grace_minutes"]*60,configured=bool(self.o.get("mains_power_entity")))
         suppressed=self.power_status in ("power_off","power_unknown","startup_grace")
         indoor=monitor.temperature_c
-        _,report=self.zone._temperature_report(self.o.get("room_temperature_entity"),self.o["sensor_max_age_minutes"]*60)
+        report=self.zone.monitor_report
         for group,roles,prefix in (("primary",self.primary,""),("backup",self.backups,"backup_")):
             for role in set().union(*roles.values()) if roles else ():
                 ids=[k for k,rs in roles.items() if role in rs]

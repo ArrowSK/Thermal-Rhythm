@@ -73,6 +73,56 @@ async def test_outlet_temperature_diagnostic_never_arms_zone(hass:HomeAssistant)
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_room_temperature_fallback_and_recovery_in_observe(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","22",attrs)
+    hass.states.async_set("sensor.fallback","21",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"pet_guard":True,
+        "room_temperature_entity":"sensor.room","room_temperature_fallback_entity":"sensor.fallback"})
+    await setup_zone(hass,e)
+    rec=entity(hass,e,"sensor","recommended_temperature")
+    assert hass.states.get(rec).attributes["independent_temperature_source"]=="sensor.room"
+    hass.states.async_set("sensor.room","unavailable",attrs)
+    await hass.async_block_till_done()
+    result=hass.states.get(rec)
+    assert result.attributes["independent_temperature_source"]=="sensor.fallback"
+    assert result.attributes["using_fallback_temperature"]
+    assert result.attributes["independent_temperature_c"]==21
+    assert not result.attributes["armed"]
+    hass.states.async_set("sensor.fallback","unavailable",attrs)
+    await hass.async_block_till_done()
+    assert hass.states.get(rec).attributes["monitor_status"]=="sensor_unavailable"
+    assert not hass.states.get(rec).attributes["monitor_allows_control"]
+    hass.states.async_set("sensor.room","22",attrs)
+    await hass.async_block_till_done()
+    assert hass.states.get(rec).attributes["independent_temperature_source"]=="sensor.room"
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_fallback_setup_rejects_primary_and_preserves_other_options(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","22",attrs)
+    hass.states.async_set("sensor.fallback","21",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"room_temperature_entity":"sensor.room","fan_comfort_c":26})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    fields=flow["data_schema"]({})
+    fields["room_temperature_entity"]="sensor.room"
+    fields["room_temperature_fallback_entity"]="sensor.room"
+    invalid=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert invalid["type"]=="form" and invalid["errors"]["room_temperature_fallback_entity"]=="invalid_fallback_monitor"
+    fields["room_temperature_fallback_entity"]="sensor.fallback"
+    done=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert done["type"]=="create_entry",done
+    await hass.async_block_till_done()
+    assert e.options["room_temperature_fallback_entity"]=="sensor.fallback"
+    assert e.options["fan_comfort_c"]==26 and not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_outlet_diagnostic_setup_requires_separate_temperature_sensor(hass:HomeAssistant):
     source(hass)
     attrs={"device_class":"temperature","unit_of_measurement":"°C"}
@@ -247,7 +297,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v100.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v110.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -847,7 +897,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v100.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v110.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)

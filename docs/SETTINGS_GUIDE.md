@@ -42,6 +42,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 | Additional space-heating devices in this shared scope | None |
 | Additional cooling devices in this shared scope | None |
 | Independent room temperature sensor (optional) | Not selected |
+| Backup room temperature sensor (optional) | Not selected; choose a different sensor in the same space and verify its readings |
 | Outdoor temperature sensor (optional) | Not selected |
 | Paired cooling climate entity — heating write interlock (optional) | Not selected |
 | I verified that switching these climate entities off stops only space heating, not domestic hot water or required protections | Off |

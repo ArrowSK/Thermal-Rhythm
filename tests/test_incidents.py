@@ -4,6 +4,13 @@ from custom_components.thermal_rhythm.incidents import Incident,assess
 from custom_components.thermal_rhythm.const import DEFAULTS
 
 class IncidentTests(unittest.TestCase):
+    def test_backup_sensor_warns_but_does_not_hide_low_temperature(self):
+        attrs={"using_fallback_temperature":True}
+        opts={**DEFAULTS,"pet_guard":True}
+        normal=SimpleNamespace(status="normal",temperature_c=21)
+        low=SimpleNamespace(status="too_cold",temperature_c=17)
+        self.assertEqual(assess(attrs,normal,opts),("warning","primary_temperature_sensor_unavailable_using_fallback",opts["incident_sensor_seconds"]))
+        self.assertEqual(assess(attrs,low,opts),("critical","too_cold",0))
     def test_confirm_and_deduplicate(self):
         i=Incident()
         i.update(0,"warning","sensor",300)
