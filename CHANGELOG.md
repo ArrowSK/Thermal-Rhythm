@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.8 — Daily schedule on the dashboard
+
+- Show the interactive daily schedule on Overview with accessible keyboard controls and explicit saving in Monitoring mode.
+- Upgrade the integration resource and recognized generated dashboard views in place.
+
 ## 0.9.7 — Dashboard maintenance
 
 - Refresh recognized Climate Control views in place at Home Assistant startup. Updates preserve edited views and use the existing dashboard and URL.

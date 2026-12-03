@@ -59,6 +59,19 @@ async def async_refresh_dashboard(hass):
         if not isinstance(dashboard, LovelaceStorage) or dashboard.config is None:
             return
 
+        # Register the current bundled module before publishing cards that use it.
+        # A known older integration resource can be updated in place.
+        from .panel import LEGACY_PATHS, PATH
+        await data.resources.async_get_info()
+        resources = list(data.resources.async_items())
+        if not any(item.get("url") == PATH and item.get("type") == "module" for item in resources):
+            old_resource = next((item for item in resources
+                                 if item.get("url") in LEGACY_PATHS and item.get("type") == "module"), None)
+            if old_resource is None or not old_resource.get("id"):
+                _LOGGER.warning("Climate Control resource is missing; dashboard refresh was skipped")
+                return
+            await data.resources.async_update_item(old_resource["id"], {"url": PATH, "type": "module"})
+
         entries = [entry for entry in hass.config_entries.async_entries(DOMAIN)
                    if entry.disabled_by is None]
         if not entries or any(

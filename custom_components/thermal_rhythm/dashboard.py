@@ -114,6 +114,7 @@ def dashboard_spec(hass, *, legacy=False):
     else:
         overview_view.update(type="sections", max_columns=2, sections=[
             _section(overview[2:]), _section([overview[1], overview[0]]),
+            _section([{"type": "custom:thermal-rhythm-schedule-card"}], 2),
         ])
     return {"title":"Climate Control","views":[
         overview_view,
