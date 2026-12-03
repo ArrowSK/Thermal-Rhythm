@@ -40,6 +40,28 @@ class CurveEditorTests(unittest.TestCase):
         self.assertIn("2 °C",preview["warnings"][0])
         with self.assertRaisesRegex(ValueError,"Daytime"):
             validate_curve(o,patch)
+    def test_preview_includes_a_point_between_quarter_hours(self):
+        o={**self.o,"equipment_mode":"combined"}
+        point={"time":"12:07","heat":21,"cool":25,"transition_minutes":30}
+        preview=preview_curve(o,{"rhythm_enabled":True,"continuous_curve":True,"curve_points":[point]},date(2026,12,2))
+        samples={item["minute"]:item for item in preview["points"]}
+        self.assertEqual((samples[727]["heat"],samples[727]["cool"]),(21,25))
+    def test_weekly_change_is_continuous_in_multi_point_mode(self):
+        from datetime import datetime
+        from custom_components.thermal_rhythm.advanced import smooth_weekly_temperatures,parse_adjustments
+        rules=parse_adjustments([{"days":[3],"time":"12:00","comfort":21}])
+        before=smooth_weekly_temperatures(datetime(2026,12,3,11,59,59),22,19,rules)[0]
+        boundary=smooth_weekly_temperatures(datetime(2026,12,3,12),22,19,rules)[0]
+        after=smooth_weekly_temperatures(datetime(2026,12,3,12,30),22,19,rules)[0]
+        self.assertAlmostEqual(before,boundary,places=4)
+        self.assertEqual(after,21)
+        before_midnight=smooth_weekly_temperatures(datetime(2026,12,3,23,59,59),22,19,rules)[0]
+        midnight=smooth_weekly_temperatures(datetime(2026,12,4),22,19,rules)[0]
+        self.assertAlmostEqual(before_midnight,midnight,places=4)
+        patch={"rhythm_enabled":True,"continuous_curve":True,"curve_points":[{"time":"16:00","heat":21,"cool":25,"transition_minutes":30}],"weekly_adjustments":rules}
+        preview=preview_curve({**self.o,"equipment_mode":"combined"},patch,date(2026,12,3))
+        at_noon=next(p["heat"] for p in preview["points"] if p["minute"]==720)
+        self.assertAlmostEqual(at_noon,21.417,places=3)
     def test_forbidden_fields_and_invalid_inputs(self):
         for p in ({"control_mode":"standalone"},{"rise_minutes":True},{"wake_time":"abc"},{"reference_temperature_c":float("nan")},{"rhythm_enabled":True,"wake_time":"22:55","bed_time":"23:00"}):
             with self.assertRaises(ValueError):

@@ -53,6 +53,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.coordinator._cool_target(plan),25)
         call.assert_not_awaited()
 
+    async def test_continuous_weekly_rule_has_no_jump_and_does_not_write(self):
+        points=[{"time":"16:00","heat":21.0,"cool":25.0,"transition_minutes":30}]
+        rules=[{"days":[3],"time":"12:00:00","comfort":21.0}]
+        c,states,call=self.make(rhythm_enabled=True,continuous_curve=True,curve_points=points,
+                                weekly_adjustments=rules)
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,3,11,59,59)):
+            before=c._policy().target_c
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,3,12)):
+            boundary=c._policy().target_c
+        self.assertAlmostEqual(before,boundary,places=4)
+        call.assert_not_awaited()
+
     async def test_unknown_comfort_helper_reports_the_input_and_never_writes(self):
         c, states, call = self.make(comfort_temperature_entity="sensor.missing_comfort")
         await c._evaluate()

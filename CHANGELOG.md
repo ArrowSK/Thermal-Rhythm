@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.15 — Schedule accuracy and equipment clarity
+
+- Blend weekly heating adjustments over 30 minutes in continuous schedules, including the midnight reset.
+- Include exact schedule points in preview samples, label the temperature band, and clarify how to add a separate boiler zone.
+
 ## 0.9.14 — Continuous daily curves
 
 - Add continuous interpolation between daily points, including overnight, while preserving saved timed-ramp schedules.

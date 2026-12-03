@@ -157,7 +157,11 @@ class ZoneController:
         home,windows,party,force_eco=self.inputs.evaluate(now,windows)
         comfort,eco=self.inputs.comfort_eco()
         input_comfort,input_eco=comfort,eco
-        comfort,eco=adjusted_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
+        if o["rhythm_enabled"] and o["continuous_curve"] and o["curve_points"]:
+            from .advanced import smooth_weekly_temperatures
+            comfort,eco=smooth_weekly_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
+        else:
+            comfort,eco=adjusted_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
         self.input_issues=[]
         for value,label,key,fallback in (
             (input_comfort,"Comfort temperature","comfort_temperature_entity","comfort_fallback_entity"),

@@ -3,7 +3,7 @@ from datetime import datetime,time,timedelta
 from .engine import finite_number
 from .rhythm import smooth_target
 from .heating import in_period
-from .advanced import parse_adjustments, adjusted_temperatures
+from .advanced import parse_adjustments, adjusted_temperatures, smooth_weekly_temperatures
 
 CURVE_KEYS=("reference_temperature_c","sleep_temperature_c","eco_temperature_c",
     "cool_comfort_c","cool_sleep_c","cool_eco_c","wake_time","bed_time",
@@ -97,9 +97,14 @@ def preview_curve(options,patch,day):
     warnings=[]
     curve=validate_curve(options,patch,preview_warnings=warnings)
     points=[]
-    for minute in range(0,1441,15):
+    # Include exact anchor times as well as regular samples. A time field can
+    # contain any minute, so a regular grid alone can miss a point entirely.
+    anchors=[curve["wake_time"],curve["bed_time"],*(p["time"] for p in curve["curve_points"])]
+    anchor_minutes={t.hour*60+t.minute+t.second/60 for t in map(time.fromisoformat,anchors)}
+    for minute in sorted(set(range(0,1441,15))|anchor_minutes):
         stamp=datetime.combine(day,time())+timedelta(minutes=minute)
-        heat,eco=adjusted_temperatures(stamp,curve["reference_temperature_c"],curve["eco_temperature_c"],curve["weekly_adjustments"])
+        adjust=smooth_weekly_temperatures if curve["rhythm_enabled"] and curve["continuous_curve"] and curve["curve_points"] else adjusted_temperatures
+        heat,eco=adjust(stamp,curve["reference_temperature_c"],curve["eco_temperature_c"],curve["weekly_adjustments"])
         cool=curve["cool_comfort_c"]
         if curve["rhythm_enabled"]:
             args=(time.fromisoformat(curve["wake_time"]),time.fromisoformat(curve["bed_time"]),curve["rise_minutes"],curve["fall_minutes"])

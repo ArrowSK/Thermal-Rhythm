@@ -117,3 +117,48 @@ def adjusted_temperatures(now,comfort,eco,rules):
     if comfort is None or eco is None or not 5<=eco<=comfort<=40:
         return None,None
     return comfort,eco
+
+def smooth_weekly_temperatures(now,comfort,eco,rules,minutes=30):
+    """Apply weekly changes gradually, including the reset at local midnight.
+
+    Existing schedules keep using adjusted_temperatures; this is used only for
+    continuous curves. A new change starts from the current interpolated value.
+    """
+    from datetime import datetime,time,timedelta
+    from itertools import groupby
+    if not rules:
+        return adjusted_temperatures(now,comfort,eco,rules)
+    start=datetime.combine(now.date()-timedelta(days=2),time(),tzinfo=now.tzinfo)
+    events=[]
+    for offset in range(3):
+        day=start+timedelta(days=offset)
+        events.append((day,0,-1,None))
+        events.extend((datetime.combine(day.date(),time.fromisoformat(rule["time"]),tzinfo=now.tzinfo),1,index,rule)
+                      for index,rule in enumerate(rules) if day.weekday() in rule["days"])
+    current=(comfort,eco)
+    target=current
+    origin=start
+    def value_at(when):
+        fraction=max(0.0,min(1.0,(when-origin).total_seconds()/(minutes*60)))
+        weight=fraction*fraction*(3-2*fraction)
+        return tuple(a+(b-a)*weight for a,b in zip(current,target))
+    if comfort is None or eco is None or minutes<=0:
+        return None,None
+    raw_comfort,raw_eco=comfort,eco
+    for event,group in groupby(sorted(events,key=lambda item:item[:3]),key=lambda item:item[0]):
+        if event>now:
+            break
+        previous=value_at(event)
+        for _,_,_,rule in group:
+            if rule is None:
+                raw_comfort,raw_eco=comfort,eco
+            else:
+                raw_comfort=rule.get("comfort",raw_comfort)
+                raw_eco=rule.get("eco",raw_eco)
+        if raw_comfort is None or raw_eco is None or not 5<=raw_eco<=raw_comfort<=40:
+            return None,None
+        current,target,origin=previous,(raw_comfort,raw_eco),event
+    result=value_at(now)
+    if not 5<=result[1]<=result[0]<=40:
+        return None,None
+    return result

@@ -18,7 +18,7 @@ Example, not a universal recommendation: heating-only, Comfort 22 °C, Eco 19 °
 
 Open the Thermal Rhythm administrator panel, select the zone and check its recommendation, reason, equipment health and independent temperature. Use the curve editor to preview a typical day. The preview is a base schedule, not a weather forecast or complete simulation of current occupancy and equipment behaviour.
 
-Choose Create / open Climate Control dashboard. This generates a separate native dashboard once, using existing entity IDs. It does not overwrite your other dashboards. The generated view is a snapshot; after adding zones or renaming entities, review the dashboard manually.
+Choose Create / open Climate Control dashboard. This creates a native dashboard using existing entity IDs. It does not replace your other dashboards. The integration can refresh views it recognizes as generated and unmodified; customized views are preserved and may need a manual review when zones or entities change.
 
 ## 4. Optional features, one at a time
 
