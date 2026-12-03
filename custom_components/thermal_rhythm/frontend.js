@@ -289,7 +289,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const deviceName=id=>this._hass.states[id]?.attributes?.friendly_name||id;
   equipment.append(E("p","Primary thermostat or climate device: "+deviceName(z.source)));
   equipment.append(E("p","The primary device is selected when this zone is created.","muted"));
-  const addZone=E("a","Add a zone for another boiler");addZone.href="/config/integrations/integration/thermal_rhythm";equipment.append(addZone);
+  const addZone=E("a","Open integration settings to add another zone");addZone.href="/config/integrations/integration/thermal_rhythm";equipment.append(addZone);
   for(const [label,ids] of [["Additional heating",z.additional_heating_entities],["Additional cooling",z.additional_cooling_entities]])if(ids?.length)equipment.append(E("p",label+": "+ids.map(deviceName).join(", ")));
   equipment.append(explanation("How do I add another boiler?","For equipment in a different area with its own schedule, add another Thermal Rhythm zone in Home Assistant integrations. Additional heaters serving this same zone can be selected in Equipment & operating mode when the supported coordinated setup applies. Shared boilers and backup equipment require separate verification; a second zone must not control equipment already owned by another zone."));
   const summary=E("section",undefined,"card");summary.append(E("h2","Overview"));const grid=E("div",undefined,"grid");
