@@ -12,6 +12,8 @@ Back up HA and record existing automations, settings, dashboards and device inte
 
 In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
 
+The first selection, **Main thermostat, boiler or climate device**, is the primary device for this zone. To monitor a different boiler with its own temperature and schedule, add another Thermal Rhythm integration entry and choose that boiler. A separate zone must not control equipment already owned by another zone. Shared equipment and grouped devices have additional topology and verification requirements; see [shared heating](SHARED_HEATING.md). Changing an existing zone's primary device is not currently offered in the options form.
+
 Example, not a universal recommendation: heating-only, Comfort 22 °C, Eco 19 °C, Sleep 20 °C, wake 07:00, bed 23:00. Enable the daily rhythm if you want gradual transitions. The default ramp durations are 90 minutes before waking and 120 minutes before bedtime. Start with fixed times; add external time helpers only after the simple configuration is understood.
 
 ## 3. Check what would happen
