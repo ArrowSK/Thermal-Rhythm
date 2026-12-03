@@ -47,6 +47,22 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+async def test_diagnostics_omits_household_identifiers_and_values(hass:HomeAssistant):
+    import json
+    from custom_components.thermal_rhythm.diagnostics import async_get_config_entry_diagnostics
+    source(hass,"climate.private_boiler")
+    e=entry(hass,"climate.private_boiler")
+    hass.config_entries.async_update_entry(e,title="Private room",options={**e.options,
+        "room_temperature_entity":"sensor.private_location","reference_temperature_c":22.7})
+    await setup_zone(hass,e)
+    result=await async_get_config_entry_diagnostics(hass,e)
+    encoded=json.dumps(result)
+    assert "private_boiler" not in encoded and "private_location" not in encoded
+    assert "Private room" not in encoded and "22.7" not in encoded
+    assert result["configuration"]["control_mode"]=="observe"
+    assert result["status"]["zone_loaded"] and not result["status"]["armed"]
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_removing_zone_cleans_only_its_private_state(hass:HomeAssistant):
     from homeassistant.helpers.storage import Store
     source(hass)

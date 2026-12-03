@@ -1,5 +1,9 @@
 # Troubleshooting
 
+## Diagnostics
+
+Use the zone's integration menu to download Home Assistant diagnostics. The report contains a limited set of technical status and configuration flags; it does not include entity IDs, device names, occupancy information or temperature values. Inspect any file before sharing it publicly. Home Assistant logs and other attachments may still contain private information.
+
 Start with Climate Control → Health and the administrator panel. Record the current temperature, recommendation, control status and equipment state before changing anything. Do not repeatedly rearm an unexplained fault.
 
 | Symptom | What to check and do |
