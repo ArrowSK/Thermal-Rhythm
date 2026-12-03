@@ -9,10 +9,13 @@ class HealthTests(unittest.TestCase):
         good=dict(opted_in=True,armed=True,master_enabled=True,valid_temperature=True,
             sustained_cold=True,supported=True,exclusive_owner=True,load_verified=True,
             reported_mode="off",dwell_seconds=300)
-        self.assertEqual(state.next_action(0,**good),"persist_attempt_before_heat")
+        self.assertEqual(state.next_action(0,**good),"persist_attempt_before_off")
         for key in ("opted_in","armed","master_enabled","valid_temperature","sustained_cold","supported","exclusive_owner","load_verified"):
             self.assertEqual(state.next_action(0,**{**good,key:False}),"not_permitted")
-        self.assertTrue(state.record_heat())
+        self.assertFalse(state.record_heat(300,300))
+        self.assertTrue(state.record_stop(0))
+        self.assertFalse(state.record_heat(299,300))
+        self.assertTrue(state.record_heat(300,300))
         self.assertEqual(state.next_action(1,**good),"already_attempted")
         self.assertEqual(UnverifiedHeatAttempt(attempt_recorded=True).next_action(20,**good),"already_attempted")
 
@@ -25,7 +28,7 @@ class HealthTests(unittest.TestCase):
         self.assertTrue(state.record_stop(0))
         self.assertEqual(state.next_action(299,**good),"waiting_after_off_attempt")
         self.assertEqual(state.next_action(300,**good),"send_heat_once")
-        self.assertTrue(state.record_heat())
+        self.assertTrue(state.record_heat(300,300))
         self.assertEqual(state.next_action(301,**good),"already_attempted")
         self.assertEqual(state.next_action(301,**{**good,"reported_mode":"unavailable"}),"equipment_unavailable")
 

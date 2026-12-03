@@ -113,7 +113,10 @@ class UnverifiedHeatAttempt:
             if now<self.stop_requested_at or now-self.stop_requested_at<dwell:
                 return "waiting_after_off_attempt"
             return "send_heat_once"
-        return "persist_attempt_before_off" if reported_mode not in ("off","heat") else "persist_attempt_before_heat"
+        # An IR entity's reported "off" or "heat" can be wrong after a remote
+        # command. Attempt a discrete off and wait in every mode; this still
+        # does not prove that the appliance received it.
+        return "persist_attempt_before_off"
 
     def record_stop(self,now):
         now=finite_number(now)
@@ -123,11 +126,10 @@ class UnverifiedHeatAttempt:
         self.stop_requested_at=now
         return True
 
-    def record_heat(self):
-        if not self.attempt_recorded:
-            self.attempt_recorded=True
-            return True
-        if self.stop_requested_at is not None:
+    def record_heat(self,now,dwell_seconds):
+        now,dwell=map(finite_number,(now,dwell_seconds))
+        if (now is not None and dwell is not None and dwell>=0 and self.attempt_recorded
+                and self.stop_requested_at is not None and now-self.stop_requested_at>=dwell):
             self.stop_requested_at=None
             return True
         return False
