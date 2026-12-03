@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.16 — Wake-up alarm setup
+
+- Offer an optional wake-up date/time helper and smooth schedule in initial and essential setup.
+- Explain how an alarm affects the schedule and that the editable preview uses default times.
+
 ## 0.9.15 — Schedule accuracy and equipment clarity
 
 - Blend weekly heating adjustments over 30 minutes in continuous schedules, including the midnight reset.
