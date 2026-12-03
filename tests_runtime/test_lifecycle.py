@@ -73,6 +73,29 @@ async def test_outlet_temperature_diagnostic_never_arms_zone(hass:HomeAssistant)
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_outlet_diagnostic_setup_requires_separate_temperature_sensor(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","20",attrs)
+    hass.states.async_set("sensor.outlet","24",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"room_temperature_entity":"sensor.room"})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"resilience"})
+    fields=flow["data_schema"]({})
+    fields["backup_outlet_temperature_entity"]="sensor.room"
+    invalid=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert invalid["type"]=="form" and invalid["errors"]["backup_outlet_temperature_entity"]=="invalid_outlet_sensor"
+    fields["backup_outlet_temperature_entity"]="sensor.outlet"
+    done=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert done["type"]=="create_entry",done
+    await hass.async_block_till_done()
+    assert e.options["backup_outlet_temperature_entity"]=="sensor.outlet"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_diagnostics_omits_household_identifiers_and_values(hass:HomeAssistant):
     import json
     from custom_components.thermal_rhythm.diagnostics import async_get_config_entry_diagnostics
