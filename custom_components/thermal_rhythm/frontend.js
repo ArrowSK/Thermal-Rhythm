@@ -122,7 +122,6 @@ class ThermalRhythmPanel extends HTMLElement{
   const path="thermal-rhythm-climate";
   try{
    const resource="/thermal_rhythm/frontend-v096.js";
-   await this.ensureResource(resource);
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -171,6 +170,9 @@ class ThermalRhythmPanel extends HTMLElement{
     else if(existingAdmin.type===undefined&&!existingAdmin.badges?.length&&existingAdmin.cards?.length===1&&existingAdmin.cards[0].type==="custom:thermal-rhythm-admin-card")existingAdmin.type="panel";
     const latest=await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});
     if(JSON.stringify(latest)!==original)throw Error("Dashboard changed during the update. Please retry; your changes were preserved.");
+    await this.ensureResource(resource);
+    const beforeSave=await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});
+    if(JSON.stringify(beforeSave)!==original)throw Error("Dashboard changed during the update. Please retry; your changes were preserved.");
     await this._hass.callWS({type:"lovelace/config/save",url_path:path,config:current});
     await this._hass.callWS({type:"thermal_rhythm/finish_dashboard"});
     await this.cleanupResources(resource);
@@ -180,6 +182,7 @@ class ThermalRhythmPanel extends HTMLElement{
    let present=false;
    try{await this._hass.callWS({type:"lovelace/config",url_path:path,force:true});present=true}catch(e){if(e.code!=="config_not_found")throw e}
    if(present)throw Error("A dashboard configuration already exists. It was not overwritten.");
+   await this.ensureResource(resource);
    await this._hass.callWS({type:"lovelace/config/save",url_path:path,config});
    await this._hass.callWS({type:"thermal_rhythm/finish_dashboard"});
    await this.cleanupResources(resource);
