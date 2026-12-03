@@ -76,6 +76,22 @@ class RhythmTests(unittest.TestCase):
                 values=[smooth_target(t.astimezone(zone),24 if cooling else 22,23 if cooling else 20,time(3),time(23),120,120,cooling=cooling) for t in (before,after)]
                 self.assertLess(abs(values[1]-values[0]),0.01,(before,cooling,values))
 
+    def test_continuous_multi_point_curve_is_smooth_across_dst(self):
+        zone=ZoneInfo("Europe/Budapest")
+        points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
+        for before,after in ((datetime(2026,3,29,0,59,59,tzinfo=timezone.utc),datetime(2026,3,29,1,0,tzinfo=timezone.utc)),
+                             (datetime(2026,10,25,0,59,59,tzinfo=timezone.utc),datetime(2026,10,25,1,0,tzinfo=timezone.utc))):
+            for cooling in (False,True):
+                values=[smooth_target(t.astimezone(zone),24 if cooling else 22,23 if cooling else 20,time(7),time(23),120,120,cooling=cooling,extra_points=points,continuous_curve=True) for t in (before,after)]
+                self.assertLess(abs(values[1]-values[0]),0.01,(before,cooling,values))
+
+    def test_dst_shifted_duplicate_anchors_fail_closed(self):
+        zone=ZoneInfo("Europe/Budapest")
+        alarm=parse_anchor("2026-03-29 02:30:00")
+        points=[{"time":"03:30","heat":21,"cool":25,"transition_minutes":30}]
+        value=smooth_target(datetime(2026,3,29,3,15,tzinfo=zone),22,20,time(7),time(23),120,120,wake_override=alarm,extra_points=points,continuous_curve=True)
+        self.assertIsNone(value)
+
     def test_dst_alarm_uses_first_fold_and_shifts_missing_time_forward(self):
         zone=ZoneInfo("Europe/Budapest")
         spring=parse_anchor("2026-03-29 02:30:00")
