@@ -626,6 +626,8 @@ async def test_curve_and_other_settings_survive_options_update_and_reload(hass:H
     points=[{"time":"12:00:00","heat":21.0,"cool":25.0,"transition_minutes":30}]
     hass.config_entries.async_update_entry(e,options={**e.options,"rhythm_enabled":True,
         "curve_points":points,"continuous_curve":True,"fan_comfort_c":26,"eco_temperature_c":19})
+    original_options=dict(e.options)
+    original_data=dict(e.data)
     await setup_zone(hass,e)
     original_id=entity(hass,e,"sensor","recommended_temperature")
     flow=await hass.config_entries.options.async_init(e.entry_id)
@@ -636,6 +638,8 @@ async def test_curve_and_other_settings_survive_options_update_and_reload(hass:H
     await hass.async_block_till_done()
     assert e.options["curve_points"]==points and e.options["continuous_curve"] is True
     assert e.options["fan_comfort_c"]==26 and e.options["eco_temperature_c"]==19
+    assert all(e.options.get(key)==value for key,value in original_options.items())
+    assert dict(e.data)==original_data
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
     assert e.runtime_data.options["curve_points"]==points
