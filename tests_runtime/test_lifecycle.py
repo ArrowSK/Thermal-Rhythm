@@ -215,6 +215,35 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_household_flow_validates_and_saves_two_proximity_pairs(hass:HomeAssistant):
+    source(hass)
+    for sensor,state,attrs in (("sensor.distance_one","300",{"unit_of_measurement":"m"}),
+        ("sensor.direction_one","towards",{}),("sensor.distance_two","400",{"unit_of_measurement":"m"}),
+        ("sensor.direction_two","away_from",{})):
+        hass.states.async_set(sensor,state,attrs)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"household"})
+    fields=flow["data_schema"]({})
+    fields.update({"proximity_distance_entity":"sensor.distance_one","proximity_direction_entity":"sensor.direction_one",
+                   "proximity_second_distance_entity":"sensor.distance_two","proximity_seconds":600,"proximity_off_seconds":600})
+    invalid=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert invalid["type"]=="form" and invalid["errors"]["proximity_second_distance_entity"]=="proximity_pair_required"
+    assert not e.options.get("proximity_distance_entity")
+    fields["proximity_second_direction_entity"]="sensor.direction_one"
+    duplicate=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert duplicate["type"]=="form" and duplicate["errors"]["proximity_second_distance_entity"]=="proximity_duplicate"
+    fields["proximity_second_direction_entity"]="sensor.direction_two"
+    done=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert done["type"]=="create_entry",done
+    await hass.async_block_till_done()
+    assert e.options["proximity_second_distance_entity"]=="sensor.distance_two"
+    assert e.options["proximity_off_seconds"]==600 and e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:HomeAssistant):
     source(hass)
     e=entry(hass)
