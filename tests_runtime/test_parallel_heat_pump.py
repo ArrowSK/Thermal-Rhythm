@@ -63,3 +63,23 @@ def test_external_automation_is_blocked(parallel_scope,monkeypatch):
     assert fail.competing_writer()
     fail.scope.hass.states.async_set("automation.cool","off")
     assert not fail.competing_writer()
+
+
+def test_sustained_cold_requires_new_room_report_and_does_not_assert_boiler_failure(parallel_scope):
+    fail=parallel_scope
+    fail.health.status["primary_heat"]=Health("normal","available")
+    plan=SimpleNamespace(permits_write=True,target_c=22,reason="schedule")
+    monitor=SimpleNamespace(temperature_c=18.5)
+    assert fail.choose(plan,monitor,100,True) is None
+    assert fail.choose(plan,monitor,1001,True) is None
+    fail.scope.zone.monitor_report=1001
+    assert fail.choose(plan,monitor,1002,True)=="heat"
+    assert fail.health.status["primary_heat"].state=="normal"
+
+
+def test_backup_stops_being_eligible_if_cooling_feedback_is_lost(parallel_scope):
+    fail=parallel_scope
+    fail.selected="heat"
+    assert fail.backup_safe(100)
+    fail.health.value=lambda key,now:None
+    assert not fail.backup_safe(101)
