@@ -90,6 +90,8 @@ Pinned source: [Blueprint at ae5100c30d80825524650cbc80579c63da058ba8](https://g
 | `input_custom_condition_calibration` | partial_mapping | Dedicated existing boolean enable entity gates generic/native calibration independently of ordinary heating. |
 | `input_log_level` | partial_mapping | Use HA native logger configuration rather than a second logging subsystem. |
 
+Legacy AHC installations may use `input_temperature_minimum` and `input_temperature_minimum_static` for the Eco helper and static Eco value. The importer recognizes these aliases in Observe mode. If an alias and its newer equivalent are both present, it leaves that value for manual review.
+
 ## Remaining semantic differences
 
 All 85 inputs remain accounted for; mapping status is not a feature-completion percentage. The candidate now supports explicit verified heating demand, multiple heating devices in one scope, shared-boiler room demand, away shutdown, static window setback, startup grace and independent calibration enable. The original controller is never patched. Do not equate AHC's permanent helper synchronization, forced valve exercise, unrestricted HVAC modes, unrestricted activation fallback or arbitrary custom actions with the safer opt-in equivalents. Exact behaviour against the installed AHC automation must still be compared in Observe. See [shared heating](SHARED_HEATING.md) and [code review](CODE_REVIEW.md).

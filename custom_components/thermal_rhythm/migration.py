@@ -525,6 +525,13 @@ def _load(text):
     except (yaml.YAMLError,TypeError,RecursionError) as err:
         raise ValueError("invalid YAML") from err
 
+# Legacy AHC blueprint names for the same Eco inputs. The pinned upstream
+# inventory remains unchanged; aliases are reviewed as input compatibility.
+LEGACY_INPUT_ALIASES = {
+    "input_temperature_minimum": "input_temperature_eco",
+    "input_temperature_minimum_static": "input_temperature_eco_static",
+}
+
 def preview_import(text,source):
     if not isinstance(text,str) or len(text)>100000:
         raise ValueError("invalid import size")
@@ -543,7 +550,12 @@ def preview_import(text,source):
     mapped=[]
     review=[]
     for key,value in raw.items():
-        spec=INVENTORY.get(key)
+        canonical=LEGACY_INPUT_ALIASES.get(key,key)
+        aliases=[name for name,target in LEGACY_INPUT_ALIASES.items() if target==canonical]
+        if canonical in raw and any(alias in raw for alias in aliases):
+            review.append(key+": duplicate Eco inputs; select the intended value manually")
+            continue
+        spec=INVENTORY.get(canonical)
         if spec is None:
             label=key if re.fullmatch(r"[a-zA-Z0-9_]{1,100}",key) else "Unrecognized field"
             review.append(label+": unknown upstream input")

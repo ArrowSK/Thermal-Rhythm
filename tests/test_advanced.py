@@ -65,6 +65,18 @@ class AdvancedTests(unittest.TestCase):
         self.assertNotIn("presence_entities",preview.options)
         self.assertNotIn("input_custom_action",preview.options)
         self.assertEqual(len(preview.review),4)
+    def test_legacy_eco_input_names_are_imported_and_conflicts_are_reviewed(self):
+        import json
+        raw={"input_temperature_minimum":"input_number.example_eco","input_temperature_minimum_static":17}
+        result=preview_import(json.dumps(raw),"climate.test")
+        self.assertEqual(result.options["eco_temperature_entity"],"input_number.example_eco")
+        self.assertEqual(result.options["eco_temperature_c"],17)
+        self.assertEqual(result.options["control_mode"],"observe")
+        raw["input_temperature_eco_static"]=19
+        conflict=preview_import(json.dumps(raw),"climate.test")
+        self.assertNotIn("eco_temperature_c",conflict.options)
+        self.assertTrue(any("duplicate Eco inputs" in message for message in conflict.review))
+
     def test_fahrenheit_and_invalid(self):
         preview=preview_import(json.dumps({"input_fahrenheit":True,"input_temperature_comfort_static":72,
             "input_temperature_eco_static":66}),"climate.test")
