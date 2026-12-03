@@ -15,7 +15,7 @@ p{line-height:1.5} .muted{color:var(--secondary-text-color);font-size:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:18px}
 .metric{font-size:clamp(21px,2.2vw,26px);font-weight:650;line-height:1.2;letter-spacing:-.025em;margin:6px 0;overflow-wrap:anywhere}
 label{display:flex;flex-direction:column;gap:6px;font-size:14px}
-input,select,button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;box-sizing:border-box;min-height:44px}
+input,select,button{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:10px 14px;box-sizing:border-box;min-height:44px}
 input[type=checkbox]{min-height:24px;width:24px}
 button{cursor:pointer} button:hover:not(:disabled){border-color:var(--primary-color)} button:disabled{opacity:.5;cursor:default}
 .primary{background:var(--primary-color);color:var(--text-primary-color,#fff);border:0}
@@ -323,7 +323,7 @@ class ThermalRhythmScheduleCard extends ThermalRhythmPanel {
  }
  render(){
   const root=this.shadowRoot;
-  root.replaceChildren(E("style",style+"main{display:block;padding:0;max-width:none}.card{border:0;padding:24px}.card>h2{font-size:20px;font-weight:600}.curve-plot{margin:16px 0 8px;padding:16px 0;border-block:1px solid var(--divider-color)} .curve-plot svg{max-height:360px}.grid{gap:16px;margin-top:16px}.actions{margin-top:24px}.actions button{min-width:120px}@media(max-width:700px){.card{padding:16px}.actions button{flex:1 1 auto}}"));
+  root.replaceChildren(E("style",style+"main{display:block;padding:0;max-width:none}ha-card{overflow:hidden}.card{border:0;padding:clamp(20px,3vw,32px)}.card>h2{font-size:22px;font-weight:600;letter-spacing:-.02em}.card>p{max-width:70ch}.card>label{max-width:240px;margin-top:18px}.curve-plot{margin:20px 0 12px;padding:20px 12px 12px;border:1px solid var(--divider-color);border-radius:16px;background:var(--secondary-background-color,var(--card-background-color))}.curve-plot svg{max-height:360px}.grid{gap:16px;margin-top:16px}.actions{margin-top:24px}.actions button{min-width:120px}@media(max-width:700px){.card{padding:20px}.curve-plot{padding:12px 4px 8px}.actions button{flex:1 1 auto}}"));
   const main=E("main");
   root.append(main);
   if(!this._hass?.user?.is_admin){
@@ -358,7 +358,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const signature=JSON.stringify([c.name,...[c.indoor,c.status,c.heat,c.cool,c.heat_control,c.cool_control,c.source,...(c.cool_sources||[])].map(id=>id&&h.states[id])]);
   if(signature===this.signature)return;this.signature=signature;
   root.replaceChildren(E("style",style+
-   "ha-card{display:block;overflow:hidden}.climate{padding:24px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(42px,8vw,60px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:20px 0 8px}.status{color:var(--secondary-text-color);line-height:1.4;margin:0 0 20px}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.target{border:1px solid var(--divider-color);border-radius:8px;padding:16px}.value{font-size:23px;font-weight:500;font-variant-numeric:tabular-nums;margin:8px 0}.target-buttons{display:flex;gap:8px}.target-buttons button{flex:1;min-width:44px;font-size:20px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.45;margin:16px 0 0}"));
+   "ha-card{display:block;overflow:hidden}.climate{padding:clamp(20px,3vw,28px)}.climate h2{font-size:20px;margin-top:4px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(46px,8vw,64px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:24px 0 10px}.status{display:inline-block;color:var(--primary-text-color);background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:999px;font-size:13px;line-height:1.3;padding:6px 12px;margin:0 0 12px}.climate>p.muted{margin:8px 0;font-variant-numeric:tabular-nums}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:20px}.target{background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:16px}.value{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;margin:8px 0 0}.target-buttons{display:flex;gap:8px;margin-top:12px}.target-buttons button{flex:1;min-width:44px;font-size:20px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.5;margin:18px 0 0}"));
   const card=E("ha-card"),wrap=E("section",undefined,"climate");
   wrap.append(E("div","Your climate","eyebrow"),E("h2",c.name||"Home"));
   const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};

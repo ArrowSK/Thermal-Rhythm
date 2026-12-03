@@ -6,7 +6,7 @@ This checklist tracks the community-readiness review for the 0.9 series. A check
 
 - [x] Include exact additional point times in preview samples; unit test covers a point at 12:07.
 - [x] Blend weekly-rule changes and midnight reset in continuous mode; pure-engine and HA adapter tests cover the boundary without actuator calls.
-- [ ] Verify continuous transitions and weekly adjustments over midnight, week changes, DST and dynamic helpers, including actual HA runtime.
+- [ ] Verify continuous transitions and weekly adjustments over midnight, week changes, DST and dynamic helpers, including actual HA runtime. Pure-engine tests cover the Budapest DST gap and fold; the clock change can produce a jump even for a continuous curve.
 - [ ] Confirm preview and runtime parity, exact point rendering, error feedback, and saved/unsaved state on desktop, touch and assistive technology.
 - [ ] Test safe schedule editing while monitoring and define a guarded edit-and-apply workflow for armed zones.
 - [ ] Verify existing timed schedules, upgrades, concurrent edits, reloads and rollback.
@@ -24,11 +24,11 @@ This checklist tracks the community-readiness review for the 0.9 series. A check
 ## Validation and release
 
 - [x] Delete a removed zone's integration-owned manual, maintenance and incident state while retaining another zone's state; HA lifecycle test.
-- [ ] Provide allowlisted diagnostics without entity names, identifiers, occupancy data or temperatures; HA test added, final CI pending.
+- [x] Provide allowlisted diagnostics without entity names, identifiers, occupancy data or temperatures; HA runtime test passed in [validation run 47117072765](https://github.com/ArrowSK/Thermal-Rhythm/actions/runs/47117072765) for commit be4520a.
 - [x] Add a reproducible complex-schedule benchmark; this is not a measurement of HA event-loop or Pi performance.
 - [ ] Test monitoring in independent households and compare actual measurements and recommendations.
 - [ ] Measure long-run CPU, memory, event-loop and storage impact on supported hardware including a Pi 4.
-- [ ] Test user permissions, privacy-conscious diagnostics, accessibility and localization, including configured temperature units.
+- [ ] Test user permissions, privacy-conscious diagnostics, accessibility and localization, including configured temperature units. The schedule editor has automated Celsius and Fahrenheit checks; setup and advanced options still use Celsius and broader localization remains open.
 - [ ] Test upgrade, rollback and removal of integration-owned resources while preserving user customizations.
 - [ ] Verify CI, security checks, documentation and supported versions for the exact release commit.
 - [ ] Verify actual equipment commands, feedback, failures and safety mechanisms on representative physical equipment before declaring automatic control ready.
