@@ -453,10 +453,64 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init",menu_options=["quick_setup","import_ahc","rollback_import","more_options"])
+        return self.async_show_menu(step_id="init",menu_options=["quick_setup","primary_device","import_ahc","rollback_import","more_options"])
 
     async def async_step_quick_setup(self,user_input=None):
         return await self.async_step_settings(user_input,section="quick_setup")
+
+    async def async_step_primary_device(self,user_input=None):
+        """Change the source only while monitoring, without replacing the zone."""
+        entry=self.config_entry
+        values={**DEFAULTS,**entry.data,**entry.options}
+        if not hasattr(self,"_primary_baseline"):
+            self._primary_baseline=(dict(entry.data),dict(entry.options),entry.unique_id)
+        errors={}
+        if user_input is not None:
+            entity_id=user_input[CONF_CLIMATE]
+            state=self.hass.states.get(entity_id)
+            zone=getattr(entry,"runtime_data",None)
+            if self._primary_baseline!=(dict(entry.data),dict(entry.options),entry.unique_id):
+                errors["base"]="primary_changed"
+            elif values["control_mode"]!="observe" or zone is None or zone.closed or zone.active_guard.armed or zone.circulation.armed:
+                errors["base"]="primary_monitoring_required"
+            elif not entity_id.startswith("climate.") or state is None:
+                errors[CONF_CLIMATE]="invalid_primary"
+            elif entity_id==entry.data[CONF_CLIMATE]:
+                errors[CONF_CLIMATE]="primary_unchanged"
+            elif not user_input["confirm"]:
+                errors["confirm"]="primary_confirmation_required"
+            elif entry.options.get("_import_rollback"):
+                errors["base"]="primary_import_snapshot"
+            else:
+                from .coordinated import _claims
+                rest={**values,CONF_CLIMATE:None}
+                try:
+                    claimed_elsewhere=any(other.entry_id!=entry.entry_id and
+                        (other.unique_id==entity_id or entity_id in _claims({**DEFAULTS,**other.data,**other.options}))
+                        for other in self.hass.config_entries.async_entries(DOMAIN))
+                    in_use=entity_id in _claims(rest) or claimed_elsewhere
+                except (AttributeError,RuntimeError,ValueError,TypeError):
+                    in_use=True
+                if in_use:
+                    errors[CONF_CLIMATE]="primary_in_use"
+                else:
+                    updated=dict(entry.options)
+                    updated.pop(CONF_CLIMATE,None)
+                    updated.pop("primary_step_c",None)
+                    # These acknowledgements were made for the old equipment.
+                    for key in ("dependency_review_confirmed","migration_review_confirmed",
+                                "manual_override_verified","shared_heat_verified","calibration_verified",
+                                "valve_verified","maintenance_verified","compatibility_verified",
+                                "space_heating_off_safe","backup_heat_approved","backup_cool_approved",
+                                "transfer_interlock_verified","profile_script_verified"):
+                        if key in updated:
+                            updated[key]=False
+                    self.hass.config_entries.async_update_entry(entry,
+                        data={**entry.data,CONF_CLIMATE:entity_id},options=updated,unique_id=entity_id)
+                    return self.async_abort(reason="primary_updated")
+        return self.async_show_form(step_id="primary_device",data_schema=vol.Schema({
+            vol.Required(CONF_CLIMATE,default=entry.data[CONF_CLIMATE]):_entities("climate"),
+            vol.Required("confirm",default=False):selector.BooleanSelector()}),errors=errors)
 
     async def async_step_more_options(self,user_input=None):
         return self.async_show_menu(step_id="more_options",menu_options=[*SETTINGS_GROUPS,"settings","rollback_import"])

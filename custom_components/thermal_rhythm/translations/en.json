@@ -66,7 +66,8 @@
           "advanced": "Advanced thermostat settings",
           "notifications": "Intelligent notifications",
           "quick_setup": "Start here — essentials",
-          "more_options": "More settings"
+          "more_options": "More settings",
+          "primary_device": "Change the main thermostat or boiler"
         },
         "description": "Start with the essentials, import an existing Advanced Heating Control setup, or open the full settings."
       },
@@ -1028,6 +1029,14 @@
           "advanced": "Advanced thermostat settings",
           "notifications": "Intelligent notifications"
         }
+      },
+      "primary_device": {
+        "title": "Change the main thermostat or boiler",
+        "description": "This changes the primary climate device for this zone while preserving the zone and its entities. The zone must be monitoring only. The previous device increment and equipment verification confirmations are cleared; review the new device before enabling control. This does not change or turn off either appliance. Roll back any pending import before changing the device.",
+        "data": {
+          "climate_entity": "New main thermostat, boiler or climate device",
+          "confirm": "I understand that the zone will use this device and its previous equipment confirmations will be cleared"
+        }
       }
     },
     "error": {
@@ -1092,11 +1101,19 @@
       "activation_configuration": "Thresholds require coordinated control and an independent room sensor. Outdoor thresholds require a temperature sensor; indoor-only fallback requires an explicit season. Room thresholds cannot use only a shared-boiler reference room.",
       "other_settings_require_review": "Other existing settings need attention. Open the relevant advanced settings to resolve them; no changes have been saved.",
       "select_import_source": "Choose one automation or paste a configuration, not both.",
-      "automation_import_unavailable": "This automation could not be read as a supported Advanced Heating Control blueprint. Check its source or use the paste option."
+      "automation_import_unavailable": "This automation could not be read as a supported Advanced Heating Control blueprint. Check its source or use the paste option.",
+      "primary_changed": "Settings changed while this form was open. Reopen it and try again.",
+      "primary_monitoring_required": "Switch this zone to monitoring mode and stop its circulation control before changing its main device.",
+      "invalid_primary": "Choose an existing climate device.",
+      "primary_unchanged": "Choose a different main device.",
+      "primary_confirmation_required": "Confirm the change before continuing.",
+      "primary_import_snapshot": "Roll back the pending import before changing the main device.",
+      "primary_in_use": "This device is already used by this zone or another Thermal Rhythm zone."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",
-      "import_changed": "Settings changed while you were reviewing the import. Reopen the import and review the current configuration."
+      "import_changed": "Settings changed while you were reviewing the import. Reopen the import and review the current configuration.",
+      "primary_updated": "The main device was changed. The zone remains in monitoring mode; review the device increment and equipment confirmations."
     }
   }
 }

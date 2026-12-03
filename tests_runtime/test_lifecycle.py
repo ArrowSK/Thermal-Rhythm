@@ -111,7 +111,7 @@ async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:Hom
     await setup_zone(hass,e)
     flow=await hass.config_entries.options.async_init(e.entry_id)
     assert "quick_setup" in flow["menu_options"]
-    assert set(flow["menu_options"])=={"quick_setup","import_ahc","rollback_import","more_options"}
+    assert set(flow["menu_options"])=={"quick_setup","primary_device","import_ahc","rollback_import","more_options"}
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
     assert flow["step_id"]=="quick_setup"
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
@@ -145,6 +145,45 @@ async def test_quick_setup_combines_separate_heating_and_cooling(hass:HomeAssist
     assert e.options["control_mode"]=="observe"
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_change_primary_device_preserves_zone_and_disarms(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.second")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"primary_step_c":0.5,
+        "dependency_review_confirmed":True,"manual_override_verified":True})
+    await setup_zone(hass,e)
+    original=entity(hass,e,"sensor","recommended_temperature")
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"primary_device"})
+    assert flow["step_id"]=="primary_device"
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "climate_entity":"climate.second","confirm":True})
+    assert flow["type"]=="abort" and flow["reason"]=="primary_updated"
+    await hass.async_block_till_done()
+    assert e.data["climate_entity"]=="climate.second"
+    assert e.unique_id=="climate.second"
+    assert "primary_step_c" not in e.options
+    assert not e.options["dependency_review_confirmed"] and not e.options["manual_override_verified"]
+    assert entity(hass,e,"sensor","recommended_temperature")==original
+    assert e.runtime_data.source=="climate.second" and not e.runtime_data.active_guard.armed
+    assert e.runtime_data.options["control_mode"]=="observe"
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_change_primary_rejects_another_zone_device(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.second")
+    a=entry(hass)
+    b=entry(hass,"climate.second")
+    await setup_zone(hass,a)
+    flow=await hass.config_entries.options.async_init(a.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"primary_device"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "climate_entity":"climate.second","confirm":True})
+    assert flow["type"]=="form" and flow["errors"]["climate_entity"]=="primary_in_use"
+    assert a.data["climate_entity"]=="climate.test" and b.data["climate_entity"]=="climate.second"
+    assert await hass.config_entries.async_unload(a.entry_id)
+    assert await hass.config_entries.async_unload(b.entry_id)
 
 async def test_two_independent_observers(hass:HomeAssistant):
     source(hass)
