@@ -1384,6 +1384,44 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.coordinator._cool_target(home),c.options["cool_comfort_c"])
         call.assert_not_awaited()
 
+    async def test_proximity_delay_is_independent_and_can_preheat_empty_room(self):
+        c,states,call=self.make(presence_entities=["person.test"],presence_on_seconds=900,
+            room_presence_entities=["binary_sensor.room"],proximity_distance_entity="sensor.distance",
+            proximity_direction_entity="sensor.direction",proximity_distance_km=0.5,proximity_seconds=600)
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.distance"]=SimpleNamespace(state="300",attributes={"unit_of_measurement":"m"})
+        states["sensor.direction"]=SimpleNamespace(state="towards",attributes={})
+        self.assertIsNone(c.inputs.evaluate(0,())[0])
+        self.assertTrue(c.inputs.evaluate(600,())[0])
+        states["sensor.direction"].state="away_from"
+        self.assertFalse(c.inputs.evaluate(601,())[0])
+        call.assert_not_awaited()
+
+    async def test_room_presence_still_applies_when_a_person_is_home(self):
+        c,states,call=self.make(presence_entities=["person.test"],room_presence_entities=["binary_sensor.room"],
+            proximity_distance_entity="sensor.distance",proximity_direction_entity="sensor.direction")
+        states["person.test"]=SimpleNamespace(state="home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.distance"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"m"})
+        states["sensor.direction"]=SimpleNamespace(state="arrived",attributes={})
+        self.assertFalse(c.inputs.evaluate(0,())[0])
+        call.assert_not_awaited()
+
+    async def test_approaching_person_overrides_empty_room_even_when_someone_home(self):
+        c,states,call=self.make(presence_entities=["person.test"],room_presence_entities=["binary_sensor.room"],
+            proximity_distance_entity="sensor.distance",proximity_direction_entity="sensor.direction",
+            proximity_distance_km=0.5,proximity_seconds=0)
+        states["person.test"]=SimpleNamespace(state="home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.distance"]=SimpleNamespace(state="300",attributes={"unit_of_measurement":"m"})
+        states["sensor.direction"]=SimpleNamespace(state="towards",attributes={})
+        self.assertTrue(c.inputs.evaluate(0,())[0])
+        states["person.test"].state="not_home"
+        states["sensor.direction"].state="unavailable"
+        self.assertIsNone(c.inputs.evaluate(1,())[0])
+        call.assert_not_awaited()
+
     async def test_native_hold_requests_follow_coordinator_and_never_dispatch_directly(self):
         c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,manual_override_verified=True)
         states["sensor.room"]=self.room("21")

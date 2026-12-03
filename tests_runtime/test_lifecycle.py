@@ -110,6 +110,26 @@ async def test_master_native_switch_pause_and_reload(hass:HomeAssistant):
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
+    source(hass)
+    hass.states.async_set("person.test","not_home")
+    hass.states.async_set("binary_sensor.room","off")
+    hass.states.async_set("sensor.distance","300",{"unit_of_measurement":"m"})
+    hass.states.async_set("sensor.direction","towards")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"presence_entities":["person.test"],
+        "presence_on_seconds":900,"room_presence_entities":["binary_sensor.room"],
+        "proximity_distance_entity":"sensor.distance","proximity_direction_entity":"sensor.direction",
+        "proximity_distance_km":0.5,"proximity_seconds":600})
+    await setup_zone(hass,e)
+    inputs=e.runtime_data.inputs
+    inputs.presence.stable=inputs.presence.candidate=None
+    inputs.proximity.stable=inputs.proximity.candidate=None
+    assert inputs.evaluate(0,())[0] is None
+    assert inputs.evaluate(600,())[0] is True
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_combined_away_and_frost_preserve_cooling_and_protection(hass:HomeAssistant):
     from time import monotonic
     source(hass)
