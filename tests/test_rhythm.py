@@ -68,14 +68,37 @@ class RhythmTests(unittest.TestCase):
         self.assertEqual(smooth_target(datetime(2026,12,2,7),22,20,time(7),time(23),0,0),22)
     def test_dst_wall_time(self):
         self.assertEqual(smooth_target(datetime(2026,3,29,6,tzinfo=timezone.utc),22,20,time(7),time(23),120,120),21)
+    def test_dst_transition_is_continuous_in_real_time(self):
+        zone=ZoneInfo("Europe/Budapest")
+        for before,after in ((datetime(2026,3,29,0,59,59,tzinfo=timezone.utc),datetime(2026,3,29,1,0,tzinfo=timezone.utc)),
+                             (datetime(2026,10,25,0,59,59,tzinfo=timezone.utc),datetime(2026,10,25,1,0,tzinfo=timezone.utc))):
+            for cooling in (False,True):
+                values=[smooth_target(t.astimezone(zone),24 if cooling else 22,23 if cooling else 20,time(3),time(23),120,120,cooling=cooling) for t in (before,after)]
+                self.assertLess(abs(values[1]-values[0]),0.01,(before,cooling,values))
+
+    def test_dst_alarm_uses_first_fold_and_shifts_missing_time_forward(self):
+        zone=ZoneInfo("Europe/Budapest")
+        spring=parse_anchor("2026-03-29 02:30:00")
+        before=datetime(2026,3,29,3,29,tzinfo=zone)
+        reached=datetime(2026,3,29,3,30,tzinfo=zone)
+        args=dict(wake_override=spring)
+        self.assertLess(smooth_target(before,22,20,time(7),time(23),120,120,**args),22)
+        self.assertEqual(smooth_target(reached,22,20,time(7),time(23),120,120,**args),22)
+        autumn=parse_anchor("2026-10-25 02:30:00")
+        first=datetime(2026,10,25,2,30,tzinfo=zone,fold=0)
+        self.assertEqual(smooth_target(first,22,20,time(7),time(23),120,120,wake_override=autumn),22)
+
     def test_dst_gap_and_fold_follow_local_clock(self):
         zone=ZoneInfo("Europe/Budapest")
         points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
         def target(utc):
             local=utc.replace(tzinfo=timezone.utc).astimezone(zone)
             return smooth_target(local,22,20,time(7),time(23),120,120,extra_points=points,continuous_curve=True)
-        # Both occurrences of 02:30 on the autumn transition use the same local schedule.
-        self.assertAlmostEqual(target(datetime(2026,10,25,0,30)),target(datetime(2026,10,25,1,30)))
+        # Repeated wall times are one real hour apart and advance smoothly.
+        first=target(datetime(2026,10,25,0,30))
+        second=target(datetime(2026,10,25,1,30))
+        self.assertLess(first,second)
+        self.assertTrue(20 <= first <= second <= 22)
         # The missing spring hour is skipped; each real instant still yields a bounded value.
         for utc in (datetime(2026,3,29,0,59),datetime(2026,3,29,1,0)):
             self.assertTrue(20 <= target(utc) <= 22)

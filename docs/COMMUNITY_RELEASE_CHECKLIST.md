@@ -6,7 +6,7 @@ This checklist tracks the community-readiness review for the 0.9 series. A check
 
 - [x] Include exact additional point times in preview samples; unit test covers a point at 12:07.
 - [x] Blend weekly-rule changes and midnight reset in continuous mode; pure-engine and HA adapter tests cover the boundary without actuator calls.
-- [ ] Verify continuous transitions and weekly adjustments over midnight, week changes, DST and dynamic helpers, including actual HA runtime. Pure-engine tests cover the Budapest DST gap and fold; the clock change can produce a jump even for a continuous curve.
+- [ ] Verify continuous transitions and weekly adjustments over midnight, week changes, DST and dynamic helpers, including actual HA runtime. Pure-engine tests cover elapsed-time interpolation through the Budapest DST gap and fold; full HA runtime and rendered chart checks remain open.
 - [ ] Confirm preview and runtime parity, exact point rendering, error feedback, and saved/unsaved state on desktop, touch and assistive technology.
 - [ ] Test safe schedule editing while monitoring and define a guarded edit-and-apply workflow for armed zones.
 - [ ] Verify existing timed schedules, upgrades, concurrent edits, reloads and rollback.

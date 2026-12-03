@@ -58,23 +58,24 @@ def curve(hass,connection,msg):
         connection.send_error(msg["id"],"not_found","Zone unavailable")
         return
     try:
-        day=dt_util.now().date()
+        local_now=dt_util.now()
+        day=local_now.date()
         if "weekday" in msg:
             weekday=msg["weekday"]
             if type(weekday) is not int or not 0<=weekday<=6:
                 raise ValueError("Invalid weekday")
             day=day+timedelta(days=(weekday-day.weekday())%7)
-        result=preview_curve(z.options,msg.get("patch",{}),day)
+        result=preview_curve(z.options,msg.get("patch",{}),day,timezone_info=local_now.tzinfo)
         result["preview_date"]=day.isoformat()
         alarm_entity=z.options.get("wake_entity")
         if alarm_entity and result["settings"]["rhythm_enabled"]:
             try:
                 alarm=parse_anchor(z._state(alarm_entity))
-                adjusted=preview_curve(z.options,msg.get("patch",{}),day,alarm)
+                adjusted=preview_curve(z.options,msg.get("patch",{}),day,alarm,timezone_info=local_now.tzinfo)
                 result["alarm_points"]=adjusted["points"]
                 result["alarm_description"]=("Alarm helper: " + (alarm.day.isoformat()+" " if alarm.day else "daily ") + alarm.clock.strftime("%H:%M"))
                 mode=z.options["equipment_mode"]
-                if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"]):
+                if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"] if not point.get("skipped")):
                     result["alarm_description"]+=". Alarm-adjusted curve unavailable: check for overlapping schedule points."
             except (TypeError,ValueError,OverflowError):
                 result["alarm_description"]="Alarm unavailable or invalid; usual schedule shown."

@@ -1,5 +1,5 @@
 """Server-side daily curve preview and strictly bounded editor inputs."""
-from datetime import datetime,time,timedelta
+from datetime import datetime,time,timedelta,timezone
 from .engine import finite_number
 from .rhythm import smooth_target
 from .heating import in_period
@@ -93,7 +93,7 @@ def validate_curve(options,patch,preview_warnings=None):
                     preview_warnings.append(message)
     return result
 
-def preview_curve(options,patch,day, wake_override=None):
+def preview_curve(options,patch,day, wake_override=None, timezone_info=None):
     warnings=[]
     curve=validate_curve(options,patch,preview_warnings=warnings)
     points=[]
@@ -105,6 +105,13 @@ def preview_curve(options,patch,day, wake_override=None):
     anchor_minutes={t.hour*60+t.minute+t.second/60 for t in map(time.fromisoformat,anchors)}
     for minute in sorted(set(range(0,1441,15))|anchor_minutes):
         stamp=datetime.combine(day,time())+timedelta(minutes=minute)
+        if timezone_info is not None:
+            local=stamp.replace(tzinfo=timezone_info,fold=0)
+            # A skipped wall time does not exist on a spring transition day.
+            if local.astimezone(timezone.utc).astimezone(timezone_info).replace(tzinfo=None)!=stamp:
+                points.append({"minute":minute,"heat":None,"cool":None,"skipped":True})
+                continue
+            stamp=local
         adjust=smooth_weekly_temperatures if curve["rhythm_enabled"] and curve["continuous_curve"] and curve["curve_points"] else adjusted_temperatures
         heat,eco=adjust(stamp,curve["reference_temperature_c"],curve["eco_temperature_c"],curve["weekly_adjustments"])
         cool=curve["cool_comfort_c"]
@@ -121,4 +128,13 @@ def preview_curve(options,patch,day, wake_override=None):
         mode=options["equipment_mode"]
         points.append({"minute":minute,"heat":round(heat,3) if heat is not None and mode!="cooling" else None,
             "cool":round(cool,3) if cool is not None and mode!="heating" else None})
-    return {"settings":curve,"points":points,"warnings":warnings}
+    result={"settings":curve,"points":points,"warnings":warnings}
+    if timezone_info is not None:
+        start=datetime.combine(day,time(),tzinfo=timezone_info).astimezone(timezone.utc)
+        end=datetime.combine(day+timedelta(days=1),time(),tzinfo=timezone_info).astimezone(timezone.utc)
+        hours=(end-start).total_seconds()/3600
+        if hours<24:
+            result["timeline_note"]="Clock change: the skipped local hour has no plotted values."
+        elif hours>24:
+            result["timeline_note"]="Clock change: the repeated local hour is shown only for its first occurrence."
+    return result

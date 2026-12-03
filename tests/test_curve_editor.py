@@ -13,6 +13,23 @@ class CurveEditorTests(unittest.TestCase):
         self.assertEqual(points[420]["heat"],22)
         self.assertEqual(points[1380]["heat"],20)
         self.assertIsNone(points[420]["cool"])
+    def test_preview_uses_local_timezone_across_dst(self):
+        from zoneinfo import ZoneInfo
+        from datetime import datetime,time
+        from custom_components.thermal_rhythm.rhythm import smooth_target
+        zone=ZoneInfo("Europe/Budapest")
+        patch={"rhythm_enabled":True,"wake_time":"03:00","rise_minutes":120}
+        spring=preview_curve(self.o,patch,date(2026,3,29),timezone_info=zone)
+        points={p["minute"]:p for p in spring["points"]}
+        self.assertTrue(points[135]["skipped"])
+        for minute in (105,180,195):
+            stamp=datetime(2026,3,29,minute//60,minute%60,tzinfo=zone)
+            expected=smooth_target(stamp,22,20,time(3),time(23),120,120)
+            self.assertAlmostEqual(points[minute]["heat"],expected,places=3)
+        self.assertIn("skipped",spring["timeline_note"])
+        fall=preview_curve(self.o,patch,date(2026,10,25),timezone_info=zone)
+        self.assertIn("first occurrence",fall["timeline_note"])
+
     def test_date_specific_alarm_preview_changes_only_relevant_day(self):
         from custom_components.thermal_rhythm.rhythm import parse_anchor
         options={**self.o,"equipment_mode":"combined"}

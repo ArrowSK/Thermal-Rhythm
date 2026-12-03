@@ -65,6 +65,17 @@ class AdvancedTests(unittest.TestCase):
         self.assertNotIn("presence_entities",preview.options)
         self.assertNotIn("input_custom_action",preview.options)
         self.assertEqual(len(preview.review),4)
+    def test_weekly_transition_is_continuous_across_dst(self):
+        from datetime import datetime,timezone
+        from zoneinfo import ZoneInfo
+        from custom_components.thermal_rhythm.advanced import smooth_weekly_temperatures,parse_adjustments
+        zone=ZoneInfo("Europe/Budapest")
+        for before,after,clock in ((datetime(2026,3,29,0,59,59,tzinfo=timezone.utc),datetime(2026,3,29,1,0,tzinfo=timezone.utc),"01:50"),
+                                   (datetime(2026,10,25,0,59,59,tzinfo=timezone.utc),datetime(2026,10,25,1,0,tzinfo=timezone.utc),"02:50")):
+            rules=parse_adjustments([{"days":[6],"time":clock,"comfort":21}])
+            values=[smooth_weekly_temperatures(t.astimezone(zone),22,19,rules)[0] for t in (before,after)]
+            self.assertLess(abs(values[1]-values[0]),0.01,(before,values))
+
     def test_legacy_eco_input_names_are_imported_and_conflicts_are_reviewed(self):
         import json
         raw={"input_temperature_minimum":"input_number.example_eco","input_temperature_minimum_static":17}

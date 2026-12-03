@@ -124,16 +124,24 @@ def smooth_weekly_temperatures(now,comfort,eco,rules,minutes=30):
     Existing schedules keep using adjusted_temperatures; this is used only for
     continuous curves. A new change starts from the current interpolated value.
     """
-    from datetime import datetime,time,timedelta
+    from datetime import datetime,time,timedelta,timezone
     from itertools import groupby
     if not rules:
         return adjusted_temperatures(now,comfort,eco,rules)
-    start=datetime.combine(now.date()-timedelta(days=2),time(),tzinfo=now.tzinfo)
+    local_day=now.date()
+    zone=now.tzinfo if now.utcoffset() is not None else None
+    def instant(day,clock):
+        event=datetime.combine(day,clock)
+        return event.replace(tzinfo=zone,fold=0).astimezone(timezone.utc) if zone else event
+    start_day=local_day-timedelta(days=2)
+    start=instant(start_day,time())
+    if zone:
+        now=now.astimezone(timezone.utc)
     events=[]
     for offset in range(3):
-        day=start+timedelta(days=offset)
-        events.append((day,0,-1,None))
-        events.extend((datetime.combine(day.date(),time.fromisoformat(rule["time"]),tzinfo=now.tzinfo),1,index,rule)
+        day=start_day+timedelta(days=offset)
+        events.append((instant(day,time()),0,-1,None))
+        events.extend((instant(day,time.fromisoformat(rule["time"])),1,index,rule)
                       for index,rule in enumerate(rules) if day.weekday() in rule["days"])
     current=(comfort,eco)
     target=current
