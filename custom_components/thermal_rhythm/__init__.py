@@ -38,7 +38,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+    from .const import CONF_CLIMATE
+    previous=getattr(getattr(entry,"runtime_data",None),"source",None)
+    current=entry.options.get(CONF_CLIMATE,entry.data.get(CONF_CLIMATE))
+    if await hass.config_entries.async_reload(entry.entry_id) and previous and previous!=current:
+        # Refresh only views the integration recognizes as unmodified. User
+        # customizations remain untouched and may need a manual review.
+        from .dashboard_update import async_refresh_dashboard
+        await async_refresh_dashboard(hass)
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.const import Platform

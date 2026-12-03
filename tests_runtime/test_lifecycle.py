@@ -165,6 +165,7 @@ async def test_quick_setup_combines_separate_heating_and_cooling(hass:HomeAssist
     assert await hass.config_entries.async_unload(e.entry_id)
 
 async def test_change_primary_device_preserves_zone_and_disarms(hass:HomeAssistant):
+    from unittest.mock import AsyncMock,patch
     source(hass)
     source(hass,"climate.second")
     e=entry(hass)
@@ -175,10 +176,12 @@ async def test_change_primary_device_preserves_zone_and_disarms(hass:HomeAssista
     flow=await hass.config_entries.options.async_init(e.entry_id)
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"primary_device"})
     assert flow["step_id"]=="primary_device"
-    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
-        "climate_entity":"climate.second","confirm":True})
-    assert flow["type"]=="abort" and flow["reason"]=="primary_updated"
-    await hass.async_block_till_done()
+    with patch("custom_components.thermal_rhythm.dashboard_update.async_refresh_dashboard",new_callable=AsyncMock) as refresh:
+        flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+            "climate_entity":"climate.second","confirm":True})
+        assert flow["type"]=="abort" and flow["reason"]=="primary_updated"
+        await hass.async_block_till_done()
+        refresh.assert_awaited_once_with(hass)
     assert e.data["climate_entity"]=="climate.second"
     assert e.unique_id=="climate.second"
     assert e.options["primary_step_c"] is None

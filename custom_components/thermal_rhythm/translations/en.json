@@ -1113,7 +1113,7 @@
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",
       "import_changed": "Settings changed while you were reviewing the import. Reopen the import and review the current configuration.",
-      "primary_updated": "The main device was changed. The zone remains in monitoring mode; review the device increment and equipment confirmations."
+      "primary_updated": "The main device was changed. The zone remains in monitoring mode; review the new device increment and equipment confirmations. Customized dashboard views may need updating."
     }
   }
 }

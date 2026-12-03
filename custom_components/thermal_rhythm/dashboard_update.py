@@ -103,6 +103,9 @@ async def async_refresh_dashboard(hass):
             config, dashboard_spec(hass), dashboard_spec(hass, legacy=True), managed
         )
         if updated != config:
+            if await dashboard.async_load(False) != config:
+                _LOGGER.info("Climate Control changed during refresh; keeping the user's current dashboard")
+                return
             await dashboard.async_save(updated)
         ownership = {"dashboard_id": dashboard_id, "views": fingerprints}
         if ownership != previous:
