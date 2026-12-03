@@ -45,7 +45,7 @@ def dashboard_spec(hass, *, legacy=False):
         control=entity("switch","heating_control")
         resume=entity("button","resume_adaptive")
         overview.append({"type":"custom:thermal-rhythm-household-card",
-            "name":entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
+            "name":"Home climate" if z.options.get("equipment_mode") == "combined" else entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
             "cool":cool,"master":master,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
@@ -103,7 +103,7 @@ def dashboard_spec(hass, *, legacy=False):
         series = [(e, label) for e, label in ((indoor, "Room temperature"),
                   (target, "Heating recommendation"), (cool, "Cooling recommendation")) if available(e)]
         if series:
-            chart = {"type":"history-graph","title":entry.title+" — temperature","hours_to_show":24,
+            chart = {"type":"history-graph","title":("Home climate" if z.options.get("equipment_mode") == "combined" else entry.title)+" — temperature","hours_to_show":24,
                      "entities":[e if legacy else row(e, label) for e, label in series]}
             if not legacy:
                 chart.update(expand_legend=True, grid_options={"columns": "full", "rows": 6})

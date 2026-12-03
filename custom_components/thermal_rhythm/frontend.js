@@ -81,7 +81,7 @@ class ThermalRhythmPanel extends HTMLElement{
   return plot(this.points||[],editor)
  }
  queueCurvePreview(){
-  clearTimeout(this.previewTimer);const generation=++this.previewGeneration;
+  clearTimeout(this.previewTimer);this.saveMessage="";const generation=++this.previewGeneration;
   this.previewTimer=setTimeout(async()=>{
    if(!this.draft||!this.isConnected)return;
    const entry=this.selected, weekday=this.weekday, patch=structuredClone(this.draft);
@@ -101,18 +101,23 @@ class ThermalRhythmPanel extends HTMLElement{
   clearTimeout(this.previewTimer);this.previewGeneration++;
   const result=await this._hass.callWS({type:save?"thermal_rhythm/save_curve":"thermal_rhythm/curve",entry_id:id,patch:draft,...(save?{original:this.original}:{weekday:this.weekday})});
   if(id!==this.selected)return;
-  if(save){this.draft=null;this.original=null;this.error="";await this.refresh()}else{this.points=result.points;this.error="";this.render()}
+  if(save){
+   this.original=structuredClone(draft);
+   this.error="";
+   this.saveMessage="Schedule saved. Automatic control remains in monitoring mode.";
+   this.render();
+  }else{this.points=result.points;this.error="";this.render()}
  }catch(e){this.error=e.message||String(e);this.render()}}
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -121,7 +126,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v0910.js";
+   const resource="/thermal_rhythm/frontend-v0911.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -198,7 +203,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(z.dynamic_inputs)rhythm.append(E("p","Dynamic inputs are configured; fixed-anchor preview does not reproduce those inputs.","muted"));
   if(!this.draft){const b=E("button","Open visual curve editor");b.onclick=()=>this.loadCurve();rhythm.append(b)}
   else{
-   const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p","Changes are saved only when you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(day,graph,status,E("p",this.draft.rhythm_enabled?"Drag a point to adjust temperature and time. Arrow keys also work.":"To edit the curve, open Schedule settings and enable Smooth daily rhythm.","muted"));const fields=E("div",undefined,"grid");
+   const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p",this.saveMessage||"Changes are saved only when you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(day,graph,status,E("p",this.draft.rhythm_enabled?"Drag a point to adjust temperature and time. Arrow keys also work.":"To edit the curve, open Schedule settings and enable Smooth daily rhythm.","muted"));const fields=E("div",undefined,"grid");
    for(const [k,label] of Object.entries(labels)){
     if(z.mode==="heating"&&k.startsWith("cool_")||z.mode==="cooling"&&["reference_temperature_c","sleep_temperature_c","eco_temperature_c"].includes(k))continue;
     const l=E("label",label),i=E("input");
