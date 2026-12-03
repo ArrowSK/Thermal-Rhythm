@@ -117,6 +117,10 @@ class EmergencyIR:
             self.stop("emergency_conditions_unavailable")
             return
         now=monotonic()
+        if (self.attempt.stop_requested_at is not None
+                and now-self.attempt.stop_requested_at>(self.o["compressor_off_minutes"]+self.o["shutdown_timeout_minutes"])*60):
+            self.stop("emergency_attempt_expired")
+            return
         if self.heat_sent_at is not None:
             state=self.hass.states.get(self.o["backup_heat_entity"])
             try:
@@ -135,8 +139,11 @@ class EmergencyIR:
             self.recovery_since=now if self.recovery_since is None else self.recovery_since
             if self.attempt.attempt_recorded and now-self.recovery_since>=self.o["recovery_observation_minutes"]*60:
                 self.attempt.reset_after_recovery(fresh_temperature=True,sustained_recovery=True)
-                await self.persist()
-                self.status="armed"
+                if await self.persist():
+                    self.heat_sent_at=None
+                    self.heat_target=None
+                    self.heat_state_seen=False
+                    self.status="armed"
             return
         self.recovery_since=None
         cold=self.watch.update(now,monitor.temperature_c,self.z.monitor_report,target,

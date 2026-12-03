@@ -14,7 +14,7 @@ def zone(hass):
         "parallel_load_verified":True,"backup_heat_approved":True,"pet_guard":True,
         "room_temperature_entity":"sensor.room","failover_policy":"automatic",
         "backup_heat_entity":"climate.ac","backup_heat_target_c":19.5,
-        "failed_start_minutes":15,"compressor_off_minutes":5,"recovery_observation_minutes":30,
+        "failed_start_minutes":15,"compressor_off_minutes":5,"shutdown_timeout_minutes":15,"recovery_observation_minutes":30,
         "protected_min_c":19.5,"protected_max_c":27}
     hass.states.async_set("climate.ac","off",{"min_temp":16,"max_temp":30,"target_temp_step":1})
     monitor=SimpleNamespace(temperature_c=18.0,status="too_cold")
@@ -234,3 +234,20 @@ async def test_off_state_gets_time_to_update_but_missing_ack_stops(hass,zone,mon
     clock[0]=990
     await emergency.evaluate(zone._monitor())
     assert not emergency.armed and emergency.status=="emergency_external_change"
+
+
+async def test_old_off_attempt_does_not_authorize_late_heat(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    hass.services.async_register("climate","set_hvac_mode",lambda call:None)
+    heat=AsyncMock()
+    hass.services.async_register("climate","set_temperature",heat)
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900; await emergency.evaluate(zone._monitor())
+    clock[0]=2101; await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="emergency_attempt_expired"
+    heat.assert_not_awaited()

@@ -606,7 +606,7 @@ class ZoneController:
             self.attrs.update(armed=self.emergency.armed,control_status=self.emergency.status,
                 emergency_backup_status=self.emergency.status)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
-        if self.options["control_mode"]=="emergency_only" and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+        if self.options["control_mode"]=="emergency_only" and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):

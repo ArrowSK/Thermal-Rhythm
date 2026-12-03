@@ -172,6 +172,7 @@ def describe_incident(reason):
         "heat_attempt_warm_air_suggested":"After the backup heating attempt the outlet sensor suggests warm air; actual equipment mode and heating remain unconfirmed",
         "previous_attempt_unconfirmed":"A previous emergency backup attempt remains unconfirmed and will not be automatically repeated",
         "emergency_external_change":"Emergency backup stopped because the reported appliance mode changed or did not settle to off; physical shutdown is unconfirmed",
+        "emergency_attempt_expired":"Emergency backup stopped because the waiting period expired; check the equipment before rearming",
         "emergency_command_failed":"Emergency backup command failed; it will not be retried automatically",
         "emergency_conditions_unavailable":"Emergency backup control stopped because required inputs or exclusive control are unavailable",
         "storage_unavailable":"Emergency backup control stopped because its attempt state could not be saved",
@@ -184,7 +185,7 @@ def assess(attrs,monitor,options):
     reason=attrs.get("resilience_reason","normal")
     health=attrs.get("resilience_severity","normal")
     status=monitor.status
-    if reason in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","heat_attempt_warm_air_suggested","previous_attempt_unconfirmed","emergency_external_change","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+    if reason in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","heat_attempt_warm_air_suggested","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
         return "critical",reason,0
     if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
         return "critical",reason,0
