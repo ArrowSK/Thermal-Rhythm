@@ -12,13 +12,21 @@ Back up HA and record existing automations, settings, dashboards and device inte
 
 In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
 
+The daily schedule editor displays temperatures in the unit configured in Home Assistant and stores them internally in Celsius. Integration setup and advanced options currently use Celsius even when Home Assistant displays Fahrenheit; check the unit labels when entering those values.
+
+The first selection, **Main thermostat, boiler or climate device**, is the primary device for this zone. To monitor a different boiler with its own temperature and schedule, add another Thermal Rhythm integration entry and choose that boiler. A separate zone must not control equipment already owned by another zone. Shared equipment and grouped devices have additional topology and verification requirements; see [shared heating](SHARED_HEATING.md). To replace a zone's main device, open its integration settings and choose **Change the main thermostat or boiler** while monitoring. The zone and entity IDs are retained, but the prior device increment and equipment confirmations are cleared for review.
+
 Example, not a universal recommendation: heating-only, Comfort 22 °C, Eco 19 °C, Sleep 20 °C, wake 07:00, bed 23:00. Enable the daily rhythm if you want gradual transitions. The default ramp durations are 90 minutes before waking and 120 minutes before bedtime. Start with fixed times; add external time helpers only after the simple configuration is understood.
 
 ## 3. Check what would happen
 
 Open the Thermal Rhythm administrator panel, select the zone and check its recommendation, reason, equipment health and independent temperature. Use the curve editor to preview a typical day. The preview is a base schedule, not a weather forecast or complete simulation of current occupancy and equipment behaviour.
 
-Choose Create / open Climate Control dashboard. This generates a separate native dashboard once, using existing entity IDs. It does not overwrite your other dashboards. The generated view is a snapshot; after adding zones or renaming entities, review the dashboard manually.
+Choose Create / open Climate Control dashboard. This creates a native dashboard using existing entity IDs. It does not replace your other dashboards. The integration can refresh views it recognizes as generated and unmodified; customized views are preserved and may need a manual review when zones or entities change.
+
+## Removing a zone
+
+Remove the zone's Thermal Rhythm entry from **Settings → Devices & services**. The integration removes that zone's own saved manual-hold, maintenance and incident state; other zones' state is retained. Home Assistant manages the zone's entities and Recorder history. The integration does not delete your climate devices, external automations, the Climate Control dashboard or shared dashboard resources. Review those separately if you no longer need them, because they may contain your customizations.
 
 ## 4. Optional features, one at a time
 

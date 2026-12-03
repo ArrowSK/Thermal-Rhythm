@@ -74,6 +74,7 @@ DEFAULTS = {
     "space_heating_off_safe": False,
     "failover_policy": "notify",
     "backup_heat_target_c": 19.5,
+    "backup_outlet_delta_c": 3.0,
     "backup_cool_target_c": 27.0,
     "backup_heat_approved": False,
     "backup_cool_approved": False,
@@ -154,6 +155,7 @@ DEFAULTS = {
     "window_on_seconds": 0,
     "window_off_seconds": 0,
     "proximity_seconds": 0,
+    "proximity_off_seconds": 0,
     "proximity_distance_km": 2.0,
     "away_offset_c": 0.0,
     "frost_temperature_c": 5.0,
@@ -167,4 +169,5 @@ DEFAULTS = {
     "profile_reapply_script": False,
     "profile_script_verified": False,
 }
-OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity", "heat_activity_entity", "cool_activity_entity", "profile_device", "profile_script", "backup_heat_entity", "backup_cool_entity", "backup_heat_activity_entity", "backup_cool_activity_entity", "heat_fault_entity", "cool_fault_entity", "backup_heat_fault_entity", "backup_cool_fault_entity", "mains_power_entity", "backup_transfer_entity", "primary_recovery_entity", "compatibility_target_entity", "comfort_temperature_entity", "eco_temperature_entity", "party_temperature_entity", "guest_entity", "schedule_selector_entity", "room_presence_schedule", "proximity_distance_entity", "proximity_direction_entity", "window_temperature_entity", "comfort_fallback_entity", "eco_fallback_entity", "custom_enable_entity", "calibration_entity", "force_max_entity", "valve_entity", "maintenance_button_entity", "compatibility_automation_entity", "fan_secondary_sensor", "calibration_enable_entity")
+OPTIONAL_ENTITIES = ("schedule_entity", "season_entity", "hold_entity", "wake_entity", "bed_entity", "room_temperature_entity", "outdoor_temperature_entity", "cooling_peer_entity", "heat_activity_entity", "cool_activity_entity", "profile_device", "profile_script", "backup_heat_entity", "backup_cool_entity", "backup_outlet_temperature_entity", "backup_heat_activity_entity", "backup_cool_activity_entity", "heat_fault_entity", "cool_fault_entity", "backup_heat_fault_entity", "backup_cool_fault_entity", "mains_power_entity", "backup_transfer_entity", "primary_recovery_entity", "compatibility_target_entity", "comfort_temperature_entity", "eco_temperature_entity", "party_temperature_entity", "guest_entity", "schedule_selector_entity", "room_presence_schedule", "proximity_distance_entity", "proximity_direction_entity", "proximity_second_distance_entity", "proximity_second_direction_entity", "window_temperature_entity", "comfort_fallback_entity", "eco_fallback_entity", "custom_enable_entity", "calibration_entity", "force_max_entity", "valve_entity", "maintenance_button_entity", "compatibility_automation_entity", "fan_secondary_sensor", "calibration_enable_entity")
+OPTIONAL_ENTITIES += ("room_temperature_fallback_entity",)

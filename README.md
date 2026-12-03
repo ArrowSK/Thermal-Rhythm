@@ -23,7 +23,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Test prerelease (v0.9.14).** This build is intended for evaluation in Observe mode. It is not accepted for automatic equipment control. A passing validation workflow does not imply catalogue admission or physical equipment acceptance.
+> **Monitoring prerelease (v1.1.0).** This build is intended for evaluation in Observe mode. It is not accepted for automatic equipment control. A passing validation workflow does not imply catalogue admission or physical equipment acceptance.
 
 Thermal Rhythm helps your home follow a comfortable daily temperature routine. It works through your existing Home Assistant thermostats and compatible climate devices, rather than replacing their manufacturer integrations. You can start with one radiator or boiler, and add cooling, presence, pet protection and other features as needed.
 
@@ -33,6 +33,7 @@ Thermal Rhythm helps your home follow a comfortable daily temperature routine. I
 - Supports gradual morning and evening temperature transitions, including external wake-up and bedtime helpers.
 - Lets verified manual thermostat adjustments and guarded heating/cooling target requests expire automatically, without permanently changing the schedule.
 - Provides optional protected temperatures for pets, independent temperature monitoring and equipment-failure alerts.
+- Can use a second room-temperature sensor if the primary reading becomes stale or unavailable, with the selected source visible.
 - Coordinates supported heating and cooling equipment, with verified independent activity feedback and changeover protection.
 - Offers optional backup climate equipment, circulation fans, and advanced radiator control under additional safety conditions.
 

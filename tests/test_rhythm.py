@@ -1,6 +1,7 @@
 """Deterministic rhythm, guard grid and monitor tests."""
 import unittest
 from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 from custom_components.thermal_rhythm.rhythm import parse_anchor, smooth_target, protected_target, monitor_temperature
 
 class RhythmTests(unittest.TestCase):
@@ -37,6 +38,20 @@ class RhythmTests(unittest.TestCase):
         self.assertEqual(self.curve(7,wake_override=parse_anchor("2026-12-02 09:00:00")),20)
         self.assertEqual(self.curve(8,wake_override=parse_anchor("2026-12-02 09:00:00")),21)
         self.assertEqual(self.curve(7,wake_override=parse_anchor("2026-12-03 09:00:00")),22)
+    def test_alarm_moves_morning_anchor_in_continuous_curve_only_on_its_date(self):
+        points=[{"time":"01:00","heat":20,"cool":23,"transition_minutes":30},
+                {"time":"12:00","heat":21,"cool":24,"transition_minutes":30}]
+        alarm=parse_anchor("2026-12-02 09:00:00")
+        args=dict(extra_points=points,continuous_curve=True,wake_override=alarm)
+        self.assertAlmostEqual(self.curve(5,**args),21)
+        self.assertEqual(self.curve(9,**args),22)
+        self.assertEqual(self.curve(12,**args),21)
+        tomorrow=smooth_target(datetime(2026,12,3,7),22,20,time(7),time(23),120,120,**args)
+        self.assertEqual(tomorrow,22)
+    def test_past_alarm_does_not_replace_the_usual_wake_time(self):
+        old=parse_anchor("2026-11-30 06:00:00")
+        self.assertEqual(smooth_target(datetime(2026,12,3,7,35),22,20,time(7,35),time(23),120,120,wake_override=old),22)
+        self.assertLess(smooth_target(datetime(2026,12,3,6),22,20,time(7,35),time(23),120,120,wake_override=old),22)
     def test_repeating_bed(self):
         self.assertEqual(self.curve(21,bed_override=parse_anchor("21:00:00")),20)
     def test_cross_midnight_ramp(self):
@@ -53,6 +68,56 @@ class RhythmTests(unittest.TestCase):
         self.assertEqual(smooth_target(datetime(2026,12,2,7),22,20,time(7),time(23),0,0),22)
     def test_dst_wall_time(self):
         self.assertEqual(smooth_target(datetime(2026,3,29,6,tzinfo=timezone.utc),22,20,time(7),time(23),120,120),21)
+    def test_dst_transition_is_continuous_in_real_time(self):
+        zone=ZoneInfo("Europe/Budapest")
+        for before,after in ((datetime(2026,3,29,0,59,59,tzinfo=timezone.utc),datetime(2026,3,29,1,0,tzinfo=timezone.utc)),
+                             (datetime(2026,10,25,0,59,59,tzinfo=timezone.utc),datetime(2026,10,25,1,0,tzinfo=timezone.utc))):
+            for cooling in (False,True):
+                values=[smooth_target(t.astimezone(zone),24 if cooling else 22,23 if cooling else 20,time(3),time(23),120,120,cooling=cooling) for t in (before,after)]
+                self.assertLess(abs(values[1]-values[0]),0.01,(before,cooling,values))
+
+    def test_continuous_multi_point_curve_is_smooth_across_dst(self):
+        zone=ZoneInfo("Europe/Budapest")
+        points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
+        for before,after in ((datetime(2026,3,29,0,59,59,tzinfo=timezone.utc),datetime(2026,3,29,1,0,tzinfo=timezone.utc)),
+                             (datetime(2026,10,25,0,59,59,tzinfo=timezone.utc),datetime(2026,10,25,1,0,tzinfo=timezone.utc))):
+            for cooling in (False,True):
+                values=[smooth_target(t.astimezone(zone),24 if cooling else 22,23 if cooling else 20,time(7),time(23),120,120,cooling=cooling,extra_points=points,continuous_curve=True) for t in (before,after)]
+                self.assertLess(abs(values[1]-values[0]),0.01,(before,cooling,values))
+
+    def test_dst_shifted_duplicate_anchors_fail_closed(self):
+        zone=ZoneInfo("Europe/Budapest")
+        alarm=parse_anchor("2026-03-29 02:30:00")
+        points=[{"time":"03:30","heat":21,"cool":25,"transition_minutes":30}]
+        value=smooth_target(datetime(2026,3,29,3,15,tzinfo=zone),22,20,time(7),time(23),120,120,wake_override=alarm,extra_points=points,continuous_curve=True)
+        self.assertIsNone(value)
+
+    def test_dst_alarm_uses_first_fold_and_shifts_missing_time_forward(self):
+        zone=ZoneInfo("Europe/Budapest")
+        spring=parse_anchor("2026-03-29 02:30:00")
+        before=datetime(2026,3,29,3,29,tzinfo=zone)
+        reached=datetime(2026,3,29,3,30,tzinfo=zone)
+        args=dict(wake_override=spring)
+        self.assertLess(smooth_target(before,22,20,time(7),time(23),120,120,**args),22)
+        self.assertEqual(smooth_target(reached,22,20,time(7),time(23),120,120,**args),22)
+        autumn=parse_anchor("2026-10-25 02:30:00")
+        first=datetime(2026,10,25,2,30,tzinfo=zone,fold=0)
+        self.assertEqual(smooth_target(first,22,20,time(7),time(23),120,120,wake_override=autumn),22)
+
+    def test_dst_gap_and_fold_follow_local_clock(self):
+        zone=ZoneInfo("Europe/Budapest")
+        points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
+        def target(utc):
+            local=utc.replace(tzinfo=timezone.utc).astimezone(zone)
+            return smooth_target(local,22,20,time(7),time(23),120,120,extra_points=points,continuous_curve=True)
+        # Repeated wall times are one real hour apart and advance smoothly.
+        first=target(datetime(2026,10,25,0,30))
+        second=target(datetime(2026,10,25,1,30))
+        self.assertLess(first,second)
+        self.assertTrue(20 <= first <= second <= 22)
+        # The missing spring hour is skipped; each real instant still yields a bounded value.
+        for utc in (datetime(2026,3,29,0,59),datetime(2026,3,29,1,0)):
+            self.assertTrue(20 <= target(utc) <= 22)
 
 class ProtectionTests(unittest.TestCase):
     def test_round_inward(self):

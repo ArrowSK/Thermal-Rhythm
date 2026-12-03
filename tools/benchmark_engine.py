@@ -5,6 +5,9 @@ from time import perf_counter
 from tracemalloc import start, stop, get_traced_memory
 from custom_components.thermal_rhythm.rhythm import smooth_target, protected_target
 from custom_components.thermal_rhythm.coordination import demand
+from custom_components.thermal_rhythm.advanced import parse_adjustments
+from custom_components.thermal_rhythm.curve_editor import preview_curve
+from custom_components.thermal_rhythm.const import DEFAULTS
 
 ITERATIONS = 10000
 
@@ -36,6 +39,13 @@ def main():
           f"{median(samples) / ITERATIONS * 1000:.4f}ms/evaluation; "
           f"peak traced Python allocation {peak / 1024:.1f} KiB; checksum {checksum:.1f}")
     print("Not HA event-loop, device, whole-process memory or Pi performance.")
+    rules=parse_adjustments([{"days":list(range(7)),"time":f"{i//60:02}:{i%60:02}","comfort":22} for i in range(100)])
+    options={**DEFAULTS,"reference_temperature_c":22,"weekly_adjustments":rules,"rhythm_enabled":True,
+             "continuous_curve":True,"curve_points":[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]}
+    before=perf_counter()
+    for _ in range(10):
+        preview_curve(options,{},datetime(2026,12,2).date())
+    print(f"Complex curve: median not measured; 10 previews with 100 weekly rules: {perf_counter()-before:.3f}s total.")
 
 if __name__ == "__main__":
     main()

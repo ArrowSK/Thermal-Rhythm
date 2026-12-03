@@ -42,6 +42,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 | Additional space-heating devices in this shared scope | None |
 | Additional cooling devices in this shared scope | None |
 | Independent room temperature sensor (optional) | Not selected |
+| Backup room temperature sensor (optional) | Not selected; choose a different sensor in the same space and verify its readings |
 | Outdoor temperature sensor (optional) | Not selected |
 | Paired cooling climate entity — heating write interlock (optional) | Not selected |
 | I verified that switching these climate entities off stops only space heating, not domestic hot water or required protections | Off |
@@ -74,7 +75,7 @@ Choose ordinary temperature targets and schedule. Heating Eco is normally lower;
 | Default bedtime | 23:00:00 |
 | Minutes to warm up before waking | 90 |
 | Minutes to lower temperature before bedtime | 120 |
-| Dynamic wake-up input_datetime (optional) | Not selected |
+| Wake-up alarm or time helper (optional) | Not selected |
 | Dynamic bedtime input_datetime (optional) | Not selected |
 | Use daily comfort period | Off |
 | Comfort starts | 06:00:00 |
@@ -93,7 +94,7 @@ Choose ordinary temperature targets and schedule. Heating Eco is normally lower;
 
 ## Household & presence
 
-Use people or trackers to establish household presence. Room presence and proximity are optional; unknown presence is not confirmed home. Guests, party and force inputs use existing HA helpers.
+Use people or trackers to establish household presence. Room presence and proximity are optional; unknown presence is not confirmed home. Guests, party and force inputs use existing HA helpers. If using proximity for two people, select a distance sensor and its matching direction sensor for each person. Configure the approach and clear delays separately; an unavailable sensor is not treated as a confirmed approach. Review these settings against the previous controller before enabling automatic control.
 
 | Setting | Initial value |
 |---|---|
@@ -113,8 +114,11 @@ Use people or trackers to establish household presence. Room presence and proxim
 | Room presence activation delay (seconds) | 0 |
 | Room absence delay (seconds) | 0 |
 | Proximity distance sensor | Not selected |
+| Second proximity distance sensor | Optional distance sensor for another person. |
+| Second proximity direction sensor | Direction sensor for the same person as the second distance sensor. |
 | Proximity direction sensor | Not selected |
 | Approach confirmation delay (seconds) | 0 |
+| Approach clear delay (seconds) | 0 |
 | Approach distance (km) | 2.0 |
 | Scheduled away setback offset (°C) | 0.0 |
 | Apply offset during scheduled household absence | On |
@@ -198,6 +202,8 @@ Notify-only is default. Any active backup requires approved unattended equipment
 | I verified backup cooling is approved for unattended operation | Off |
 | I verified an independent hardware interlock isolates primaries or backups and prevents uncontrolled simultaneous loads | Off |
 | Independent backup heating activity (on = active) | Not selected |
+| Optional warm-air temperature sensor (diagnostic only) | Not selected; indication only, not proof of operation or shutdown |
+| Warm-air indication threshold above room (°C) | 3 °C example; validate for the installation |
 | Independent backup cooling activity (on = active) | Not selected |
 | Primary heating fault/lockout (on = fault) | Not selected |
 | Primary cooling fault (on = fault) | Not selected |

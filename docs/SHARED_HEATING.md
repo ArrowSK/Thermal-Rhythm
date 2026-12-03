@@ -30,4 +30,4 @@ Independent local regulation, hydraulic bypass/minimum flow, native boiler safet
 
 Verify the native local thermostats, independent activity feedback and real hydraulic behaviour before activation. Test a warm reference room with a cold secondary room, all rooms satisfied, an off local thermostat, unknown/stale data, conflicting protection limits, master pause, restart and failed heat delivery. Use simulated equipment for fault injection. Existing dashboards are not replaced; review the room diagnostics in the native recommendation sensor attributes and administrator panel.
 
-No production installation, real boiler testing or manufacturer compatibility is claimed.
+Real-boiler testing and manufacturer compatibility are not claimed. A monitoring prerelease does not establish automatic-control acceptance.

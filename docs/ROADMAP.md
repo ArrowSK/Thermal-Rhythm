@@ -1,6 +1,6 @@
 # Roadmap
 
-Each milestone must pass its own tests before advancing. No production installation before v1.0.
+The entries below record historical milestone gates. An opt-in monitoring prerelease is now available for Observe-mode evaluation. Automated equipment control and public milestone acceptance still require the current release gates.
 
 - [ ] v0.1 — Integration foundation, pure decision engine, read-only observation, native Marketplace metadata, config flow, tests and CI.
 - [ ] v0.2 — Heating control: comfort/eco, schedules, presence, overrides, safe ownership, windows and seasonal behavior.

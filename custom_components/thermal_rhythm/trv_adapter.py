@@ -157,7 +157,7 @@ class TRVAdapter:
             self.z.guard.stop("calibration_unavailable")
             return True
         # A new independent measurement is required after each correction.
-        _,report=self.z._temperature_report(self.o.get("room_temperature_entity"),self.o["sensor_max_age_minutes"]*60)
+        report=self.z.monitor_report
         if report is None or (self.last_report is not None and report<=self.last_report):
             return False
         if self.last_attempt is not None and now-self.last_attempt<self.o[kind+"_interval_minutes"]*60:

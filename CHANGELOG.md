@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.1.0 — Backup room sensor
+
+- Add an optional independent fallback room-temperature sensor. A valid primary remains preferred; the backup is used only while the primary is stale or unavailable.
+- Expose the active measurement source, show a dashboard warning when the backup is used, and suspend protected control when neither reading is usable.
+- Reset temperature-trend observations when the active sensor changes. Both sensor placement and fallback behavior must be checked in the actual home.
+
+## 1.0.0 — Monitoring release
+
+- Show date-specific alarm changes alongside the usual schedule, including daylight-saving transitions.
+- Clarify household holds, backup configuration and equipment selection; add an optional, diagnostic-only outlet temperature sensor.
+- Improve mobile curve editing and support two independently configured household proximity pairs.
+- Intended for Observe-mode monitoring. Automatic backup heating without an interlock is not implemented; physical equipment behavior and long-term operation still require validation.
+
+## 0.9.17 — Usual wake time
+
+- Make the usual daily wake time available alongside the optional date-specific alarm in setup.
+- Explain fallback behavior when alarm dates are old or disabled.
+
+## 0.9.16 — Wake-up alarm setup
+
+- Offer an optional wake-up date/time helper and smooth schedule in initial and essential setup.
+- Explain how an alarm affects the schedule and that the editable preview uses default times.
+
+## 0.9.15 — Schedule accuracy and equipment clarity
+
+- Blend weekly heating adjustments over 30 minutes in continuous schedules, including the midnight reset.
+- Include exact schedule points in preview samples, label the temperature band, and clarify how to add a separate boiler zone.
+- Allow the main climate device to be replaced in monitoring mode while preserving the zone and rechecking device-specific confirmations.
+- Refresh integration-managed dashboard views after device replacement and remove a deleted zone's private state without removing other zones or custom dashboards.
+- Provide an allowlisted Home Assistant diagnostics report that excludes household identifiers and temperatures.
+
 ## 0.9.14 — Continuous daily curves
 
 - Add continuous interpolation between daily points, including overnight, while preserving saved timed-ramp schedules.

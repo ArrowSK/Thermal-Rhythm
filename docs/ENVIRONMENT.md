@@ -1,5 +1,7 @@
 # Outdoor-aware climate control
 
+> Historical milestone description: later releases added features described as future work below. For current operation and monitoring-only release status, see [the user guide](USER_GUIDE.md) and [README](../README.md).
+
 ## v0.3.1 — ventilation inference
 
 Optional, off by default. Select independent indoor and outdoor temperature sensors. Three distinct reports spanning at least two minutes, a drop of 0.8 C within ten minutes and indoor/outdoor difference of at least 5 C are initial configurable engineering defaults, not measured detection accuracy. A fresh report is required; repeated evaluations do not create samples. Known cooling modes (including idle cool mode) and a configured cooling peer not reported off inhibit inference. Sensor gaps, small temperature differential and unavailable data stop inference. A 0.3 C rebound or 30-minute maximum ends suspicion; ten-minute cooldown avoids endless inferred Eco. The binary sensor describes suspected ventilation, never confirmed window state. Existing physical sensor policy and unknown-state suspension remain unchanged. Inferred ventilation requests Eco; Pet Guard still bounds the setpoint. False detection is possible if another unconfigured AC or an unrelated temperature disturbance occurs.

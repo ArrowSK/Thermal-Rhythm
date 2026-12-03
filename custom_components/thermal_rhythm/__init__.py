@@ -6,6 +6,16 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+def _config_entry_schema(config):
+    """Use HA's config-entry-only validator without importing HA in pure modules."""
+    from homeassistant.helpers import config_validation as cv
+    from .const import DOMAIN
+    return cv.config_entry_only_config_schema(DOMAIN)(config)
+
+
+CONFIG_SCHEMA = _config_entry_schema
+
+
 async def async_setup(hass,config):
     from .master import async_setup_master
     await async_setup_master(hass)
@@ -38,7 +48,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+    from .const import CONF_CLIMATE
+    previous=getattr(getattr(entry,"runtime_data",None),"source",None)
+    current=entry.options.get(CONF_CLIMATE,entry.data.get(CONF_CLIMATE))
+    if await hass.config_entries.async_reload(entry.entry_id) and previous and previous!=current:
+        # Refresh only views the integration recognizes as unmodified. User
+        # customizations remain untouched and may need a manual review.
+        from .dashboard_update import async_refresh_dashboard
+        await async_refresh_dashboard(hass)
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.const import Platform
@@ -52,3 +69,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         platforms.append(Platform.SWITCH)
 
     return await hass.config_entries.async_unload_platforms(entry, platforms)
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove only this deleted zone's integration-owned private state."""
+    from homeassistant.helpers.storage import Store
+    for kind in ("manual","maintenance","incidents"):
+        await Store(hass,1,f"thermal_rhythm.{kind}.{entry.entry_id}").async_remove()

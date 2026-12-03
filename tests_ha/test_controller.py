@@ -41,6 +41,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_boiler_and_air_conditioner_use_their_own_temperature_steps(self):
+        c,states,call=self.make(equipment_mode="combined",primary_step_c=0.5,
+                                additional_cooling_entities=["climate.ac"])
+        del states["climate.test"].attributes["target_temp_step"]
+        states["climate.ac"]=climate(mode="off")
+        states["climate.ac"].attributes["target_temp_step"]=1
+        self.assertEqual(c.coordinator._target("climate.test",22.4,19,27).target,22.5)
+        self.assertEqual(c.coordinator._target("climate.ac",24.4,19,27).target,24)
+        del states["climate.ac"].attributes["target_temp_step"]
+        self.assertIsNone(c.coordinator._target("climate.ac",24.4,19,27).target)
+        call.assert_not_awaited()
+
     async def test_additional_curve_point_drives_heating_and_cooling_in_observe(self):
         points=[{"time":"12:00","heat":21.0,"cool":25.0,"transition_minutes":60}]
         c, states, call = self.make(equipment_mode="combined",rhythm_enabled=True,curve_points=points,
@@ -51,6 +63,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             plan=c._policy()
             self.assertEqual(plan.target_c,21)
             self.assertEqual(c.coordinator._cool_target(plan),25)
+        call.assert_not_awaited()
+
+    async def test_continuous_weekly_rule_has_no_jump_and_does_not_write(self):
+        points=[{"time":"16:00","heat":21.0,"cool":25.0,"transition_minutes":30}]
+        rules=[{"days":[3],"time":"12:00:00","comfort":21.0}]
+        c,states,call=self.make(rhythm_enabled=True,continuous_curve=True,curve_points=points,
+                                weekly_adjustments=rules)
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,3,11,59,59)):
+            before=c._policy().target_c
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,3,12)):
+            boundary=c._policy().target_c
+        self.assertAlmostEqual(before,boundary,places=4)
         call.assert_not_awaited()
 
     async def test_unknown_comfort_helper_reports_the_input_and_never_writes(self):
@@ -201,6 +225,42 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.monitor.status,"sensor_stale")
         call.assert_not_awaited()
 
+    async def test_room_sensor_fallback_and_primary_recovery(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup",sensor_max_age_minutes=1)
+        states["sensor.room"]=self.room("22")
+        states["sensor.backup"]=self.room("21")
+        await c._evaluate()
+        self.assertEqual(c.monitor_source,"sensor.room")
+        self.assertFalse(c.attrs["using_fallback_temperature"])
+        states["sensor.room"]=self.room("22",age=120)
+        await c._evaluate()
+        self.assertEqual(c.monitor.temperature_c,21)
+        self.assertEqual(c.monitor_source,"sensor.backup")
+        self.assertTrue(c.attrs["using_fallback_temperature"])
+        self.assertIsNotNone(c.monitor_report)
+        states["sensor.room"]=self.room("22")
+        await c._evaluate()
+        self.assertEqual(c.monitor_source,"sensor.room")
+        self.assertFalse(c.attrs["using_fallback_temperature"])
+        states["sensor.room"]=self.room("unavailable")
+        states["sensor.backup"]=self.room("20",age=120)
+        await c._evaluate()
+        self.assertIsNone(c.monitor_source)
+        self.assertIsNone(c.monitor.temperature_c)
+        self.assertFalse(c._monitor_allows_write(c.monitor))
+        call.assert_not_awaited()
+
+    async def test_fallback_breach_remains_a_protection_alarm(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup")
+        states["sensor.room"]=self.room("unavailable")
+        states["sensor.backup"]=self.room("15")
+        await c._evaluate()
+        self.assertTrue(c.attrs["using_fallback_temperature"])
+        self.assertEqual(c.monitor.status,"too_cold")
+        call.assert_not_awaited()
+
     async def test_monitor_fahrenheit_and_alert(self):
         c, states, call = self.make(room_temperature_entity="sensor.room")
         states["sensor.room"]=self.room("82.4",unit="°F")
@@ -221,6 +281,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertIsNone(c.value)
         self.assertEqual(c.attrs["reason"],"rhythm_invalid")
+
+    async def test_alarm_moves_heating_and_cooling_continuous_wake_anchor(self):
+        points=[{"time":"01:00","heat":20,"cool":23,"transition_minutes":30},
+                {"time":"12:00","heat":21,"cool":24,"transition_minutes":30}]
+        c,states,call=self.make(equipment_mode="combined",rhythm_enabled=True,
+            continuous_curve=True,curve_points=points,wake_entity="input_datetime.wake",
+            sleep_temperature_c=20,cool_sleep_c=23,cool_comfort_c=25)
+        states["input_datetime.wake"]=SimpleNamespace(state="2026-12-02 09:00:00")
+        with patch("custom_components.thermal_rhythm.controller.dt_util.now",return_value=datetime(2026,12,2,9)), \
+             patch("custom_components.thermal_rhythm.coordinated.dt_util.now",return_value=datetime(2026,12,2,9)):
+            plan=c._policy()
+            self.assertEqual(plan.target_c,22)
+            self.assertEqual(c.coordinator._cool_target(plan),25)
+        call.assert_not_awaited()
 
     async def test_native_alerts_and_notification_transitions(self):
         c, states, call = self.make(room_temperature_entity="sensor.room", temperature_notifications=True,
@@ -1297,6 +1371,110 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c._evaluate()
         self.assertEqual(c.attrs["reason"],"frost_after_absence")
         self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
+        call.assert_not_awaited()
+
+    async def test_combined_away_offset_keeps_cooling_eco_and_pet_floor(self):
+        c,states,call=self.make(equipment_mode="combined",additional_cooling_entities=["climate.ac"],
+            presence_entities=["person.test"],away_offset_c=7,away_schedule_offset=True,
+            pet_guard=True,room_temperature_entity="sensor.room",season_strategy="year_round")
+        states["climate.ac"]=climate(mode="off")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["sensor.room"]=self.room("21")
+        plan=c._policy()
+        self.assertEqual((plan.reason,plan.target_c),("away",15))
+        self.assertEqual(c.coordinator._cool_target(plan),c.options["cool_eco_c"])
+        self.assertEqual(c.coordinator._target("climate.test",plan.target_c,19.5,27).target,19.5)
+        await c._evaluate()
+        call.assert_not_awaited()
+        self.assertFalse(c.coordinator.machine.armed)
+
+    async def test_combined_frost_keeps_cooling_eco_and_pet_floor(self):
+        c,states,call=self.make(equipment_mode="combined",additional_cooling_entities=["climate.ac"],
+            presence_entities=["person.test"],frost_after_hours=1,frost_temperature_c=7,
+            pet_guard=True,room_temperature_entity="sensor.room",season_strategy="year_round")
+        states["climate.ac"]=climate(mode="off")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["sensor.room"]=self.room("21")
+        c.inputs.absent_since=0
+        with patch("custom_components.thermal_rhythm.controller.monotonic",return_value=4000):
+            plan=c._policy()
+            self.assertEqual((plan.reason,plan.target_c),("frost_after_absence",7))
+            self.assertEqual(c.coordinator._cool_target(plan),c.options["cool_eco_c"])
+            self.assertEqual(c.coordinator._target("climate.test",plan.target_c,19.5,27).target,19.5)
+            await c._evaluate()
+        call.assert_not_awaited()
+        self.assertFalse(c.coordinator.machine.armed)
+
+    async def test_reversible_away_and_return_do_not_change_cooling_comfort(self):
+        c,states,call=self.make(equipment_mode="reversible",presence_entities=["person.test"],
+            away_offset_c=7,away_schedule_offset=True,frost_after_hours=1,frost_temperature_c=7,
+            season_strategy="year_round")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        away=c._policy()
+        self.assertEqual((away.reason,away.target_c),("away",15))
+        self.assertEqual(c.coordinator._cool_target(away),c.options["cool_eco_c"])
+        states["person.test"].state="home"
+        home=c._policy()
+        self.assertNotEqual(home.reason,"away")
+        self.assertIsNone(c.inputs.absent_since)
+        self.assertEqual(c.coordinator._cool_target(home),c.options["cool_comfort_c"])
+        call.assert_not_awaited()
+
+    async def test_proximity_delay_is_independent_and_can_preheat_empty_room(self):
+        c,states,call=self.make(presence_entities=["person.test"],presence_on_seconds=900,
+            room_presence_entities=["binary_sensor.room"],proximity_distance_entity="sensor.distance",
+            proximity_direction_entity="sensor.direction",proximity_distance_km=0.5,proximity_seconds=600)
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.distance"]=SimpleNamespace(state="300",attributes={"unit_of_measurement":"m"})
+        states["sensor.direction"]=SimpleNamespace(state="towards",attributes={})
+        self.assertIsNone(c.inputs.evaluate(0,())[0])
+        self.assertTrue(c.inputs.evaluate(600,())[0])
+        states["sensor.direction"].state="away_from"
+        self.assertFalse(c.inputs.evaluate(601,())[0])
+        call.assert_not_awaited()
+
+    async def test_room_presence_still_applies_when_a_person_is_home(self):
+        c,states,call=self.make(presence_entities=["person.test"],room_presence_entities=["binary_sensor.room"],
+            proximity_distance_entity="sensor.distance",proximity_direction_entity="sensor.direction")
+        states["person.test"]=SimpleNamespace(state="home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.distance"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"m"})
+        states["sensor.direction"]=SimpleNamespace(state="arrived",attributes={})
+        self.assertFalse(c.inputs.evaluate(0,())[0])
+        call.assert_not_awaited()
+
+    async def test_approaching_person_overrides_empty_room_even_when_someone_home(self):
+        c,states,call=self.make(presence_entities=["person.test"],room_presence_entities=["binary_sensor.room"],
+            proximity_distance_entity="sensor.distance",proximity_direction_entity="sensor.direction",
+            proximity_distance_km=0.5,proximity_seconds=0)
+        states["person.test"]=SimpleNamespace(state="home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.distance"]=SimpleNamespace(state="300",attributes={"unit_of_measurement":"m"})
+        states["sensor.direction"]=SimpleNamespace(state="towards",attributes={})
+        self.assertTrue(c.inputs.evaluate(0,())[0])
+        states["person.test"].state="not_home"
+        states["sensor.direction"].state="unavailable"
+        self.assertIsNone(c.inputs.evaluate(1,())[0])
+        call.assert_not_awaited()
+
+    async def test_two_people_approaching_is_independently_confirmed(self):
+        c,states,call=self.make(presence_entities=["person.first"],room_presence_entities=["binary_sensor.room"],
+            proximity_distance_entity="sensor.first_distance",proximity_direction_entity="sensor.first_direction",
+            proximity_second_distance_entity="sensor.second_distance",proximity_second_direction_entity="sensor.second_direction",
+            proximity_distance_km=0.5,proximity_seconds=600,proximity_off_seconds=600)
+        states["person.first"]=SimpleNamespace(state="home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.first_distance"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"m"})
+        states["sensor.first_direction"]=SimpleNamespace(state="arrived",attributes={})
+        states["sensor.second_distance"]=SimpleNamespace(state="300",attributes={"unit_of_measurement":"m"})
+        states["sensor.second_direction"]=SimpleNamespace(state="towards",attributes={})
+        self.assertFalse(c.inputs.evaluate(0,())[0])
+        self.assertFalse(c.inputs.evaluate(599,())[0])
+        self.assertTrue(c.inputs.evaluate(600,())[0])
+        states["sensor.second_direction"].state="away_from"
+        self.assertTrue(c.inputs.evaluate(601,())[0])
+        self.assertFalse(c.inputs.evaluate(1201,())[0])
         call.assert_not_awaited()
 
     async def test_native_hold_requests_follow_coordinator_and_never_dispatch_directly(self):

@@ -13,6 +13,46 @@ class CurveEditorTests(unittest.TestCase):
         self.assertEqual(points[420]["heat"],22)
         self.assertEqual(points[1380]["heat"],20)
         self.assertIsNone(points[420]["cool"])
+    def test_preview_uses_local_timezone_across_dst(self):
+        from zoneinfo import ZoneInfo
+        from datetime import datetime,time
+        from custom_components.thermal_rhythm.rhythm import smooth_target
+        zone=ZoneInfo("Europe/Budapest")
+        patch={"rhythm_enabled":True,"wake_time":"03:00","rise_minutes":120}
+        spring=preview_curve(self.o,patch,date(2026,3,29),timezone_info=zone)
+        points={p["minute"]:p for p in spring["points"]}
+        self.assertTrue(points[135]["skipped"])
+        for minute in (105,180,195):
+            stamp=datetime(2026,3,29,minute//60,minute%60,tzinfo=zone)
+            expected=smooth_target(stamp,22,20,time(3),time(23),120,120)
+            self.assertAlmostEqual(points[minute]["heat"],expected,places=3)
+        self.assertIn("skipped",spring["timeline_note"])
+        from custom_components.thermal_rhythm.rhythm import parse_anchor
+        alarm=parse_anchor("2026-03-29 02:07:00")
+        adjusted=preview_curve(self.o,patch,date(2026,3,29),alarm,timezone_info=zone)
+        shifted=next(p for p in adjusted["points"] if p["minute"]==187)
+        self.assertEqual(shifted["heat"],22)
+        fall=preview_curve(self.o,patch,date(2026,10,25),timezone_info=zone)
+        self.assertIn("first occurrence",fall["timeline_note"])
+
+    def test_date_specific_alarm_preview_changes_only_relevant_day(self):
+        from custom_components.thermal_rhythm.rhythm import parse_anchor
+        options={**self.o,"equipment_mode":"combined"}
+        patch={"rhythm_enabled":True}
+        alarm=parse_anchor("2026-12-03 08:07:00")
+        usual=preview_curve(options,patch,date(2026,12,3))
+        adjusted=preview_curve(options,patch,date(2026,12,3),alarm)
+        values={p["minute"]:p for p in adjusted["points"]}
+        self.assertIn(487,values)
+        self.assertEqual(values[487]["heat"],22)
+        self.assertEqual(values[487]["cool"],options["cool_comfort_c"])
+        self.assertNotEqual(next(p for p in usual["points"] if p["minute"]==420)["heat"],next(p for p in adjusted["points"] if p["minute"]==420)["heat"])
+        later=preview_curve(options,patch,date(2026,12,5),alarm)
+        usual_later=preview_curve(options,patch,date(2026,12,5))
+        later_by_minute={p["minute"]:p for p in later["points"]}
+        for point in usual_later["points"]:
+            self.assertEqual(later_by_minute[point["minute"]],point)
+
     def test_additional_points_are_previewed_and_validated(self):
         o={**self.o,"equipment_mode":"combined"}
         extra=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":60}]
@@ -40,6 +80,28 @@ class CurveEditorTests(unittest.TestCase):
         self.assertIn("2 °C",preview["warnings"][0])
         with self.assertRaisesRegex(ValueError,"Daytime"):
             validate_curve(o,patch)
+    def test_preview_includes_a_point_between_quarter_hours(self):
+        o={**self.o,"equipment_mode":"combined"}
+        point={"time":"12:07","heat":21,"cool":25,"transition_minutes":30}
+        preview=preview_curve(o,{"rhythm_enabled":True,"continuous_curve":True,"curve_points":[point]},date(2026,12,2))
+        samples={item["minute"]:item for item in preview["points"]}
+        self.assertEqual((samples[727]["heat"],samples[727]["cool"]),(21,25))
+    def test_weekly_change_is_continuous_in_multi_point_mode(self):
+        from datetime import datetime
+        from custom_components.thermal_rhythm.advanced import smooth_weekly_temperatures,parse_adjustments
+        rules=parse_adjustments([{"days":[3],"time":"12:00","comfort":21}])
+        before=smooth_weekly_temperatures(datetime(2026,12,3,11,59,59),22,19,rules)[0]
+        boundary=smooth_weekly_temperatures(datetime(2026,12,3,12),22,19,rules)[0]
+        after=smooth_weekly_temperatures(datetime(2026,12,3,12,30),22,19,rules)[0]
+        self.assertAlmostEqual(before,boundary,places=4)
+        self.assertEqual(after,21)
+        before_midnight=smooth_weekly_temperatures(datetime(2026,12,3,23,59,59),22,19,rules)[0]
+        midnight=smooth_weekly_temperatures(datetime(2026,12,4),22,19,rules)[0]
+        self.assertAlmostEqual(before_midnight,midnight,places=4)
+        patch={"rhythm_enabled":True,"continuous_curve":True,"curve_points":[{"time":"16:00","heat":21,"cool":25,"transition_minutes":30}],"weekly_adjustments":rules}
+        preview=preview_curve({**self.o,"equipment_mode":"combined"},patch,date(2026,12,3))
+        at_noon=next(p["heat"] for p in preview["points"] if p["minute"]==720)
+        self.assertAlmostEqual(at_noon,21.417,places=3)
     def test_forbidden_fields_and_invalid_inputs(self):
         for p in ({"control_mode":"standalone"},{"rise_minutes":True},{"wake_time":"abc"},{"reference_temperature_c":float("nan")},{"rhythm_enabled":True,"wake_time":"22:55","bed_time":"23:00"}):
             with self.assertRaises(ValueError):

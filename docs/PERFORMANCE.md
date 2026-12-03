@@ -6,6 +6,8 @@ Thermal Rhythm is intended to run locally on ordinary HA hardware, including Ras
 
 From the repository root, run `python -m tools.benchmark_engine`. It evaluates daily heating/cooling curves, protection rounding and HVAC demand 10,000 times per run, warms up first, reports the median of three timed runs, and measures peak traced allocations separately. The workload is deterministic. The validation workflow records results; it imposes no arbitrary machine-dependent timing threshold.
 
+The same command also times ten continuous-curve previews with 100 weekly rules. This exercises an intentionally complex schedule separately from the ordinary decision workload.
+
 These numbers measure only the pure decision functions, not HA event processing, total resident memory, storage writes, rendering or network latency. Do not extrapolate them into a Pi resource estimate.
 
 ## Representative runtime acceptance

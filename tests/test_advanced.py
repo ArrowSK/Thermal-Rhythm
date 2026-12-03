@@ -34,6 +34,8 @@ class AdvancedTests(unittest.TestCase):
         self.assertTrue(proximity_home(1,"towards",2))
         self.assertFalse(proximity_home(1,"away_from",2))
         self.assertIsNone(proximity_home(None,"towards",2))
+        self.assertFalse(proximity_home(1,"stationary",2))
+        self.assertIsNone(proximity_home(1,"unexpected",2))
     def test_responsive(self):
         self.assertEqual(bounded_adjustment(22,20,1,1),23)
         self.assertEqual(bounded_adjustment(22,21.5,1,1),22)
@@ -65,6 +67,36 @@ class AdvancedTests(unittest.TestCase):
         self.assertNotIn("presence_entities",preview.options)
         self.assertNotIn("input_custom_action",preview.options)
         self.assertEqual(len(preview.review),4)
+    def test_weekly_transition_is_continuous_across_dst(self):
+        from datetime import datetime,timezone
+        from zoneinfo import ZoneInfo
+        from custom_components.thermal_rhythm.advanced import smooth_weekly_temperatures,parse_adjustments
+        zone=ZoneInfo("Europe/Budapest")
+        for before,after,clock in ((datetime(2026,3,29,0,59,59,tzinfo=timezone.utc),datetime(2026,3,29,1,0,tzinfo=timezone.utc),"01:50"),
+                                   (datetime(2026,10,25,0,59,59,tzinfo=timezone.utc),datetime(2026,10,25,1,0,tzinfo=timezone.utc),"02:50")):
+            rules=parse_adjustments([{"days":[6],"time":clock,"comfort":21}])
+            values=[smooth_weekly_temperatures(t.astimezone(zone),22,19,rules)[0] for t in (before,after)]
+            self.assertLess(abs(values[1]-values[0]),0.01,(before,values))
+
+    def test_legacy_away_options_are_reviewed_not_silently_enabled(self):
+        import json
+        result=preview_import(json.dumps({"input_away_offset":7,"input_away_options":["scheduler"]}),"climate.test")
+        self.assertNotIn("away_offset_c",result.options)
+        self.assertTrue(any("stored offset alone" in message for message in result.review))
+        self.assertTrue(any("away-mode selections" in message for message in result.review))
+
+    def test_legacy_eco_input_names_are_imported_and_conflicts_are_reviewed(self):
+        import json
+        raw={"input_temperature_minimum":"input_number.example_eco","input_temperature_minimum_static":17}
+        result=preview_import(json.dumps(raw),"climate.test")
+        self.assertEqual(result.options["eco_temperature_entity"],"input_number.example_eco")
+        self.assertEqual(result.options["eco_temperature_c"],17)
+        self.assertEqual(result.options["control_mode"],"observe")
+        raw["input_temperature_eco_static"]=19
+        conflict=preview_import(json.dumps(raw),"climate.test")
+        self.assertNotIn("eco_temperature_c",conflict.options)
+        self.assertTrue(any("duplicate Eco inputs" in message for message in conflict.review))
+
     def test_fahrenheit_and_invalid(self):
         preview=preview_import(json.dumps({"input_fahrenheit":True,"input_temperature_comfort_static":72,
             "input_temperature_eco_static":66}),"climate.test")
