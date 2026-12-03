@@ -107,5 +107,7 @@ async def async_refresh_dashboard(hass):
         ownership = {"dashboard_id": dashboard_id, "views": fingerprints}
         if ownership != previous:
             await store.async_save(ownership)
+        from .panel import async_hide_bootstrap_panel
+        await async_hide_bootstrap_panel(hass)
     except (HomeAssistantError, OSError, ValueError):
         _LOGGER.warning("Climate Control dashboard could not be refreshed at startup", exc_info=True)

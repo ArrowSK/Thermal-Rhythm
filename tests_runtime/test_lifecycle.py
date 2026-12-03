@@ -506,6 +506,8 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
     assert updated["views"][:2] == generated["views"][:2]
     assert updated["views"][2] == health
     assert updated["views"][-1] == user_view
+    from homeassistant.components.frontend import DATA_PANELS
+    assert hass.data[DATA_PANELS][DOMAIN].sidebar_title is None
 
     # A renamed zone can update previously claimed views from the new runtime spec.
     hass.config_entries.async_update_entry(e, title="Renamed room")

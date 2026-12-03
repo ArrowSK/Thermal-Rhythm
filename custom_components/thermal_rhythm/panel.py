@@ -151,19 +151,26 @@ async def _register_panel(hass,hidden):
         sidebar_icon=None if hidden else "mdi:thermometer-auto",
         module_url=PATH,require_admin=True,embed_iframe=False,trust_external=False)
 
-@websocket_api.websocket_command({"type":"thermal_rhythm/finish_dashboard"})
-@websocket_api.require_admin
-@websocket_api.async_response
-async def finish_dashboard(hass,connection,msg):
+async def async_hide_bootstrap_panel(hass):
+    """Hide the bootstrap sidebar entry when the combined dashboard is ready."""
     if not await _dashboard_ready(hass):
-        connection.send_error(msg["id"],"dashboard_not_ready","Configuration tab or resource is missing")
-        return
+        return False
     frontend.async_remove_panel(hass,DOMAIN,warn_if_unknown=False)
     try:
         await _register_panel(hass,True)
     except Exception:
         await _register_panel(hass,False)
         raise
+    return True
+
+
+@websocket_api.websocket_command({"type":"thermal_rhythm/finish_dashboard"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def finish_dashboard(hass,connection,msg):
+    if not await async_hide_bootstrap_panel(hass):
+        connection.send_error(msg["id"],"dashboard_not_ready","Configuration tab or resource is missing")
+        return
     connection.send_result(msg["id"],{"sidebar_hidden":True})
 
 async def async_setup_panel(hass):
