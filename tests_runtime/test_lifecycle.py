@@ -163,7 +163,7 @@ async def test_change_primary_device_preserves_zone_and_disarms(hass:HomeAssista
     await hass.async_block_till_done()
     assert e.data["climate_entity"]=="climate.second"
     assert e.unique_id=="climate.second"
-    assert "primary_step_c" not in e.options
+    assert e.options["primary_step_c"] is None
     assert not e.options["dependency_review_confirmed"] and not e.options["manual_override_verified"]
     assert entity(hass,e,"sensor","recommended_temperature")==original
     assert e.runtime_data.source=="climate.second" and not e.runtime_data.active_guard.armed
@@ -184,6 +184,24 @@ async def test_change_primary_rejects_another_zone_device(hass:HomeAssistant):
     assert a.data["climate_entity"]=="climate.test" and b.data["climate_entity"]=="climate.second"
     assert await hass.config_entries.async_unload(a.entry_id)
     assert await hass.config_entries.async_unload(b.entry_id)
+
+async def test_change_primary_requires_monitoring_and_rejects_stale_form(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.second")
+    e=entry(hass,mode="standalone")
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"primary_device"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "climate_entity":"climate.second","confirm":True})
+    assert flow["errors"]["base"]=="primary_monitoring_required"
+    hass.config_entries.async_update_entry(e,options={**e.options,"reference_temperature_c":21})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "climate_entity":"climate.second","confirm":True})
+    assert flow["errors"]["base"]=="primary_changed"
+    assert e.data["climate_entity"]=="climate.test"
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(e.entry_id)
 
 async def test_two_independent_observers(hass:HomeAssistant):
     source(hass)

@@ -486,9 +486,13 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 rest={**values,CONF_CLIMATE:None}
                 try:
                     claimed_elsewhere=any(other.entry_id!=entry.entry_id and
-                        (other.unique_id==entity_id or entity_id in _claims({**DEFAULTS,**other.data,**other.options}))
+                        (other.unique_id==entity_id or other.data.get(CONF_CLIMATE)==entity_id or
+                         entity_id in _claims({**DEFAULTS,**other.data,**other.options}))
                         for other in self.hass.config_entries.async_entries(DOMAIN))
-                    in_use=entity_id in _claims(rest) or claimed_elsewhere
+                    reserved={values.get(key) for key in ("profile_device","backup_heat_entity","backup_cool_entity","cooling_peer_entity")}
+                    for key in ("shared_heat_room_entities","compatibility_underlying_entities"):
+                        reserved.update(values.get(key,[]))
+                    in_use=entity_id in _claims(rest) or entity_id in reserved or claimed_elsewhere
                 except (AttributeError,RuntimeError,ValueError,TypeError):
                     in_use=True
                 if in_use:
@@ -496,15 +500,15 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 else:
                     updated=dict(entry.options)
                     updated.pop(CONF_CLIMATE,None)
-                    updated.pop("primary_step_c",None)
+                    # Explicit None also overrides a fallback in legacy entry data.
+                    updated["primary_step_c"]=None
                     # These acknowledgements were made for the old equipment.
                     for key in ("dependency_review_confirmed","migration_review_confirmed",
                                 "manual_override_verified","shared_heat_verified","calibration_verified",
                                 "valve_verified","maintenance_verified","compatibility_verified",
                                 "space_heating_off_safe","backup_heat_approved","backup_cool_approved",
                                 "transfer_interlock_verified","profile_script_verified"):
-                        if key in updated:
-                            updated[key]=False
+                        updated[key]=False
                     self.hass.config_entries.async_update_entry(entry,
                         data={**entry.data,CONF_CLIMATE:entity_id},options=updated,unique_id=entity_id)
                     return self.async_abort(reason="primary_updated")
