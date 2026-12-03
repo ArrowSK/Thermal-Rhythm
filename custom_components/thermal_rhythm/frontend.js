@@ -125,7 +125,7 @@ class ThermalRhythmPanel extends HTMLElement{
     this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.timelineNote=result.timeline_note||"";this.previewWarnings=result.warnings||[];
     const graph=this.shadowRoot.querySelector(".curve-plot"),focused=this.shadowRoot.activeElement?.getAttribute("data-anchor");if(graph){graph.replaceChildren(this.curvePlot());if(focused)graph.querySelector(`[data-anchor="${focused}"]`)?.focus()}
     const details=this.shadowRoot.querySelector(".curve-alarm-details");if(details)details.textContent=[this.previewDate,this.alarmDescription,this.timelineNote].filter(Boolean).join(" · ");
-    const status=this.shadowRoot.querySelector(".curve-preview-status");if(status)status.textContent=this.previewWarnings.length?this.previewWarnings.join(" ")+" Adjust the schedule before saving.":"Preview updated. Changes are not saved.";
+    const status=this.shadowRoot.querySelector(".curve-preview-status");if(status)status.textContent=this.previewWarnings.length?this.previewWarnings.join(" ")+" You can save for monitoring; automatic control may be blocked.":"Preview updated. Changes are not saved.";
    }catch(e){
     if(generation!==this.previewGeneration||entry!==this.selected||!this.draft)return;
     this.points=[];this.alarmPoints=[];const graph=this.shadowRoot.querySelector(".curve-plot");if(graph)graph.replaceChildren(this.curvePlot());
@@ -142,7 +142,7 @@ class ThermalRhythmPanel extends HTMLElement{
    this.original=structuredClone(result.settings||draft);
    this.draft=structuredClone(this.original);
    this.error="";
-   this.saveMessage="Schedule saved. Automatic control remains in monitoring mode.";
+   this.saveMessage="Schedule saved. Automatic control remains in monitoring mode."+(result.warnings?.length?" Automatic control may be blocked where the configured separation is not met: "+result.warnings.join(" "):"");
    this.render();
   }else{this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.timelineNote=result.timeline_note||"";this.previewWarnings=result.warnings||[];this.saveMessage=this.previewWarnings.join(" ");this.error="";this.render()}
  }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved: "+this.error+" Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}

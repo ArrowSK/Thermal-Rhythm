@@ -620,6 +620,33 @@ async def test_additional_curve_point_survives_zone_reload_in_monitoring(hass:Ho
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_seasonal_schedules_can_overlap_in_monitoring_without_arming(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.ac"],"hvac_deadband_c":2})
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id})
+    initial=await client.receive_json()
+    assert initial["success"]
+    patch={"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":20,
+           "sleep_temperature_c":21,"cool_sleep_c":20}
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,
+        "original":initial["result"]["settings"],"patch":patch})
+    saved=await client.receive_json()
+    assert saved["success"],saved
+    assert saved["result"]["warnings"]
+    await hass.async_block_till_done()
+    assert e.options["reference_temperature_c"]==23 and e.options["cool_comfort_c"]==20
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.options["reference_temperature_c"]==23
+    assert e.runtime_data.options["cool_comfort_c"]==20
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_curve_and_other_settings_survive_options_update_and_reload(hass:HomeAssistant):
     source(hass)
     e=entry(hass)

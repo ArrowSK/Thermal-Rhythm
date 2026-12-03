@@ -112,16 +112,19 @@ def save_curve(hass,connection,msg):
         connection.send_error(msg["id"],"observe_required","Switch to Observe Mode before editing")
         return
     try:
-        current=validate_curve(z.options,{})
+        # A monitoring schedule may be saved even when it cannot yet be used
+        # for simultaneous control. Keep the active coordinator's deadband gate.
+        current=validate_curve(z.options,{},preview_warnings=[])
         if msg["original"]!=current:
             connection.send_error(msg["id"],"stale","Settings changed; reload the editor")
             return
-        patch=validate_curve(z.options,msg["patch"])
+        warnings=[]
+        patch=validate_curve(z.options,msg["patch"],preview_warnings=warnings)
     except (ValueError,TypeError,KeyError) as err:
         connection.send_error(msg["id"],"invalid_curve",str(err))
         return
     hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":"observe"})
-    connection.send_result(msg["id"],{"saved":True,"settings":patch})
+    connection.send_result(msg["id"],{"saved":True,"settings":patch,"warnings":warnings})
 
 @websocket_api.websocket_command({"type":"thermal_rhythm/resume_adaptive",vol.Required("entry_id"):str})
 @websocket_api.require_admin

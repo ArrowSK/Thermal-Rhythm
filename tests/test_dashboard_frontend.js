@@ -68,6 +68,14 @@ test("saving retains the schedule and confirms success",async()=>{
  assert.equal(panel.original.reference_temperature_c,22);
  assert.match(panel.saveMessage,/Schedule saved/);
 });
+test("saved seasonal schedule retains the combined-control warning",async()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();
+ panel.selected="one";panel.draft={reference_temperature_c:23};panel.original={reference_temperature_c:22};
+ panel.render=()=>{};panel._hass={callWS:async()=>({saved:true,settings:{reference_temperature_c:23},warnings:["Combined mode needs a wider gap."]})};
+ await panel.submitCurve(true);
+ assert.match(panel.saveMessage,/Schedule saved/);
+ assert.match(panel.saveMessage,/Combined mode needs a wider gap/);
+});
 test("failed save retains the original schedule and reports the error",async()=>{
  const panel=new (components.get("thermal-rhythm-panel"))();
  panel.selected="one";panel.draft={reference_temperature_c:22};panel.original={reference_temperature_c:21};

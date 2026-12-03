@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
-from .coordination import Changeover, Equipment, demand, scope_devices
+from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles
 from .engine import finite_number
 from .heating import same
 from .resilience import backup_devices, essential_target
@@ -218,6 +218,8 @@ class CoordinatedScope:
         cool_enabled="cool" in roles and allow_cool
         lower=o["protected_min_c"] if o["pet_guard"] else 5
         upper=o["protected_max_c"] if o["pet_guard"] else 40
+        heat_enabled,cool_enabled=seasonal_roles(season,monitor.temperature_c,lower,upper,
+            heat_enabled=heat_enabled,cool_enabled=cool_enabled,protection=o["pet_guard"])
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
         manual=self.zone.manual

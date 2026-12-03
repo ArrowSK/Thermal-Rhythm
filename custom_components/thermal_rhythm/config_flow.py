@@ -770,15 +770,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                         errors["profile_script_verified"]="verify_script"
                 except (ValueError,TypeError):
                     errors["equipment_mode"]="invalid_scope"
-                if mode in ("combined","reversible"):
-                    separation=user_input["hvac_deadband_c"]
-                    lo,hi=user_input["protected_min_c"],user_input["protected_max_c"]
-                    bound=lambda v: min(hi,max(lo,v)) if user_input["pet_guard"] else v
-                    pairs=[(c,user_input["cool_comfort_c"]),(e,user_input["cool_eco_c"])]
-                    if user_input["rhythm_enabled"]:
-                        pairs.append((user_input["sleep_temperature_c"],user_input["cool_sleep_c"]))
-                    if any(bound(cool)-bound(heat)<separation-1e-8 for heat,cool in pairs):
-                        errors["hvac_deadband_c"]="invalid_deadband"
+                # Schedules are independent across seasons. When both roles
+                # are enabled the coordinator checks the actual rounded targets
+                # at arm time and on each evaluation; an unsafe band cannot run.
             elif user_input.get("additional_heating_entities") or user_input.get("additional_cooling_entities"):
                 errors["equipment_mode"]="invalid_scope"
             if user_input["shared_heat_room_entities"]:

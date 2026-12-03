@@ -6,6 +6,21 @@ from .heating import same
 
 ROLES = ("heat","cool")
 
+def seasonal_roles(season,indoor,lower,upper,*,heat_enabled,cool_enabled,protection):
+    """Prefer the season's role; allow the other only for a protection breach."""
+    if not (heat_enabled and cool_enabled):
+        return heat_enabled,cool_enabled
+    temp,minimum,maximum=map(finite_number,(indoor,lower,upper))
+    if season=="winter" and cool_enabled:
+        if protection and temp is not None and maximum is not None and temp>maximum:
+            return False,True
+        return heat_enabled,False
+    if season=="summer" and heat_enabled:
+        if protection and temp is not None and minimum is not None and temp<minimum:
+            return True,False
+        return False,cool_enabled
+    return heat_enabled,cool_enabled
+
 def scope_devices(options):
     """One declared thermal scope, not an independent controller per device."""
     source = options.get("climate_entity")
