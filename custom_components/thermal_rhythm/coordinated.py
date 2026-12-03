@@ -152,7 +152,7 @@ class CoordinatedScope:
             bed=parse_anchor(self.zone._state(o["bed_entity"])) if o.get("bed_entity") else None
             return smooth_target(dt_util.now(),o["cool_comfort_c"],o["cool_sleep_c"],
                 time.fromisoformat(o["wake_time"]),time.fromisoformat(o["bed_time"]),
-                o["rise_minutes"],o["fall_minutes"],wake,bed,cooling=True)
+                o["rise_minutes"],o["fall_minutes"],wake,bed,cooling=True,extra_points=o["curve_points"])
         except (ValueError,TypeError,OverflowError):
             return None
 

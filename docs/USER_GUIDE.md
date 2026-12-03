@@ -15,6 +15,10 @@ Open **Climate Control** in the Home Assistant sidebar or Companion App. The adm
 
 For a shorter setup, open **All integration settings**, select the zone's configuration and choose **Start here — essentials**. Choose the equipment and sensors, comfort temperatures, household presence and optional pet limits. Other settings remain under **More settings**. Saving reloads the zone and may pause automatic control; it does not arm equipment.
 
+## Add temperatures during the day
+
+On Overview, open the daily schedule and select **Add schedule point**. Choose the time, heating and cooling temperatures, and the number of minutes over which the curve should approach them. You can add up to 12 points alongside wake and bedtime, and drag their handles or use the arrow keys. The graph is a preview until you save it. Points cannot overlap another transition, and heating and cooling must remain sufficiently separated. Presence, protection, weekly rules and configured dynamic helpers can change the actual recommendation. Editing and saving requires Monitoring mode.
+
 ## I feel too cold or too warm
 
 The Overview climate card displays heating and cooling together. Its adjustment buttons appear only where guarded temporary target entities exist; they remain unavailable while monitoring or when the corresponding control is not eligible. In a simple active, verified heating-only zone, use the temperature dial on Overview. In a coordinated heating or cooling zone, use **Temporary heating target** or **Temporary cooling target** where available. These request a temperature, not an appliance mode. The system can wait for safe conditions before applying it. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
