@@ -70,7 +70,7 @@ async def async_refresh_dashboard(hass):
             if old_resource is None or not old_resource.get("id"):
                 _LOGGER.warning("Climate Control resource is missing; dashboard refresh was skipped")
                 return
-            await data.resources.async_update_item(old_resource["id"], {"url": PATH, "type": "module"})
+            await data.resources.async_update_item(old_resource["id"], {"url": PATH})
 
         entries = [entry for entry in hass.config_entries.async_entries(DOMAIN)
                    if entry.disabled_by is None]
