@@ -1,9 +1,15 @@
 """Fault timing, authorization and essential temperature constraints."""
 import unittest
 from custom_components.thermal_rhythm.resilience import (
-    Health,HealthTracker,UnservedHeatWatch,UnverifiedHeatAttempt,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
+    Health,HealthTracker,UnservedHeatWatch,UnverifiedHeatAttempt,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence,backup_heat_observation)
 
 class HealthTests(unittest.TestCase):
+    def test_backup_observation_distinguishes_feedback_confidence(self):
+        self.assertEqual(backup_heat_observation(activity_configured=False,activity=None,outlet_evidence="warm_air_suggested"),"warm_air_suggested")
+        self.assertEqual(backup_heat_observation(activity_configured=False,activity=None,outlet_evidence="inconclusive"),"unconfirmed")
+        self.assertEqual(backup_heat_observation(activity_configured=True,activity=True,outlet_evidence="inconclusive"),"independent_activity")
+        self.assertEqual(backup_heat_observation(activity_configured=True,activity=False,outlet_evidence="warm_air_suggested"),"conflicting_evidence")
+        self.assertEqual(backup_heat_observation(activity_configured=True,activity=None,outlet_evidence="warm_air_suggested"),"activity_unknown")
     def test_ir_attempt_requires_permission_and_durable_record(self):
         state=UnverifiedHeatAttempt()
         good=dict(opted_in=True,armed=True,master_enabled=True,valid_temperature=True,

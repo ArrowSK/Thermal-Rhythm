@@ -22,6 +22,20 @@ def outlet_heat_evidence(outlet_c,room_c,*,outlet_report,room_report,now,max_age
         return "unavailable"
     return "warm_air_suggested" if outlet-room>=delta else "inconclusive"
 
+def backup_heat_observation(*, activity_configured, activity, outlet_evidence):
+    """Describe confidence without upgrading an IR state or warm air to proof."""
+    if activity_configured is True:
+        if activity is True:
+            return "independent_activity"
+        if activity is False:
+            return "conflicting_evidence" if outlet_evidence=="warm_air_suggested" else "independent_inactive"
+        return "activity_unknown"
+    if activity_configured is not False:
+        return "unknown"
+    if outlet_evidence=="warm_air_suggested":
+        return "warm_air_suggested"
+    return "unconfirmed"
+
 def backup_devices(options):
     result={}
     for role in ("heat","cool"):
