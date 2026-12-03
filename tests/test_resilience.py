@@ -1,9 +1,34 @@
 """Fault timing, authorization and essential temperature constraints."""
 import unittest
 from custom_components.thermal_rhythm.resilience import (
-    Health,HealthTracker,UnservedHeatWatch,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
+    Health,HealthTracker,UnservedHeatWatch,UnverifiedHeatAttempt,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
 
 class HealthTests(unittest.TestCase):
+    def test_ir_attempt_requires_permission_and_durable_record(self):
+        state=UnverifiedHeatAttempt()
+        good=dict(opted_in=True,armed=True,master_enabled=True,valid_temperature=True,
+            sustained_cold=True,supported=True,exclusive_owner=True,load_verified=True,
+            reported_mode="off",dwell_seconds=300)
+        self.assertEqual(state.next_action(0,**good),"persist_attempt_before_heat")
+        for key in ("opted_in","armed","master_enabled","valid_temperature","sustained_cold","supported","exclusive_owner","load_verified"):
+            self.assertEqual(state.next_action(0,**{**good,key:False}),"not_permitted")
+        self.assertTrue(state.record_heat())
+        self.assertEqual(state.next_action(1,**good),"already_attempted")
+        self.assertEqual(UnverifiedHeatAttempt(attempt_recorded=True).next_action(20,**good),"already_attempted")
+
+    def test_ir_transition_waits_after_off_attempt_without_claiming_physical_feedback(self):
+        state=UnverifiedHeatAttempt()
+        good=dict(opted_in=True,armed=True,master_enabled=True,valid_temperature=True,
+            sustained_cold=True,supported=True,exclusive_owner=True,load_verified=True,
+            reported_mode="cool",dwell_seconds=300)
+        self.assertEqual(state.next_action(0,**good),"persist_attempt_before_off")
+        self.assertTrue(state.record_stop(0))
+        self.assertEqual(state.next_action(299,**good),"waiting_after_off_attempt")
+        self.assertEqual(state.next_action(300,**good),"send_heat_once")
+        self.assertTrue(state.record_heat())
+        self.assertEqual(state.next_action(301,**good),"already_attempted")
+        self.assertEqual(state.next_action(301,**{**good,"reported_mode":"unavailable"}),"equipment_unavailable")
+
     def test_sustained_cold_requires_fresh_independent_observations(self):
         watch=UnservedHeatWatch()
         self.assertEqual(watch.update(0,18,100,19,600,source="primary"),"waiting")

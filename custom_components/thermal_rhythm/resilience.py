@@ -86,6 +86,53 @@ class UnservedHeatWatch:
         return "waiting"
 
 @dataclass
+class UnverifiedHeatAttempt:
+    """Plan one opt-in IR heating attempt; reported mode is not physical proof.
+
+    The adapter must persist ``attempt_recorded`` before sending either command.
+    This object never sends commands and cannot establish actual equipment state.
+    After restart a persisted record suppresses a blind repeat.
+    """
+    attempt_recorded: bool = False
+    stop_requested_at: float | None = None
+
+    def next_action(self, now, *, opted_in, armed, master_enabled, valid_temperature,
+                    sustained_cold, supported, exclusive_owner, load_verified,
+                    reported_mode, dwell_seconds):
+        now,dwell=map(finite_number,(now,dwell_seconds))
+        if now is None or dwell is None or dwell<0:
+            return "inputs_unknown"
+        if not all(x is True for x in (opted_in,armed,master_enabled,valid_temperature,
+                                        sustained_cold,supported,exclusive_owner,load_verified)):
+            return "not_permitted"
+        if reported_mode not in ("off","heat","cool","dry","fan_only"):
+            return "equipment_unavailable"
+        if self.attempt_recorded:
+            if self.stop_requested_at is None:
+                return "already_attempted"
+            if now<self.stop_requested_at or now-self.stop_requested_at<dwell:
+                return "waiting_after_off_attempt"
+            return "send_heat_once"
+        return "persist_attempt_before_off" if reported_mode not in ("off","heat") else "persist_attempt_before_heat"
+
+    def record_stop(self,now):
+        now=finite_number(now)
+        if self.attempt_recorded or now is None:
+            return False
+        self.attempt_recorded=True
+        self.stop_requested_at=now
+        return True
+
+    def record_heat(self):
+        if not self.attempt_recorded:
+            self.attempt_recorded=True
+            return True
+        if self.stop_requested_at is not None:
+            self.stop_requested_at=None
+            return True
+        return False
+
+@dataclass
 class HealthTracker:
     """Thermal deficit without activity is evidence, not proof of isolation."""
     started: dict = field(default_factory=dict)
