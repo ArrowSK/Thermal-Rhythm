@@ -568,7 +568,7 @@ class ZoneController:
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):
             from .resilience import outlet_heat_evidence
-            max_age=self.options["sensor_max_age_minutes"]*60
+            max_age=self.options["activity_max_age_minutes"]*60
             outlet,outlet_time=self._temperature_report(self.options["backup_outlet_temperature_entity"],max_age)
             room,room_time=self._temperature_report(self.options.get("room_temperature_entity"),max_age)
             outlet_evidence=outlet_heat_evidence(outlet,room,outlet_report=outlet_time,room_report=room_time,
