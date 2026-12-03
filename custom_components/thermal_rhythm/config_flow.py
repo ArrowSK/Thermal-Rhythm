@@ -471,7 +471,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             zone=getattr(entry,"runtime_data",None)
             if self._primary_baseline!=(dict(entry.data),dict(entry.options),entry.unique_id):
                 errors["base"]="primary_changed"
-            elif values["control_mode"]!="observe" or zone is None or zone.closed or zone.active_guard.armed or zone.circulation.armed:
+            elif values["control_mode"]!="observe" or zone is None or zone.closed or not zone.configuration_current or zone.active_guard.armed or zone.circulation.armed:
                 errors["base"]="primary_monitoring_required"
             elif not entity_id.startswith("climate.") or state is None:
                 errors[CONF_CLIMATE]="invalid_primary"
@@ -507,7 +507,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                                 "manual_override_verified","shared_heat_verified","calibration_verified",
                                 "valve_verified","maintenance_verified","compatibility_verified",
                                 "space_heating_off_safe","backup_heat_approved","backup_cool_approved",
-                                "transfer_interlock_verified","profile_script_verified"):
+                                "transfer_interlock_verified","profile_script_verified","fan_verified"):
                         updated[key]=False
                     self.hass.config_entries.async_update_entry(entry,
                         data={**entry.data,CONF_CLIMATE:entity_id},options=updated,unique_id=entity_id)

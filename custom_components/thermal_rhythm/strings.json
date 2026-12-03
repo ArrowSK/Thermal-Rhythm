@@ -1032,7 +1032,7 @@
       },
       "primary_device": {
         "title": "Change the main thermostat or boiler",
-        "description": "This changes the primary climate device for this zone while preserving the zone and its entities. The zone must be monitoring only. The previous device increment and equipment verification confirmations are cleared; review the new device before enabling control. This does not change or turn off either appliance. Roll back any pending import before changing the device.",
+        "description": "This changes the primary climate device for this zone while preserving the zone and its entities. The zone must be monitoring only. The previous device increment and equipment verification confirmations are cleared; review the new device before enabling control. This does not change or turn off either appliance. A saved import rollback snapshot blocks replacement so it is not lost; a separate zone is another option.",
         "data": {
           "climate_entity": "New main thermostat, boiler or climate device",
           "confirm": "I understand that the zone will use this device and its previous equipment confirmations will be cleared"
@@ -1107,7 +1107,7 @@
       "invalid_primary": "Choose an existing climate device.",
       "primary_unchanged": "Choose a different main device.",
       "primary_confirmation_required": "Confirm the change before continuing.",
-      "primary_import_snapshot": "Roll back the pending import before changing the main device.",
+      "primary_import_snapshot": "A saved import rollback snapshot is tied to this zone. To preserve it, add a separate zone for the new device.",
       "primary_in_use": "This device is already used by this zone or another Thermal Rhythm zone."
     },
     "abort": {

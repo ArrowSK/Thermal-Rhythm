@@ -52,3 +52,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         platforms.append(Platform.SWITCH)
 
     return await hass.config_entries.async_unload_platforms(entry, platforms)
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove only this deleted zone's integration-owned private state."""
+    from homeassistant.helpers.storage import Store
+    for kind in ("manual","maintenance","incidents"):
+        await Store(hass,1,f"thermal_rhythm.{kind}.{entry.entry_id}").async_remove()

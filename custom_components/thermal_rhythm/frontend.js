@@ -45,7 +45,7 @@ function nextPointTime(draft){
  return null;
 }
 function plot(points,editor){
- const svg=S("svg",{viewBox:"0 0 660 240",role:"img","aria-label":"Daily target temperatures; orange heating and blue cooling, with the space between them shaded"});
+ const svg=S("svg",{viewBox:"0 0 660 240",role:editor?"group":"img","aria-label":"Daily target temperatures; orange heating and blue cooling, with the space between them shaded"});
  const vals=points.flatMap(p=>[p.heat,p.cool]).filter(Number.isFinite);
  if(editor)for(const item of editor.anchors)if(Number.isFinite(item.value))vals.push(item.value);
  if(!vals.length)return svg;
@@ -105,7 +105,7 @@ class ThermalRhythmPanel extends HTMLElement{
   return plot(this.points||[],editor)
  }
  queueCurvePreview(){
-  clearTimeout(this.previewTimer);this.saveMessage="";const generation=++this.previewGeneration;
+  clearTimeout(this.previewTimer);if(this.saveMessage?.startsWith("Schedule was not saved")){this.error="";this.shadowRoot.querySelector(".curve-save-error")?.remove()}this.saveMessage="";const generation=++this.previewGeneration;
   this.previewTimer=setTimeout(async()=>{
    if(!this.draft||!this.isConnected)return;
    const entry=this.selected, weekday=this.weekday, patch=structuredClone(this.draft);
@@ -280,7 +280,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const main=E("main");root.append(main);main.append(E("h1","Climate settings"),E("p","Review your climate setup and schedule.","muted"));
   main.append(explanation("How does Thermal Rhythm work?","Thermal Rhythm follows your selected temperature schedule and can account for presence and pet protection. In monitoring mode it makes recommendations but does not control your appliances. The main switch allows armed zones to make automatic changes; it does not arm a zone or switch off the boiler or air conditioner."));
   main.append(explanation("Why do some settings ask for verification?","These confirmations apply only to the advanced feature beside them, such as backup equipment, direct valve control or a shared boiler. They record that you checked the equipment and its safeguards; they do not perform the check for you. Leave them off when you do not use that feature or cannot verify it. Open All integration settings to configure the feature."));
-  if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
+  if(this.error){const alert=E("p",this.error,this.saveMessage?.startsWith("Schedule was not saved")?"curve-save-error":undefined);alert.setAttribute("role","alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.refresh()};actions.append(refresh);
   const config=E("a","All integration settings");config.href="/config/integrations/integration/thermal_rhythm";actions.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);main.append(actions);
   const chooser=E("label","Zone");const select=E("select");for(const z of this.zones){const opt=E("option",z.title+" · "+z.mode);opt.value=z.id;opt.selected=z.id===this.selected;select.append(opt)}select.onchange=()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.selected=select.value;this.draft=null;this.error="";this.render()};chooser.append(select);main.append(chooser);
@@ -327,7 +327,7 @@ class ThermalRhythmScheduleCard extends ThermalRhythmPanel {
    main.append(E("p","An administrator can edit the daily schedule in Climate settings.","muted"));
    return;
   }
-  if(this.error){const alert=E("p",this.error);alert.setAttribute("role","alert");main.append(alert)}
+  if(this.error){const alert=E("p",this.error,this.saveMessage?.startsWith("Schedule was not saved")?"curve-save-error":undefined);alert.setAttribute("role","alert");main.append(alert)}
   const zone=this.zones.find(item=>item.id===this.selected);
   if(!zone){main.append(E("p","Loading schedule…","muted"));return}
   if(this.zones.length>1){

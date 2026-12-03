@@ -22,6 +22,10 @@ Open the Thermal Rhythm administrator panel, select the zone and check its recom
 
 Choose Create / open Climate Control dashboard. This creates a native dashboard using existing entity IDs. It does not replace your other dashboards. The integration can refresh views it recognizes as generated and unmodified; customized views are preserved and may need a manual review when zones or entities change.
 
+## Removing a zone
+
+Remove the zone's Thermal Rhythm entry from **Settings → Devices & services**. The integration removes that zone's own saved manual-hold, maintenance and incident state; other zones' state is retained. Home Assistant manages the zone's entities and Recorder history. The integration does not delete your climate devices, external automations, the Climate Control dashboard or shared dashboard resources. Review those separately if you no longer need them, because they may contain your customizations.
+
 ## 4. Optional features, one at a time
 
 In the integration's options, choose a focused section. Use Comfort & daily rhythm for temperature settings and verified manual holds; Household & presence for people; Protection & ventilation for Pet Guard and windows; Intelligent notifications for existing destinations. The settings guide explains the remaining advanced sections.

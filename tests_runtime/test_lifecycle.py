@@ -47,6 +47,24 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+async def test_removing_zone_cleans_only_its_private_state(hass:HomeAssistant):
+    from homeassistant.helpers.storage import Store
+    source(hass)
+    source(hass,"climate.second")
+    removed=entry(hass)
+    retained=entry(hass,"climate.second")
+    await setup_zone(hass,removed)
+    for kind in ("manual","maintenance","incidents"):
+        await Store(hass,1,f"thermal_rhythm.{kind}.{removed.entry_id}").async_save({"test":kind})
+        await Store(hass,1,f"thermal_rhythm.{kind}.{retained.entry_id}").async_save({"test":kind})
+    await hass.config_entries.async_remove(removed.entry_id)
+    await hass.async_block_till_done()
+    for kind in ("manual","maintenance","incidents"):
+        assert await Store(hass,1,f"thermal_rhythm.{kind}.{removed.entry_id}").async_load() is None
+        assert await Store(hass,1,f"thermal_rhythm.{kind}.{retained.entry_id}").async_load()=={"test":kind}
+    assert retained.state is ConfigEntryState.LOADED
+    assert await hass.config_entries.async_unload(retained.entry_id)
+
 async def test_master_native_switch_pause_and_reload(hass:HomeAssistant):
     source(hass)
     e=entry(hass,mode="standalone")
