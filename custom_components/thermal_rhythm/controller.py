@@ -156,17 +156,20 @@ class ZoneController:
         now=monotonic()
         home,windows,party,force_eco=self.inputs.evaluate(now,windows)
         comfort,eco=self.inputs.comfort_eco()
+        input_comfort,input_eco=comfort,eco
         comfort,eco=adjusted_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
         self.input_issues=[]
         for value,label,key,fallback in (
-            (comfort,"Comfort temperature","comfort_temperature_entity","comfort_fallback_entity"),
-            (eco,"Eco temperature","eco_temperature_entity","eco_fallback_entity"),
+            (input_comfort,"Comfort temperature","comfort_temperature_entity","comfort_fallback_entity"),
+            (input_eco,"Eco temperature","eco_temperature_entity","eco_fallback_entity"),
         ):
             if value is None:
                 entities=[o.get(key)]
                 if o.get("dynamic_fallback"):
                     entities.append(o.get(fallback))
                 self.input_issues.append({"input":label,"entities":[entity for entity in entities if entity]})
+        if (comfort is None or eco is None) and not self.input_issues:
+            self.input_issues.append({"input":"Comfort and Eco temperatures or weekly adjustments are inconsistent","entities":[]})
         for value,label,key in ((party,"Comfort override","party_entities"),(force_eco,"Eco override","force_eco_entities")):
             if value is None:
                 self.input_issues.append({"input":label,"entities":[entity for entity in o[key] if self.inputs.boolean(entity) is None]})
