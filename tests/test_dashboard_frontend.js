@@ -180,3 +180,11 @@ test("schedule exposes the mobile chart scrolling hint",()=>{
  const content=all(panel.renderRhythm(panel.zones[0])).map(e=>e.textContent).filter(Boolean).join(" ");
  assert.match(content,/Swipe sideways to see the full schedule chart/);
 });
+
+test("a selected preview date is sent without a weekday",async()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();const calls=[];
+ panel.selected="one";panel.draft={reference_temperature_c:22};panel.previewDateChoice="2027-01-15";
+ panel._hass={callWS:async message=>{calls.push(message);return {points:[],preview_date:"2027-01-15"}}};
+ panel.queueCurvePreview();await new Promise(resolve=>setTimeout(resolve,400));
+ assert.equal(calls.length,1);assert.equal(calls[0].date,"2027-01-15");assert.equal("weekday" in calls[0],false);
+});

@@ -357,6 +357,23 @@ async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,
     assert hass.states.get("climate.test").attributes["temperature"]==22
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_curve_editor_specific_date_and_invalid_dates(hass:HomeAssistant,hass_ws_client):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"2027-01-15"})
+    result=await client.receive_json()
+    assert result["success"] and result["result"]["preview_date"]=="2027-01-15"
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"2027-01-15","weekday":4})
+    conflict=await client.receive_json()
+    assert not conflict["success"]
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"9999-12-31"})
+    invalid=await client.receive_json()
+    assert not invalid["success"]
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_additional_curve_point_survives_zone_reload_in_monitoring(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass)

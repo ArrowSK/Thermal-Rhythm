@@ -1,6 +1,6 @@
 """Local admin-only panel API. No device services exposed here."""
 from pathlib import Path
-from datetime import timedelta
+from datetime import date,timedelta
 import probatio as vol
 from homeassistant.components import websocket_api,frontend
 from homeassistant.exceptions import HomeAssistantError
@@ -50,7 +50,7 @@ def zones(hass,connection,msg):
                 ("wake_entity","bed_entity","comfort_temperature_entity","eco_temperature_entity","schedule_entity","schedule_entities"))})
     connection.send_result(msg["id"],result)
 
-@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict,vol.Optional("weekday"):int})
+@websocket_api.websocket_command({"type":"thermal_rhythm/curve",vol.Required("entry_id"):str,vol.Optional("patch"):dict,vol.Optional("weekday"):int,vol.Optional("date"):str})
 @websocket_api.require_admin
 def curve(hass,connection,msg):
     z=_zone(hass,msg["entry_id"])
@@ -60,7 +60,13 @@ def curve(hass,connection,msg):
     try:
         local_now=dt_util.now()
         day=local_now.date()
-        if "weekday" in msg:
+        if "date" in msg:
+            if "weekday" in msg:
+                raise ValueError("Choose a date or a weekday")
+            day=date.fromisoformat(msg["date"])
+            if day.isoformat()!=msg["date"] or not 2000<=day.year<=2100:
+                raise ValueError("Invalid preview date")
+        elif "weekday" in msg:
             weekday=msg["weekday"]
             if type(weekday) is not int or not 0<=weekday<=6:
                 raise ValueError("Invalid weekday")
