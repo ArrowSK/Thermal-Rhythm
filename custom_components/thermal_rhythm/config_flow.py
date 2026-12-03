@@ -89,6 +89,9 @@ def _options_schema(values,hass=None):
     for key,lo,hi in (("calibration_interval_minutes",5,120),("valve_interval_minutes",2,120),("maintenance_duration_minutes",1,15),("maintenance_weekday",0,6)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(int),vol.Range(min=lo,max=hi))
     fields[vol.Required("force_max_temperature_c",default=values["force_max_temperature_c"])]=_temperature()
+    fields[vol.Required("backup_outlet_delta_c",default=values["backup_outlet_delta_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0.1,max=30))
+    key="backup_outlet_temperature_entity"
+    fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["sensor"])
     for key in ("compatibility_verified","season_invert","dynamic_fallback","migration_review_confirmed"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     fields[vol.Optional("weekly_adjustments_text",default=json.dumps(values["weekly_adjustments"],ensure_ascii=False))]=selector.TextSelector(selector.TextSelectorConfig(multiline=True))
@@ -296,6 +299,8 @@ SETTINGS_GROUPS = {
         "backup_cool_entity",
         "backup_heat_target_c",
         "backup_cool_target_c",
+        "backup_outlet_temperature_entity",
+        "backup_outlet_delta_c",
         "backup_heat_approved",
         "backup_cool_approved",
         "transfer_interlock_verified",
@@ -681,6 +686,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 outdoor = self.hass.states.get(user_input["outdoor_temperature_entity"])
                 if outdoor is None or outdoor.attributes.get("device_class") != "temperature" or user_input["outdoor_temperature_entity"] == user_input.get("room_temperature_entity"):
                     errors["outdoor_temperature_entity"] = "invalid_outdoor"
+            if user_input.get("backup_outlet_temperature_entity"):
+                outlet=self.hass.states.get(user_input["backup_outlet_temperature_entity"])
+                if (outlet is None or outlet.attributes.get("device_class")!="temperature"
+                        or not user_input.get("room_temperature_entity")
+                        or user_input["backup_outlet_temperature_entity"]==user_input.get("room_temperature_entity")):
+                    errors["backup_outlet_temperature_entity"]="invalid_outlet_sensor"
             if user_input.get("cooling_peer_entity") == entry.data[CONF_CLIMATE]:
                 errors["cooling_peer_entity"] = "same_climate"
             mode=user_input["equipment_mode"]

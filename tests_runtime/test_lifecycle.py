@@ -54,6 +54,25 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+async def test_outlet_temperature_diagnostic_never_arms_zone(hass:HomeAssistant):
+    source(hass)
+    attrs={"device_class":"temperature","unit_of_measurement":"°C"}
+    hass.states.async_set("sensor.room","20",attrs)
+    hass.states.async_set("sensor.outlet","24",attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,
+        "room_temperature_entity":"sensor.room","backup_outlet_temperature_entity":"sensor.outlet",
+        "backup_outlet_delta_c":3})
+    await setup_zone(hass,e)
+    health=entity(hass,e,"sensor","equipment_health")
+    assert hass.states.get(health).attributes["backup_outlet_heat_evidence"]=="warm_air_suggested"
+    assert not e.runtime_data.active_guard.armed
+    hass.states.async_set("sensor.outlet","unavailable",attrs)
+    await hass.async_block_till_done()
+    assert hass.states.get(health).attributes["backup_outlet_heat_evidence"]=="unavailable"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_diagnostics_omits_household_identifiers_and_values(hass:HomeAssistant):
     import json
     from custom_components.thermal_rhythm.diagnostics import async_get_config_entry_diagnostics

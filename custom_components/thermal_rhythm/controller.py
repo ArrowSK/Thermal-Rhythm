@@ -565,8 +565,16 @@ class ZoneController:
         self.attrs.update(await self.circulation.evaluate(plan,self.monitor,now))
         phase=self.attrs.get("failover_phase","normal")
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
+        outlet_evidence="not_configured"
+        if self.options.get("backup_outlet_temperature_entity"):
+            from .resilience import outlet_heat_evidence
+            max_age=self.options["sensor_max_age_minutes"]*60
+            outlet,outlet_time=self._temperature_report(self.options["backup_outlet_temperature_entity"],max_age)
+            room,room_time=self._temperature_report(self.options.get("room_temperature_entity"),max_age)
+            outlet_evidence=outlet_heat_evidence(outlet,room,outlet_report=outlet_time,room_report=room_time,
+                now=dt_util.utcnow().timestamp(),max_age=max_age,minimum_delta=self.options["backup_outlet_delta_c"])
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
-            "resilience_severity":severity,"resilience_reason":reason})
+            "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence})
         self.attrs["master_enabled"]=self.master_enabled
         self.incidents.submit(self.attrs,self.monitor)
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:

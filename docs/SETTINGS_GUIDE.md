@@ -201,6 +201,8 @@ Notify-only is default. Any active backup requires approved unattended equipment
 | I verified backup cooling is approved for unattended operation | Off |
 | I verified an independent hardware interlock isolates primaries or backups and prevents uncontrolled simultaneous loads | Off |
 | Independent backup heating activity (on = active) | Not selected |
+| Optional warm-air temperature sensor (diagnostic only) | Not selected; indication only, not proof of operation or shutdown |
+| Warm-air indication threshold above room (°C) | 3 °C example; validate for the installation |
 | Independent backup cooling activity (on = active) | Not selected |
 | Primary heating fault/lockout (on = fault) | Not selected |
 | Primary cooling fault (on = fault) | Not selected |
