@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.12 — Schedule save repair
+
+- Fix schedule Preview and Save when Home Assistant assigns its own card preview property.
+- Refresh the bundled dashboard resource in place.
+
 ## 0.9.11 — Clearer climate and schedule
 
 - Accept explicit C and F helper units and identify unavailable schedule inputs without guessing device capabilities.
