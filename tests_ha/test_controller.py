@@ -392,7 +392,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_winter_suppresses_ordinary_cooling_but_allows_high_protection(self):
         c,states,call,_=self.coordinated_scope("observe")
         c.options.update(season_strategy="auto",outdoor_temperature_entity="sensor.outdoor",
-            pet_guard=True,protected_min_c=19.5,protected_max_c=27)
+            pet_guard=True,protected_min_c=19.5,protected_max_c=27,rhythm_enabled=False)
         states["sensor.outdoor"]=self.room("-2")
         states["sensor.room"]=self.room("25.5")
         await c._evaluate()
@@ -407,7 +407,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_summer_cools_normally_and_heats_only_for_low_protection(self):
         c,states,call,_=self.coordinated_scope("observe")
         c.options.update(season_strategy="auto",outdoor_temperature_entity="sensor.outdoor",
-            pet_guard=True,protected_min_c=19.5,protected_max_c=27,cool_comfort_c=20)
+            pet_guard=True,protected_min_c=19.5,protected_max_c=27,cool_comfort_c=20,rhythm_enabled=False)
         states["sensor.outdoor"]=self.room("30")
         states["sensor.room"]=self.room("22")
         await c._evaluate()
