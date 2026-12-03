@@ -29,6 +29,9 @@ class EmergencyIR:
         self.attempt=UnverifiedHeatAttempt()
         self.recovery_since=None
         self.off_baseline=None
+        self.heat_sent_at=None
+        self.heat_target=None
+        self.heat_state_seen=False
 
     async def load(self):
         try:
@@ -51,6 +54,9 @@ class EmergencyIR:
         self.attempt.stop_requested_at=None
         self.recovery_since=None
         self.off_baseline=None
+        self.heat_sent_at=None
+        self.heat_target=None
+        self.heat_state_seen=False
         self.watch=UnservedHeatWatch()
 
     def eligible(self):
@@ -111,6 +117,17 @@ class EmergencyIR:
             self.stop("emergency_conditions_unavailable")
             return
         now=monotonic()
+        if self.heat_sent_at is not None:
+            state=self.hass.states.get(self.o["backup_heat_entity"])
+            try:
+                reported=state is not None and state.state=="heat" and abs(float(state.attributes.get("temperature"))-self.heat_target)<1e-6
+            except (TypeError,ValueError):
+                reported=False
+            if reported:
+                self.heat_state_seen=True
+            elif self.heat_state_seen or now-self.heat_sent_at>=90:
+                self.stop("emergency_external_change")
+                return
         target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
         if monitor.temperature_c>=target:
             self.watch=UnservedHeatWatch()
@@ -166,6 +183,8 @@ class EmergencyIR:
                 self.stop("emergency_conditions_unavailable")
                 return
             self.status="heat_attempt_unconfirmed"
+            self.heat_sent_at=now
+            self.heat_target=choice.target
             await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target})
 
     async def command(self,service,data):

@@ -49,10 +49,31 @@ async def test_ir_attempt_is_persisted_before_each_command_and_never_blindly_ret
     assert [e[0] for e in events]==["save","off","save","heat"]
     assert events[-1][1]["temperature"]==20
     assert emergency.status=="heat_attempt_unconfirmed"
+    # This is an assumed HA state, not physical acknowledgement.
+    hass.states.async_set("climate.ac","heat",{"temperature":20,"min_temp":16,"max_temp":30,"target_temp_step":1})
     clock[0]=2400
     await emergency.evaluate(zone._monitor())
     assert len(events)==4
     assert assess({"resilience_reason":emergency.status,"resilience_severity":"critical"},zone._monitor(),zone.options)[1]=="heat_attempt_unconfirmed"
+
+
+async def test_observed_external_mode_change_after_attempt_stops_control(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    hass.services.async_register("climate","set_hvac_mode",lambda call:None)
+    hass.services.async_register("climate","set_temperature",lambda call:None)
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900; await emergency.evaluate(zone._monitor())
+    clock[0]=1200; await emergency.evaluate(zone._monitor())
+    hass.states.async_set("climate.ac","heat",{"temperature":20,"min_temp":16,"max_temp":30,"target_temp_step":1})
+    clock[0]=1210; await emergency.evaluate(zone._monitor())
+    hass.states.async_set("climate.ac","cool",{"temperature":24,"min_temp":16,"max_temp":30,"target_temp_step":1})
+    clock[0]=1220; await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="emergency_external_change"
 
 
 async def test_restart_never_rearms_or_repeats_a_recorded_attempt(hass,zone,monkeypatch):
