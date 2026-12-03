@@ -48,11 +48,11 @@ function plot(points,editor){
    const handle=S("circle",{cx:x(anchor.minute),cy:y(anchor.value),r:8,fill:"var(--card-background-color)",stroke:anchor.color,"stroke-width":3,tabindex:0,role:"slider","data-anchor":anchor.key,"aria-label":anchor.label,"aria-valuemin":5,"aria-valuemax":40,"aria-valuenow":anchor.value,"aria-valuetext":`${anchor.value} °C at ${anchor.time}`});
    handle.style.cursor="grab";handle.style.touchAction="none";
    const coordinate=event=>{const p=svg.createSVGPoint();p.x=event.clientX;p.y=event.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())};
-   let drag=null;
-   handle.addEventListener("pointerdown",event=>{if(event.button!==0)return;event.preventDefault();drag=event.pointerId;handle.setPointerCapture(drag);handle.style.cursor="grabbing"});
+   let drag=null,original=null;
+   handle.addEventListener("pointerdown",event=>{if(event.button!==0)return;event.preventDefault();drag=event.pointerId;original={minute:editor.minute(anchor),value:editor.value(anchor)};handle.setPointerCapture(drag);handle.style.cursor="grabbing"});
    handle.addEventListener("pointermove",event=>{if(drag!==event.pointerId)return;const p=coordinate(event);const minute=Math.max(0,Math.min(1439,Math.round((p.x-48)/590*1440/15)*15));const value=Math.max(5,Math.min(40,Math.round((hi-(p.y-20)/176*(hi-lo))*2)/2));editor.change(anchor,minute,value,false);handle.setAttribute("cx",x(minute));handle.setAttribute("cy",y(value));handle.setAttribute("aria-valuenow",value);handle.setAttribute("aria-valuetext",`${value} °C at ${String(Math.floor(minute/60)).padStart(2,"0")}:${String(minute%60).padStart(2,"0")}`)});
    const finish=event=>{if(drag!==event.pointerId)return;drag=null;handle.style.cursor="grab";editor.preview()};
-   handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",finish);
+   handle.addEventListener("pointerup",finish);handle.addEventListener("pointercancel",event=>{if(drag!==event.pointerId)return;editor.change(anchor,original.minute,original.value,false);finish(event)});
    handle.addEventListener("keydown",event=>{if(!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key))return;event.preventDefault();let minute=editor.minute(anchor),value=editor.value(anchor);if(event.key==="ArrowUp")value+=0.5;if(event.key==="ArrowDown")value-=0.5;if(event.key==="ArrowRight")minute+=15;if(event.key==="ArrowLeft")minute-=15;editor.change(anchor,Math.max(0,Math.min(1439,minute)),Math.max(5,Math.min(40,value)),true)});
    svg.append(handle)
   }
