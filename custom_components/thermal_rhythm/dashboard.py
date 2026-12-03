@@ -9,8 +9,8 @@ def dashboard_spec(hass):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
-    overview=[{"type":"markdown","content":"## Your home\nAdjust the temperature when you need to. Automatic control follows your schedule when active. Pause stops automatic changes, not heating or cooling itself."},
-        {"type":"entities","title":"Automatic climate management","show_header_toggle":False,"entities":[{"entity":master,"name":"Automatic climate control"}]}]
+    overview=[{"type":"markdown","content":"## Your home\nThe main switch allows armed zones to make automatic changes. Monitoring zones do not control equipment. Pausing automatic control does not turn appliances off."},
+        {"type":"entities","title":"Automatic climate management","show_header_toggle":False,"entities":[{"entity":master,"name":"Allow automatic control"}]}]
     health=[]
     history=[]
     equipment=[{"type":"markdown","content":"Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation."}]
