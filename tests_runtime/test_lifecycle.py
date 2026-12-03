@@ -353,6 +353,12 @@ async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,
     assert result["preview_date"]==day.isoformat()
     assert "08:07" in result["alarm_description"]
     assert any(point["minute"]==487 and point["heat"]==22 for point in result["alarm_points"])
+    from datetime import timedelta
+    old=day-timedelta(days=5)
+    hass.states.async_set("input_datetime.test_alarm",f"{old.isoformat()} 08:07:00")
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":day.isoformat()})
+    stale=await client.receive_json()
+    assert stale["success"] and "No change to the usual schedule" in stale["result"]["alarm_description"]
     assert not e.runtime_data.active_guard.armed
     assert hass.states.get("climate.test").attributes["temperature"]==22
     assert await hass.config_entries.async_unload(e.entry_id)

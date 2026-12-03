@@ -83,6 +83,11 @@ def curve(hass,connection,msg):
                 mode=z.options["equipment_mode"]
                 if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"] if not point.get("skipped")):
                     result["alarm_description"]+=". Alarm-adjusted curve unavailable: check for overlapping schedule points."
+                elif alarm.day is not None and abs((alarm.day-day).days)>1:
+                    # A dated anchor farther away cannot affect this day or an
+                    # overnight transition into it; do not infer equality from
+                    # the chart's sampled points.
+                    result["alarm_description"]+=". No change to the usual schedule on this date."
             except (TypeError,ValueError,OverflowError):
                 result["alarm_description"]="Alarm unavailable or invalid; usual schedule shown."
 
