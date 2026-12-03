@@ -1,6 +1,7 @@
 """Deterministic rhythm, guard grid and monitor tests."""
 import unittest
 from datetime import datetime, time, timezone
+from zoneinfo import ZoneInfo
 from custom_components.thermal_rhythm.rhythm import parse_anchor, smooth_target, protected_target, monitor_temperature
 
 class RhythmTests(unittest.TestCase):
@@ -53,6 +54,17 @@ class RhythmTests(unittest.TestCase):
         self.assertEqual(smooth_target(datetime(2026,12,2,7),22,20,time(7),time(23),0,0),22)
     def test_dst_wall_time(self):
         self.assertEqual(smooth_target(datetime(2026,3,29,6,tzinfo=timezone.utc),22,20,time(7),time(23),120,120),21)
+    def test_dst_gap_and_fold_follow_local_clock(self):
+        zone=ZoneInfo("Europe/Budapest")
+        points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":30}]
+        def target(utc):
+            local=utc.replace(tzinfo=timezone.utc).astimezone(zone)
+            return smooth_target(local,22,20,time(7),time(23),120,120,extra_points=points,continuous_curve=True)
+        # Both occurrences of 02:30 on the autumn transition use the same local schedule.
+        self.assertAlmostEqual(target(datetime(2026,10,25,0,30)),target(datetime(2026,10,25,1,30)))
+        # The missing spring hour is skipped; each real instant still yields a bounded value.
+        for utc in (datetime(2026,3,29,0,59),datetime(2026,3,29,1,0)):
+            self.assertTrue(20 <= target(utc) <= 22)
 
 class ProtectionTests(unittest.TestCase):
     def test_round_inward(self):
