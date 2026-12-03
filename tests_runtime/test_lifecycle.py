@@ -159,6 +159,27 @@ async def test_quick_setup_preserves_advanced_settings_and_observe_mode(hass:Hom
     assert e.options["reference_temperature_c"]==23
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_quick_setup_wake_alarm_stays_observe_and_preserves_other_options(hass:HomeAssistant):
+    source(hass)
+    hass.states.async_set("input_datetime.next_wake","2026-12-03 07:35:00")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"fan_comfort_c":26})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    assert {key.schema for key in flow["data_schema"].schema}>={"wake_entity","rhythm_enabled"}
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "equipment_mode":"heating","additional_cooling_entities":[],"reference_temperature_c":22,
+        "cool_comfort_c":25,"presence_entities":[],"pet_guard":False,
+        "protected_min_c":19.5,"protected_max_c":27,"rhythm_enabled":True,
+        "wake_entity":"input_datetime.next_wake"})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["wake_entity"]=="input_datetime.next_wake" and e.options["rhythm_enabled"]
+    assert e.options["fan_comfort_c"]==26 and e.options["control_mode"]=="observe"
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_quick_setup_combines_separate_heating_and_cooling(hass:HomeAssistant):
     source(hass)
     source(hass,"climate.cooling")

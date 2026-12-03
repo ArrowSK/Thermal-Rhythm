@@ -74,7 +74,7 @@ Choose ordinary temperature targets and schedule. Heating Eco is normally lower;
 | Default bedtime | 23:00:00 |
 | Minutes to warm up before waking | 90 |
 | Minutes to lower temperature before bedtime | 120 |
-| Dynamic wake-up input_datetime (optional) | Not selected |
+| Wake-up alarm or time helper (optional) | Not selected |
 | Dynamic bedtime input_datetime (optional) | Not selected |
 | Use daily comfort period | Off |
 | Comfort starts | 06:00:00 |

@@ -38,6 +38,16 @@ class RhythmTests(unittest.TestCase):
         self.assertEqual(self.curve(7,wake_override=parse_anchor("2026-12-02 09:00:00")),20)
         self.assertEqual(self.curve(8,wake_override=parse_anchor("2026-12-02 09:00:00")),21)
         self.assertEqual(self.curve(7,wake_override=parse_anchor("2026-12-03 09:00:00")),22)
+    def test_alarm_moves_morning_anchor_in_continuous_curve_only_on_its_date(self):
+        points=[{"time":"01:00","heat":20,"cool":23,"transition_minutes":30},
+                {"time":"12:00","heat":21,"cool":24,"transition_minutes":30}]
+        alarm=parse_anchor("2026-12-02 09:00:00")
+        args=dict(extra_points=points,continuous_curve=True,wake_override=alarm)
+        self.assertAlmostEqual(self.curve(5,**args),21)
+        self.assertEqual(self.curve(9,**args),22)
+        self.assertEqual(self.curve(12,**args),21)
+        tomorrow=smooth_target(datetime(2026,12,3,7),22,20,time(7),time(23),120,120,**args)
+        self.assertEqual(tomorrow,22)
     def test_repeating_bed(self):
         self.assertEqual(self.curve(21,bed_override=parse_anchor("21:00:00")),20)
     def test_cross_midnight_ramp(self):

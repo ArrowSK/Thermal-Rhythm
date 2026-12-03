@@ -30,7 +30,13 @@
           "presence_entities": "People or device trackers",
           "pet_guard": "Enable Pet Guard",
           "protected_min_c": "Minimum protected temperature (°C)",
-          "protected_max_c": "Maximum protected temperature (°C)"
+          "protected_max_c": "Maximum protected temperature (°C)",
+          "rhythm_enabled": "Use a smooth daily schedule",
+          "wake_entity": "Wake-up alarm or time helper (optional)"
+        },
+        "data_description": {
+          "rhythm_enabled": "Enable the smooth daily schedule to use the alarm for the morning transition. You can adjust the wake time and temperatures later.",
+          "wake_entity": "Select a Home Assistant date/time helper containing your alarm, for example one updated by an iPhone Shortcut. A dated alarm applies to that date only; the default wake time is used on other days. Invalid or unavailable values stop recommendations."
         }
       }
     },
@@ -93,7 +99,7 @@
           "bed_time": "Default bedtime",
           "rise_minutes": "Minutes to warm up before waking",
           "fall_minutes": "Minutes to lower temperature before bedtime",
-          "wake_entity": "Dynamic wake-up input_datetime (optional)",
+          "wake_entity": "Wake-up alarm or time helper (optional)",
           "bed_entity": "Dynamic bedtime input_datetime (optional)",
           "pet_guard": "Pet Guard — enforce protected setpoint range",
           "protected_min_c": "Protected minimum (°C)",
@@ -347,7 +353,7 @@
           "bed_time": "Time by which the scheduled bedtime transition reaches the sleep temperature. A configured bedtime helper can override it.",
           "rise_minutes": "How long the transition towards the comfort temperature begins before wake-up. Set to 0 for an immediate change.",
           "fall_minutes": "How long the transition towards the sleep temperature begins before bedtime. Set to 0 for an immediate change.",
-          "wake_entity": "Optional Home Assistant date/time helper that overrides the default wake time when it has a valid value.",
+          "wake_entity": "Select a Home Assistant date/time helper, for example one updated by an iPhone Shortcut. Used only when the smooth daily schedule is enabled. A dated value applies to its own date; other days use the default wake time. Invalid or unavailable values stop recommendations.",
           "bed_entity": "Optional Home Assistant date/time helper that overrides the default bedtime when it has a valid value.",
           "comfort_start": "Start of the daily comfort period when the daily period is enabled. Uses Home Assistant local time.",
           "comfort_end": "End of the daily comfort period when the daily period is enabled. Uses Home Assistant local time.",
@@ -577,7 +583,7 @@
           "bed_time": "Default bedtime",
           "rise_minutes": "Minutes to warm up before waking",
           "fall_minutes": "Minutes to lower temperature before bedtime",
-          "wake_entity": "Dynamic wake-up input_datetime (optional)",
+          "wake_entity": "Wake-up alarm or time helper (optional)",
           "bed_entity": "Dynamic bedtime input_datetime (optional)",
           "daily_schedule": "Use daily comfort period",
           "comfort_start": "Comfort starts",
@@ -609,7 +615,7 @@
           "bed_time": "Time by which the scheduled bedtime transition reaches the sleep temperature. A configured bedtime helper can override it.",
           "rise_minutes": "How long the transition towards the comfort temperature begins before wake-up. Set to 0 for an immediate change.",
           "fall_minutes": "How long the transition towards the sleep temperature begins before bedtime. Set to 0 for an immediate change.",
-          "wake_entity": "Optional Home Assistant date/time helper that overrides the default wake time when it has a valid value.",
+          "wake_entity": "Select a Home Assistant date/time helper, for example one updated by an iPhone Shortcut. Used only when the smooth daily schedule is enabled. A dated value applies to its own date; other days use the default wake time. Invalid or unavailable values stop recommendations.",
           "bed_entity": "Optional Home Assistant date/time helper that overrides the default bedtime when it has a valid value.",
           "comfort_start": "Start of the daily comfort period when the daily period is enabled. Uses Home Assistant local time.",
           "comfort_end": "End of the daily comfort period when the daily period is enabled. Uses Home Assistant local time.",
@@ -996,7 +1002,9 @@
           "protected_min_c": "Protected minimum (°C)",
           "protected_max_c": "Protected maximum (°C)",
           "primary_step_c": "Main thermostat temperature step (°C)",
-          "additional_heating_entities": "Additional heating devices in this zone"
+          "additional_heating_entities": "Additional heating devices in this zone",
+          "wake_entity": "Wake-up alarm or time helper (optional)",
+          "rhythm_enabled": "Use a smooth daily schedule"
         },
         "data_description": {
           "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
@@ -1010,7 +1018,9 @@
           "presence_entities": "Choose people or trackers used to tell whether the household is home. Leave empty if presence should not affect this zone.",
           "protected_min_c": "Lower protected temperature used by the configured protection and monitoring features.",
           "protected_max_c": "Upper protected temperature used by the configured protection and monitoring features.",
-          "additional_heating_entities": "Choose only additional heaters that share this zone and its schedule. For a separate boiler with its own schedule, add another zone."
+          "additional_heating_entities": "Choose only additional heaters that share this zone and its schedule. For a separate boiler with its own schedule, add another zone.",
+          "wake_entity": "Select a Home Assistant date/time helper, for example one updated by an iPhone Shortcut. Used only when the smooth daily schedule is enabled. A dated value applies to its own date; other days use the default wake time. Invalid or unavailable values stop recommendations.",
+          "rhythm_enabled": "Enable the smooth daily schedule to use the wake-up helper. Adjust wake and sleep times in the daily schedule."
         }
       },
       "more_options": {

@@ -361,7 +361,7 @@ SETTINGS_GROUPS = {
 
 QUICK_SETUP_FIELDS = (
     "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
-    "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c",
+    "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c", "rhythm_enabled", "wake_entity",
     "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
 )
 
@@ -443,6 +443,8 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(title=self._title,data=data,options=options)
         return self.async_show_form(step_id="household",data_schema=vol.Schema({
             vol.Optional("presence_entities",default=[]):_entities(["person","device_tracker"],True),
+            vol.Optional("rhythm_enabled",default=False):selector.BooleanSelector(),
+            vol.Optional("wake_entity"):_entities("input_datetime"),
             vol.Required("pet_guard",default=False):selector.BooleanSelector(),
             vol.Required("protected_min_c",default=19.5):_temperature(),
             vol.Required("protected_max_c",default=27):_temperature()}),errors=errors)
