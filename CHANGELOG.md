@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.3 — Emergency-only infrared backup
+
+- Add an explicitly armed emergency-only mode that leaves the primary boiler to its existing controller and can attempt a backup heat-pump command when the room remains too cold. It supports assumed-state IR equipment after explicit owner acceptance, without requiring a hardware transfer interlock.
+- Store the attempt before sending commands, use a discrete off command and a compressor wait, and avoid blind repeats. Restore after a restart is disarmed. Optional outlet-temperature evidence is labelled suggestive, not proof.
+- Check backup capability, room temperature freshness, configured safety inputs, electrical suitability confirmation and known competing controllers. Deliver climate incident notifications when configured.
+- Monitoring prerelease. A service call or assumed-state entity does not prove physical operation; real-device tests, existing-controller coordination and acceptance remain necessary.
+
 ## 1.1.2 — Seasonal schedules and clearer alerts
 
 - Allow independent seasonal heating and cooling curves to be saved for monitoring. When both modes are available at once, the existing actual-device separation check still suspends unsafe control.
