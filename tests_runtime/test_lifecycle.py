@@ -620,3 +620,17 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
     # Repeated starts are idempotent and avoid rewriting the saved configuration.
     await async_refresh_dashboard(hass)
     assert await dashboard.async_load(False) is renamed
+
+    # Replacing the primary thermostat refreshes managed views, not user edits.
+    source(hass,"climate.second")
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"primary_device"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
+        "climate_entity":"climate.second","confirm":True})
+    assert flow["type"]=="abort" and flow["reason"]=="primary_updated"
+    await hass.async_block_till_done()
+    replaced=await dashboard.async_load(False)
+    assert replaced["views"][0]==dashboard_spec(hass)["views"][0]
+    assert replaced["views"][3]==dashboard_spec(hass)["views"][3]
+    assert replaced["views"][2]==health and replaced["views"][-1]==user_view
+    assert not e.runtime_data.active_guard.armed and not commands and not mode_commands
