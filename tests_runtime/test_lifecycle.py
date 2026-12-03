@@ -54,6 +54,33 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass:HomeAssistant):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    source(hass)
+    hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat","cool"],
+        "temperature":20,"min_temp":16,"max_temp":30,"target_temp_step":1,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("sensor.room","21",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"control_mode":"emergency_only",
+        "backup_heat_entity":"climate.backup","backup_heat_approved":True,
+        "parallel_load_verified":True,"emergency_ir_unverified":True,"failover_policy":"automatic",
+        "pet_guard":True,"room_temperature_entity":"sensor.room","resilience_notifications":False})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    assert switch and not e.runtime_data.emergency.armed
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    assert e.runtime_data.emergency.armed
+    assert not e.runtime_data.coordinator.machine.armed
+    assert hass.states.get("climate.test").state=="heat"
+    assert hass.states.get("climate.backup").state=="off"
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert not e.runtime_data.emergency.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_outlet_temperature_diagnostic_never_arms_zone(hass:HomeAssistant):
     source(hass)
     attrs={"device_class":"temperature","unit_of_measurement":"°C"}

@@ -382,6 +382,8 @@ class ZoneController:
             return False
         if self.options["control_mode"]=="emergency_only":
             self._refresh_monitor()
+            self.dependency_report=live_dependencies(self.hass,_claims(self.options))
+            self.last_audit=monotonic()
             result=self.emergency.arm()
             self.request()
             return result

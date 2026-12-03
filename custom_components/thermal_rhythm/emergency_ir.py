@@ -21,7 +21,7 @@ class EmergencyIR:
         self.z=zone
         self.o=zone.options
         self.hass=zone.hass
-        self.store=Store(self.hass,1,f"thermal_rhythm.emergency_ir.{zone.entry.entry_id}")
+        self.store=None
         self.storage_ok=False
         self.armed=False
         self.status="disarmed"
@@ -31,6 +31,8 @@ class EmergencyIR:
 
     async def load(self):
         try:
+            if self.store is None:
+                self.store=Store(self.hass,1,f"thermal_rhythm.emergency_ir.{self.z.entry.entry_id}")
             data=await self.store.async_load()
             if data is not None and (not isinstance(data,dict) or type(data.get("attempted")) is not bool):
                 raise ValueError("Invalid emergency attempt state")
