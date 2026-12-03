@@ -19,6 +19,12 @@ class RhythmTests(unittest.TestCase):
     def test_extra_points_reject_overlapping_transitions(self):
         points=[{"time":"07:30","heat":21,"cool":25,"transition_minutes":60}]
         self.assertIsNone(self.curve(7,extra_points=points))
+        points=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":60}]
+        self.assertIsNone(self.curve(12,wake_override=parse_anchor("12:00:00"),extra_points=points))
+    def test_extra_points_wrap_around_midnight(self):
+        points=[{"time":"01:00","heat":19,"cool":26,"transition_minutes":60}]
+        self.assertEqual(self.curve(1,extra_points=points),19)
+        self.assertEqual(self.curve(0,30,extra_points=points),19.5)
     def test_monotonic_and_bounded(self):
         samples=[self.curve(h,m) for h in range(5,7) for m in range(60)]
         self.assertEqual(samples,sorted(samples))
