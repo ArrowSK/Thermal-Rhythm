@@ -1337,6 +1337,38 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
         call.assert_not_awaited()
 
+    async def test_combined_away_offset_keeps_cooling_eco_and_pet_floor(self):
+        c,states,call=self.make(equipment_mode="combined",additional_cooling_entities=["climate.ac"],
+            presence_entities=["person.test"],away_offset_c=7,away_schedule_offset=True,
+            pet_guard=True,room_temperature_entity="sensor.room",season_strategy="year_round")
+        states["climate.ac"]=climate(mode="off")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["sensor.room"]=self.room("21")
+        plan=c._policy()
+        self.assertEqual((plan.reason,plan.target_c),("away",15))
+        self.assertEqual(c.coordinator._cool_target(plan),c.options["cool_eco_c"])
+        self.assertEqual(c.coordinator._target("climate.test",plan.target_c,19.5,27).target,19.5)
+        await c._evaluate()
+        call.assert_not_awaited()
+        self.assertFalse(c.coordinator.machine.armed)
+
+    async def test_combined_frost_keeps_cooling_eco_and_pet_floor(self):
+        c,states,call=self.make(equipment_mode="combined",additional_cooling_entities=["climate.ac"],
+            presence_entities=["person.test"],frost_after_hours=1,frost_temperature_c=7,
+            pet_guard=True,room_temperature_entity="sensor.room",season_strategy="year_round")
+        states["climate.ac"]=climate(mode="off")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        states["sensor.room"]=self.room("21")
+        c.inputs.absent_since=0
+        with patch("custom_components.thermal_rhythm.controller.monotonic",return_value=4000):
+            plan=c._policy()
+            self.assertEqual((plan.reason,plan.target_c),("frost_after_absence",7))
+            self.assertEqual(c.coordinator._cool_target(plan),c.options["cool_eco_c"])
+            self.assertEqual(c.coordinator._target("climate.test",plan.target_c,19.5,27).target,19.5)
+            await c._evaluate()
+        call.assert_not_awaited()
+        self.assertFalse(c.coordinator.machine.armed)
+
     async def test_native_hold_requests_follow_coordinator_and_never_dispatch_directly(self):
         c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,manual_override_verified=True)
         states["sensor.room"]=self.room("21")

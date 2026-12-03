@@ -143,7 +143,7 @@ class CoordinatedScope:
 
     def _cool_target(self,plan):
         o=self.o
-        if plan.reason in ("away","forced_eco","eco_schedule","window_open","suspected_ventilation"):
+        if plan.reason in ("away","frost_after_absence","forced_eco","eco_schedule","window_open","suspected_ventilation"):
             return o["cool_eco_c"]
         if plan.reason in ("forced_comfort","party") or not o["rhythm_enabled"]:
             return o["cool_comfort_c"]

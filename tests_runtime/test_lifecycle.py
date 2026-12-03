@@ -110,6 +110,31 @@ async def test_master_native_switch_pause_and_reload(hass:HomeAssistant):
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_combined_away_and_frost_preserve_cooling_and_protection(hass:HomeAssistant):
+    from time import monotonic
+    source(hass)
+    source(hass,"climate.test_ac")
+    hass.states.async_set("person.test","not_home")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.test_ac"],"presence_entities":["person.test"],
+        "away_offset_c":7,"away_schedule_offset":True,"frost_after_hours":1,
+        "frost_temperature_c":7,"pet_guard":True,"protected_min_c":19.5,"protected_max_c":27})
+    await setup_zone(hass,e)
+    zone=e.runtime_data
+    away=zone._policy()
+    assert away.reason=="away" and away.target_c==15
+    assert zone.coordinator._cool_target(away)==zone.options["cool_eco_c"]
+    assert zone.coordinator._target("climate.test",away.target_c,19.5,27).target==19.5
+    zone.inputs.absent_since=monotonic()-3601
+    frost=zone._policy()
+    assert frost.reason=="frost_after_absence" and frost.target_c==7
+    assert zone.coordinator._cool_target(frost)==zone.options["cool_eco_c"]
+    assert zone.coordinator._target("climate.test",frost.target_c,19.5,27).target==19.5
+    assert not zone.active_guard.armed
+    assert hass.states.get("climate.test").attributes["temperature"]==22
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass)
