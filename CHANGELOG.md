@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 — Seasonal schedules and clearer alerts
+
+- Allow independent seasonal heating and cooling curves to be saved for monitoring. When both modes are available at once, the existing actual-device separation check still suspends unsafe control.
+- In automatic winter operation, normal demand uses heating; cooling is reserved for a configured upper protection breach. In summer, normal demand uses cooling; heating is reserved for a configured lower protection breach. Transition mode retains the configured separation.
+- Show schedule validation errors beside the draft, and explain common equipment and configuration notifications in plain language.
+- Monitoring prerelease; unverified infrared emergency heating is not implemented. Physical equipment and restart behavior still need acceptance.
+
 ## 1.1.1 — Experimental monitoring build
 
 - Add an experimental, explicitly opted-in parallel heat-pump fallback path with independent activity and power evidence requirements. This feature is not validated on physical equipment and cannot use assumed infrared state or a temperature sensor as proof of cooling shutdown. Existing automations controlling the device must be excluded before arming.
