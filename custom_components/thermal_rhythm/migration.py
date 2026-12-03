@@ -96,7 +96,7 @@ INVENTORY = {
     },
     "input_proximity": {
         "status": "review_required",
-        "note": "Select explicit distance and direction sensors instead of a device ID."
+        "note": "Select an explicit distance and direction pair. AHC can evaluate several people separately; one pair may not reproduce that behavior. Review the threshold and delay."
     },
     "input_proximity_duration": {
         "status": "review_required",
