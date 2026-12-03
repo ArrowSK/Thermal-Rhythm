@@ -29,6 +29,8 @@ def zones(hass,connection,msg):
             continue
         a=z.attrs
         result.append({"id":entry.entry_id,"title":entry.title,"source":z.source,
+            "additional_heating_entities":z.options.get("additional_heating_entities",[]),
+            "additional_cooling_entities":z.options.get("additional_cooling_entities",[]),
             "mode":z.options["equipment_mode"],"control_mode":z.options["control_mode"],
             "target":z.value,"unit":str(z.unit),"armed":z.active_guard.armed,
             "indoor":z.monitor.temperature_c,"outdoor":z.outdoor_c,

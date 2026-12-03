@@ -3,9 +3,9 @@
     "step": {
       "user": {
         "title": "Create an observation zone",
-        "description": "Start in Observe Mode. Configure schedules, presence and optional heating control in the integration options.",
+        "description": "Choose the main thermostat or climate device for this zone. To manage a separate area with its own schedule, add another zone. Setup starts in monitoring mode and does not operate your equipment.",
         "data": {
-          "climate_entity": "Climate entity",
+          "climate_entity": "Main thermostat, boiler or climate device",
           "reference_temperature_c": "Reference temperature (°C)"
         }
       },
