@@ -357,6 +357,28 @@ async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,
     assert hass.states.get("climate.test").attributes["temperature"]==22
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_curve_preview_handles_dst_in_home_assistant(hass:HomeAssistant,hass_ws_client):
+    from datetime import datetime
+    from unittest.mock import patch
+    from zoneinfo import ZoneInfo
+    source(hass)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"rhythm_enabled":True,"wake_time":"03:00","rise_minutes":120})
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    local=datetime(2026,3,29,1,0,tzinfo=ZoneInfo("Europe/Budapest"))
+    with patch("custom_components.thermal_rhythm.panel.dt_util.now",return_value=local):
+        await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":"2026-03-29"})
+        result=await client.receive_json()
+    assert result["success"],result
+    preview=result["result"]
+    points={point["minute"]:point for point in preview["points"]}
+    assert points[135]["skipped"] and points[135]["heat"] is None
+    assert points[180]["heat"]==22
+    assert "skipped" in preview["timeline_note"]
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_curve_editor_specific_date_and_invalid_dates(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass)
