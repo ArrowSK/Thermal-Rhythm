@@ -393,7 +393,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   for(const id of c.cool_sources||[]){const device=h.states[id];if(device?.attributes?.temperature!=null)wrap.append(E("p",(device.attributes.friendly_name||"Cooling equipment")+" setpoint: "+device.attributes.temperature+" "+(device.attributes.temperature_unit||""),"muted"))}
   if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)){const diagnostic=h.states[c.status]?.attributes||{};wrap.append(explanation("Why is the recommendation unavailable?",recommendationExplanation(diagnostic.recommendation_reason,diagnostic.recommendation_input_issues,diagnostic.device_limit_reason)))}
   const targets=E("div",undefined,"targets");
-  const note=E("p","Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
+  const emergency=status?.state?.startsWith("Emergency backup");
+  const note=E("p",emergency?"Emergency backup can attempt to start the selected heater when the room remains too cold. The normal heating schedule remains under the existing controller. An infrared command does not confirm actual heating.":"Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
   for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){
    if(!sensor&&!control)continue;
    const box=E("div",undefined,"target"),current=control&&h.states[control];

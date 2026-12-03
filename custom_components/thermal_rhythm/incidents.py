@@ -169,7 +169,7 @@ def describe_incident(reason):
         "off_attempt_unconfirmed":"Emergency backup: an off command was attempted before heating; actual equipment state is unconfirmed",
         "heat_attempt_unconfirmed":"Emergency backup heating command was attempted; actual heating is not confirmed. Check the room temperature and equipment",
         "previous_attempt_unconfirmed":"A previous emergency backup attempt remains unconfirmed and will not be automatically repeated",
-        "emergency_external_change":"Emergency backup stopped because the appliance state changed while waiting; check the equipment",
+        "emergency_external_change":"Emergency backup stopped because the reported appliance mode changed or did not settle to off; physical shutdown is unconfirmed",
         "emergency_command_failed":"Emergency backup command failed; it will not be retried automatically",
         "emergency_conditions_unavailable":"Emergency backup control stopped because required inputs or exclusive control are unavailable",
         "storage_unavailable":"Emergency backup control stopped because its attempt state could not be saved",

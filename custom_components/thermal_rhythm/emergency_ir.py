@@ -28,6 +28,7 @@ class EmergencyIR:
         self.watch=UnservedHeatWatch()
         self.attempt=UnverifiedHeatAttempt()
         self.recovery_since=None
+        self.off_baseline=None
 
     async def load(self):
         try:
@@ -48,6 +49,9 @@ class EmergencyIR:
         self.armed=False
         self.status=reason
         self.attempt.stop_requested_at=None
+        self.recovery_since=None
+        self.off_baseline=None
+        self.watch=UnservedHeatWatch()
 
     def eligible(self):
         entity=self.o.get("backup_heat_entity")
@@ -64,9 +68,19 @@ class EmergencyIR:
             and not scope.ownership_conflict() and not scope.failover.competing_writer())
 
     def arm(self):
-        if self.armed or not self.storage_ok or not self.z.dispatch_permitted or not self.eligible():
+        if self.armed:
+            return False
+        if not self.storage_ok:
+            self.status="storage_unavailable"
+            return False
+        if not self.z.dispatch_permitted:
+            self.status="master_paused"
+            return False
+        if not self.eligible():
+            self.status="emergency_setup_or_ownership"
             return False
         if self.z._monitor().temperature_c is None:
+            self.status="emergency_conditions_unavailable"
             return False
         self.armed=True
         self.status="previous_attempt_unconfirmed" if self.attempt.attempt_recorded else "armed"
@@ -96,6 +110,8 @@ class EmergencyIR:
             return
         now=monotonic()
         target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
+        if monitor.temperature_c>=target:
+            self.watch=UnservedHeatWatch()
         if monitor.temperature_c>=target+0.5:
             self.recovery_since=now if self.recovery_since is None else self.recovery_since
             if self.attempt.attempt_recorded and now-self.recovery_since>=self.o["recovery_observation_minutes"]*60:
@@ -111,6 +127,8 @@ class EmergencyIR:
         state=self.hass.states.get(self.o["backup_heat_entity"])
         mode=state.state if state else "unknown"
         if self.attempt.stop_requested_at is not None and mode!="off":
+            if mode==self.off_baseline and now-self.attempt.stop_requested_at<90:
+                return
             self.stop("emergency_external_change")
             return
         action=self.attempt.next_action(now,opted_in=self.o["emergency_ir_unverified"],armed=self.armed,
@@ -123,6 +141,7 @@ class EmergencyIR:
             self.stop("emergency_conditions_unavailable")
             return
         if action=="persist_attempt_before_off":
+            self.off_baseline=mode
             if not self.attempt.record_stop(now) or not await self.persist():
                 return
             if not self.permitted(self.z._monitor(),cold=True):

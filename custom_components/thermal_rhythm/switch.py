@@ -27,6 +27,8 @@ class HeatingControlSwitch(SwitchEntity):
 
     async def async_turn_on(self, **kwargs):
         if not self.controller.arm():
+            if self.controller.options["control_mode"]=="emergency_only":
+                raise HomeAssistantError("Emergency backup cannot be armed. Check the room sensor, fixed heat-pump and electrical confirmations, and other automations or scripts that can control the backup device.")
             raise HomeAssistantError("Climate control cannot be armed. Review device capabilities, ownership, activity confirmation, safety inputs and current operating mode.")
         self.async_write_ha_state()
 

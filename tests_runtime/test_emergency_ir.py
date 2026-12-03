@@ -77,6 +77,21 @@ async def test_external_writer_and_observe_mode_cannot_arm(hass,zone):
     assert not emergency.arm()
 
 
+async def test_stale_room_and_reported_backup_fault_block_arm(hass,zone):
+    emergency=EmergencyIR(zone)
+    emergency.storage_ok=True
+    zone._monitor().temperature_c=None
+    assert not emergency.arm()
+    zone._monitor().temperature_c=18
+    zone.options["backup_heat_fault_entity"]="binary_sensor.backup_fault"
+    zone.health.value=lambda key,now:None
+    assert not emergency.arm()
+    zone.health.value=lambda key,now:True
+    assert not emergency.arm()
+    zone.health.value=lambda key,now:False
+    assert emergency.arm()
+
+
 async def test_master_pause_after_persistence_prevents_dispatch(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
@@ -109,3 +124,46 @@ async def test_external_mode_change_during_dwell_stops_attempt(hass,zone,monkeyp
     await emergency.evaluate(zone._monitor())
     assert not emergency.armed
     assert emergency.status=="emergency_external_change"
+
+
+async def test_cold_timer_resets_when_room_recovers(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    calls=[]
+    hass.services.async_register("climate","set_hvac_mode",lambda call:calls.append(call))
+    monitor=zone._monitor()
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(monitor)
+    clock[0]=600; monitor.temperature_c=20
+    await emergency.evaluate(monitor)
+    clock[0]=700; monitor.temperature_c=18
+    await emergency.evaluate(monitor)
+    clock[0]=900
+    await emergency.evaluate(monitor)
+    assert not calls
+    clock[0]=1600
+    await emergency.evaluate(monitor)
+    assert len(calls)==1
+
+
+async def test_off_state_gets_time_to_update_but_missing_ack_stops(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    hass.states.async_set("climate.ac","cool",{"min_temp":16,"max_temp":30,"target_temp_step":1})
+    hass.services.async_register("climate","set_hvac_mode",lambda call:None)
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    clock[0]=930
+    await emergency.evaluate(zone._monitor())
+    assert emergency.armed and emergency.status=="off_attempt_unconfirmed"
+    clock[0]=990
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="emergency_external_change"
