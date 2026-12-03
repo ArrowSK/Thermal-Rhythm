@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.14 — Continuous daily curves
+
+- Add continuous interpolation between daily points, including overnight, while preserving saved timed-ramp schedules.
+- Show invalid temperature gaps on an accurate draft preview with an actionable explanation.
+
 ## 0.9.13 — Additional daily schedule points
 
 - Add up to 12 optional daily points with heating and cooling targets and transition durations.

@@ -217,7 +217,7 @@ class ZoneController:
                 bed = parse_anchor(self._state(o["bed_entity"])) if o.get("bed_entity") else None
                 target = smooth_target(dt_util.now(), comfort, o["sleep_temperature_c"],
                     time.fromisoformat(o["wake_time"]), time.fromisoformat(o["bed_time"]),
-                    o["rise_minutes"], o["fall_minutes"], wake, bed, extra_points=o["curve_points"])
+                    o["rise_minutes"], o["fall_minutes"], wake, bed, extra_points=o["curve_points"], continuous_curve=o["continuous_curve"])
             except (TypeError, ValueError, OverflowError):
                 target = None
             if target is None:

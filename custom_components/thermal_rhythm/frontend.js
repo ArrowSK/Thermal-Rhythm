@@ -138,13 +138,13 @@ class ThermalRhythmPanel extends HTMLElement{
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -153,7 +153,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v0913.js";
+   const resource="/thermal_rhythm/frontend-v0914.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -240,8 +240,9 @@ class ThermalRhythmPanel extends HTMLElement{
     i.oninput=()=>{this.draft[k]=i.type==="checkbox"?i.checked:i.type==="number"?(i.value===""?null:Number(i.value)):i.value;if(k==="rhythm_enabled")this.render();this.queueCurvePreview()};l.append(i);fields.append(l)
    }
    if(!this.draft.rhythm_enabled){const enable=E("button","Use a smooth daily schedule");enable.onclick=()=>{this.draft.rhythm_enabled=true;this.render();this.queueCurvePreview()};rhythm.append(enable)}
-   const points=E("section");points.append(E("h2","Additional schedule points"),E("p","Add temperatures at other times. With additional points, the curve changes smoothly between every point, including overnight.","muted"));
+   const points=E("section");points.append(E("h2","Additional schedule points"),E("p","Add temperatures at other times. A continuous curve changes smoothly between every point, including overnight.","muted"));
    const extras=this.draft.curve_points||[];
+   if(extras.length&&!this.draft.continuous_curve){const convert=E("button","Use a continuous curve");convert.onclick=()=>{this.draft.continuous_curve=true;this.render();this.queueCurvePreview()};points.append(E("p","Your saved schedule uses timed transitions. Choose a continuous curve to change smoothly between all points.","muted"),convert)}
    for(const [index,point] of extras.entries()){
     const row=E("div",undefined,"card"),fields=E("div",undefined,"grid");row.append(E("h3",`Point ${index+1}`));
     for(const [key,label,type] of [["time","Time","time"],["heat","Heating °C","number"],["cool","Cooling °C","number"]]){
@@ -252,9 +253,9 @@ class ThermalRhythmPanel extends HTMLElement{
     }
     const remove=E("button","Remove point");remove.onclick=()=>{extras.splice(index,1);this.render();this.queueCurvePreview()};row.append(fields,remove);points.append(row)
    }
-   const nextTime=nextPointTime(this.draft),addPoint=E("button","Add schedule point");addPoint.disabled=extras.length>=12||!nextTime;addPoint.onclick=()=>{this.draft.rhythm_enabled=true;extras.push({time:nextTime,heat:this.draft.reference_temperature_c,cool:this.draft.cool_comfort_c,transition_minutes:30});this.draft.curve_points=extras;this.render();this.queueCurvePreview()};points.append(addPoint);if(!nextTime)points.append(E("p","Choose a different time for an existing point first.","muted"));rhythm.append(points);
+   const nextTime=nextPointTime(this.draft),addPoint=E("button","Add schedule point");addPoint.disabled=extras.length>=12||!nextTime;addPoint.onclick=()=>{this.draft.rhythm_enabled=true;this.draft.continuous_curve=true;extras.push({time:nextTime,heat:this.draft.reference_temperature_c,cool:this.draft.cool_comfort_c,transition_minutes:30});this.draft.curve_points=extras;this.render();this.queueCurvePreview()};points.append(addPoint);if(!nextTime)points.append(E("p","Choose a different time for an existing point first.","muted"));rhythm.append(points);
    const preferences=E("details");
-   preferences.append(E("summary","Schedule settings"));if(extras.length)preferences.append(E("p","Wake and sleep ramp durations apply only when there are no additional schedule points.","muted"));preferences.append(fields);
+   preferences.append(E("summary","Schedule settings"));if(extras.length&&this.draft.continuous_curve)preferences.append(E("p","Wake and sleep ramp durations do not apply to a continuous curve.","muted"));preferences.append(fields);
    rhythm.append(preferences);
    if(z.mode!=="cooling"){
     const weekly=E("details");weekly.append(E("summary","Different temperatures on certain days"),E("p","Optional: set different heating temperatures for selected days. A rule applies from its start time until midnight.","muted"));

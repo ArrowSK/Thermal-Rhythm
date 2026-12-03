@@ -19,6 +19,7 @@ DEFAULTS = {
     "sleep_temperature_c": 20.0,
     "wake_time": "07:00:00",
     "curve_points": [],
+    "continuous_curve": False,
     "bed_time": "23:00:00",
     "rise_minutes": 90,
     "fall_minutes": 120,

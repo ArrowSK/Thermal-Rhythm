@@ -622,6 +622,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             mode=user_input["equipment_mode"]
             candidate={**entry.data,**user_input}
             candidate["curve_points"]=entry.options.get("curve_points",[])
+            candidate["continuous_curve"]=entry.options.get("continuous_curve",False)
             if candidate["curve_points"] and user_input["rhythm_enabled"]:
                 from .curve_editor import validate_curve
                 try:
@@ -831,6 +832,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 # The visual editor owns these structured points; ordinary
                 # options forms must retain them even though they omit the field.
                 user_input["curve_points"]=entry.options.get("curve_points",[])
+                user_input["continuous_curve"]=entry.options.get("continuous_curve",False)
                 return self.async_create_entry(title="", data={**user_input,**{k:entry.options[k] for k in ("_import_rollback","migration_review") if k in entry.options}})
             values.update(user_input)
         if section=="quick_setup" and any(k not in _section_fields(section) and k!="base" for k in errors):
