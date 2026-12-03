@@ -24,6 +24,8 @@ from .activation import restrict_demand
 _LOGGER=logging.getLogger(__name__)
 
 def _claims(options):
+    if options.get("control_mode")=="emergency_only":
+        return set(backup_devices(options))
     claimed=set(scope_devices(options)) | set(backup_devices(options))
     claimed.update(options.get("fan_entities",[]))
     for key in ("calibration_entity","valve_entity","maintenance_button_entity"):
@@ -48,7 +50,7 @@ def conflicts(hass,entry,options):
             if other.entry_id==entry.entry_id:
                 continue
             theirs={**other.data,**other.options}
-            if theirs.get("control_mode") not in (MODE_STANDALONE,"compatibility"):
+            if theirs.get("control_mode") not in (MODE_STANDALONE,"compatibility","emergency_only"):
                 continue
             if mine & _claims(theirs):
                 return True

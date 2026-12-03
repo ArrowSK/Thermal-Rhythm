@@ -33,13 +33,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await controller.trv.async_load()
     await controller.manual.load()
     await controller.incidents.load()
+    await controller.emergency.load()
     from .master import KEY
     entry.async_on_unload(hass.data[KEY].add(controller))
     entry.async_on_unload(controller.stop)
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
     if controller.manual.request_entity("heat") or controller.manual.request_entity("cool"):
         platforms.append(Platform.NUMBER)
-    if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
+    if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility","emergency_only"):
         platforms.append(Platform.SWITCH)
 
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
@@ -65,7 +66,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
     if controller.manual.request_entity("heat") or controller.manual.request_entity("cool"):
         platforms.append(Platform.NUMBER)
-    if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility"):
+    if controller.options["control_mode"] in (MODE_STANDALONE,"compatibility","emergency_only"):
         platforms.append(Platform.SWITCH)
 
     return await hass.config_entries.async_unload_platforms(entry, platforms)
@@ -73,5 +74,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove only this deleted zone's integration-owned private state."""
     from homeassistant.helpers.storage import Store
-    for kind in ("manual","maintenance","incidents"):
+    for kind in ("manual","maintenance","incidents","emergency_ir"):
         await Store(hass,1,f"thermal_rhythm.{kind}.{entry.entry_id}").async_remove()

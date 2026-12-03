@@ -26,7 +26,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "schema_version":1,
         "entry_version":entry.version,
         "configuration":{
-            "control_mode":_choice(options.get("control_mode"),{"observe","standalone","compatibility"}),
+            "control_mode":_choice(options.get("control_mode"),{"observe","standalone","compatibility","emergency_only"}),
             "equipment_mode":_choice(options.get("equipment_mode"),{"heating","cooling","combined","reversible"}),
             "rhythm_enabled":options.get("rhythm_enabled") is True,
             "continuous_curve":options.get("continuous_curve") is True,

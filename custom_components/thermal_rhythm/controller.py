@@ -74,6 +74,8 @@ class ZoneController:
         self.coordinator = CoordinatedScope(self) if self.options["equipment_mode"] != "heating" or self.health.backups or self.options["shared_heat_room_entities"] or self.options["heating_demand_control"] else None
         self.manual = ManualControl(self)
         self.incidents = IncidentAdapter(self)
+        from .emergency_ir import EmergencyIR
+        self.emergency = EmergencyIR(self)
 
     @callback
     def start(self):
@@ -97,6 +99,7 @@ class ZoneController:
         self.incidents.stop()
         self.circulation.stop()
         self.guard.stop("unloaded")
+        self.emergency.stop("unloaded")
         self.trv.stop()
         if self.bridge:
             self.bridge.guard.stop("unloaded")
@@ -348,7 +351,7 @@ class ZoneController:
 
     @property
     def active_guard(self):
-        return self.bridge.guard if self.bridge else self.coordinator.machine if self.coordinator else self.guard
+        return self.emergency if self.options["control_mode"]=="emergency_only" else self.bridge.guard if self.bridge else self.coordinator.machine if self.coordinator else self.guard
 
     @property
     def master_enabled(self):
@@ -377,6 +380,11 @@ class ZoneController:
     def arm(self):
         if not self.dispatch_permitted or monotonic()-self.loaded_at<self.options["startup_delay_seconds"]:
             return False
+        if self.options["control_mode"]=="emergency_only":
+            self._refresh_monitor()
+            result=self.emergency.arm()
+            self.request()
+            return result
         state = self.hass.states.get(self.source)
         self._refresh_monitor()
         self._environment(state)
@@ -590,7 +598,13 @@ class ZoneController:
         self.attrs["compatibility_controller"]=self.options["compatibility_controller"] if self.bridge else None
         self.attrs.update(await self.circulation.evaluate(plan,self.monitor,now))
         phase=self.attrs.get("failover_phase","normal")
+        if self.options["control_mode"]=="emergency_only":
+            await self.emergency.evaluate(self.monitor)
+            self.attrs.update(armed=self.emergency.armed,control_status=self.emergency.status,
+                emergency_backup_status=self.emergency.status)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
+        if self.options["control_mode"]=="emergency_only" and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+            severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):
             from .resilience import outlet_heat_evidence

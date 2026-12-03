@@ -142,7 +142,8 @@ class ThermalRhythmPanel extends HTMLElement{
    this.original=structuredClone(result.settings||draft);
    this.draft=structuredClone(this.original);
    this.error="";
-   this.saveMessage="Schedule saved. Automatic control remains in monitoring mode."+(result.warnings?.length?" Automatic control may be blocked where the configured separation is not met: "+result.warnings.join(" "):"");
+   const mode=this.zones.find(z=>z.id===id)?.control_mode;
+   this.saveMessage="Schedule saved. "+(mode==="emergency_only"?"Emergency backup remains disarmed.":"Automatic control remains in monitoring mode.")+(result.warnings?.length?" Automatic control may be blocked where the configured separation is not met: "+result.warnings.join(" "):"");
    this.render();
   }else{this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.timelineNote=result.timeline_note||"";this.previewWarnings=result.warnings||[];this.saveMessage=this.previewWarnings.join(" ");this.error="";this.render()}
  }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved: "+this.error+" Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
@@ -282,7 +283,7 @@ class ThermalRhythmPanel extends HTMLElement{
     }
     const add=E("button","Add weekly rule");add.disabled=rules.length>=100;add.onclick=()=>{rules.push({days:[this.weekday],time:"08:00",comfort:this.draft.reference_temperature_c});this.draft.weekly_adjustments=rules;this.render();this.queueCurvePreview()};weekly.append(add);if(rules.length)weekly.open=true;rhythm.append(weekly)
    }
-   const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.submitCurve()],["Save schedule",()=>this.submitCurve(true)],["Cancel",()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.render()}]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving||(name.startsWith("Save")&&z.control_mode!=="observe");bar.append(b)}if(z.control_mode!=="observe")rhythm.append(E("p","Switch this zone to monitoring mode before saving changes.","muted"));rhythm.append(bar);
+   const editable=z.control_mode==="observe"||(z.control_mode==="emergency_only"&&!z.armed);const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.submitCurve()],["Save schedule",()=>this.submitCurve(true)],["Cancel",()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.render()}]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving||(name.startsWith("Save")&&!editable);bar.append(b)}if(!editable)rhythm.append(E("p","Disarm automatic control or switch this zone to monitoring mode before saving changes.","muted"));rhythm.append(bar);
   }return rhythm;
  }
 

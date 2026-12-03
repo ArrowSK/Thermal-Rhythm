@@ -81,7 +81,7 @@ class UnservedHeatWatch:
     first_report: float | None = None
     source: str | None = None
 
-    def update(self,now,temperature,report,threshold,confirmation_seconds,*,source):
+    def update(self,now,temperature,report,threshold,confirmation_seconds,*,source,require_new_report=True):
         now,temperature,report,threshold,delay=map(finite_number,
             (now,temperature,report,threshold,confirmation_seconds))
         if None in (now,temperature,report,threshold,delay) or delay<0 or not isinstance(source,str) or not source:
@@ -95,7 +95,7 @@ class UnservedHeatWatch:
             return "normal"
         if self.since is None or now<self.since or report<self.first_report:
             self.since,self.first_report=now,report
-        if now-self.since>=delay and report>self.first_report:
+        if now-self.since>=delay and (report>self.first_report or require_new_report is False):
             return "temperature_unserved"
         return "waiting"
 

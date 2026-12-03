@@ -108,7 +108,7 @@ def save_curve(hass,connection,msg):
         connection.send_error(msg["id"],"stale","Configuration changed; reload the editor")
         return
     # Observe-only editing avoids reloading while equipment/fan commands are in flight.
-    if z.options["control_mode"]!="observe" or z.active_guard.armed or z.circulation.armed:
+    if z.options["control_mode"] not in ("observe","emergency_only") or z.active_guard.armed or z.circulation.armed:
         connection.send_error(msg["id"],"observe_required","Switch to Observe Mode before editing")
         return
     try:
@@ -123,7 +123,7 @@ def save_curve(hass,connection,msg):
     except (ValueError,TypeError,KeyError) as err:
         connection.send_error(msg["id"],"invalid_curve",str(err))
         return
-    hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":"observe"})
+    hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":z.options["control_mode"]})
     connection.send_result(msg["id"],{"saved":True,"settings":patch,"warnings":warnings})
 
 @websocket_api.websocket_command({"type":"thermal_rhythm/resume_adaptive",vol.Required("entry_id"):str})
