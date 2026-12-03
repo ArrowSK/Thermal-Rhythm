@@ -1,4 +1,15 @@
 import unittest
+from custom_components.thermal_rhythm.incidents import describe_incident
+
+class IncidentDescriptionTests(unittest.TestCase):
+    def test_backup_wait_does_not_claim_boiler_failure(self):
+        text=describe_incident("waiting_for_confirmation")
+        self.assertIn("Backup",text)
+        self.assertIn("checks",text)
+        self.assertNotIn("boiler failed",text)
+
+    def test_unknown_reason_remains_visible(self):
+        self.assertEqual(describe_incident("new_reason"),"new reason")
 from types import SimpleNamespace
 from custom_components.thermal_rhythm.incidents import Incident,assess
 from custom_components.thermal_rhythm.const import DEFAULTS

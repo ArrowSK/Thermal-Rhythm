@@ -154,6 +154,21 @@ class Incident:
         except (ValueError,TypeError):
             return cls()
 
+def describe_incident(reason):
+    """Explain common operational states without claiming equipment failed."""
+    messages={
+        "waiting_for_confirmation":"Backup equipment cannot start until its required checks are complete",
+        "waiting_for_cooling_confirmation":"Backup heating is waiting for cooling shutdown confirmation",
+        "configuration_changed":"Integration settings changed; automatic control requires rearming if it is in use",
+        "failed_no_demand":"Primary equipment is reported unavailable or faulty; there is currently no demand for backup",
+        "temperature_monitor_unavailable":"The configured room temperature is unavailable or stale",
+        "primary_temperature_sensor_unavailable_using_fallback":"The primary room sensor is unavailable; the fallback sensor is in use",
+        "equipment_suspect":"An equipment issue is suspected but not confirmed",
+        "normal":"No active climate alert",
+        "resolved":"The previous climate alert has cleared",
+    }
+    return messages.get(reason,str(reason).replace("_"," "))
+
 def assess(attrs,monitor,options):
     """Collapse related faults into one zone incident; protection beats routine faults."""
     reason=attrs.get("resilience_reason","normal")
