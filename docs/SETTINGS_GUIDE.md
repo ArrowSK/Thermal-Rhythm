@@ -93,7 +93,7 @@ Choose ordinary temperature targets and schedule. Heating Eco is normally lower;
 
 ## Household & presence
 
-Use people or trackers to establish household presence. Room presence and proximity are optional; unknown presence is not confirmed home. Guests, party and force inputs use existing HA helpers.
+Use people or trackers to establish household presence. Room presence and proximity are optional; unknown presence is not confirmed home. Guests, party and force inputs use existing HA helpers. If using proximity for two people, select a distance sensor and its matching direction sensor for each person. Configure the approach and clear delays separately; an unavailable sensor is not treated as a confirmed approach. Review these settings against the previous controller before enabling automatic control.
 
 | Setting | Initial value |
 |---|---|

@@ -122,9 +122,9 @@ async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
         "proximity_distance_entity":"sensor.distance","proximity_direction_entity":"sensor.direction",
         "proximity_distance_km":0.5,"proximity_seconds":600})
     await setup_zone(hass,e)
+    from custom_components.thermal_rhythm.advanced import DelayedState
     inputs=e.runtime_data.inputs
-    inputs.presence.stable=inputs.presence.candidate=None
-    inputs.proximity.stable=inputs.proximity.candidate=None
+    inputs.presence=DelayedState();inputs.proximity=DelayedState();inputs.towards=DelayedState()
     assert inputs.evaluate(0,())[0] is None
     assert inputs.evaluate(600,())[0] is True
     assert not e.runtime_data.active_guard.armed
