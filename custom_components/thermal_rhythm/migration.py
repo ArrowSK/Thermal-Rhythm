@@ -96,11 +96,11 @@ INVENTORY = {
     },
     "input_proximity": {
         "status": "review_required",
-        "note": "Select an explicit distance and direction pair. AHC can evaluate several people separately; one pair may not reproduce that behavior. Review the threshold and delay."
+        "note": "Select an explicit distance-and-direction pair for each person, up to two. AHC can evaluate more people; review extra devices, the threshold and the delay."
     },
     "input_proximity_duration": {
         "status": "review_required",
-        "note": "Review timing with explicit proximity sensors."
+        "note": "Review the approach and clear delays with explicit proximity sensors; legacy AHC can delay both transitions."
     },
     "input_proximity_distance": {
         "status": "review_required",

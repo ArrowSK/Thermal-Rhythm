@@ -1422,6 +1422,25 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(c.inputs.evaluate(1,())[0])
         call.assert_not_awaited()
 
+    async def test_two_people_approaching_is_independently_confirmed(self):
+        c,states,call=self.make(presence_entities=["person.first"],room_presence_entities=["binary_sensor.room"],
+            proximity_distance_entity="sensor.first_distance",proximity_direction_entity="sensor.first_direction",
+            proximity_second_distance_entity="sensor.second_distance",proximity_second_direction_entity="sensor.second_direction",
+            proximity_distance_km=0.5,proximity_seconds=600,proximity_off_seconds=600)
+        states["person.first"]=SimpleNamespace(state="home")
+        states["binary_sensor.room"]=SimpleNamespace(state="off")
+        states["sensor.first_distance"]=SimpleNamespace(state="0",attributes={"unit_of_measurement":"m"})
+        states["sensor.first_direction"]=SimpleNamespace(state="arrived",attributes={})
+        states["sensor.second_distance"]=SimpleNamespace(state="300",attributes={"unit_of_measurement":"m"})
+        states["sensor.second_direction"]=SimpleNamespace(state="towards",attributes={})
+        self.assertFalse(c.inputs.evaluate(0,())[0])
+        self.assertFalse(c.inputs.evaluate(599,())[0])
+        self.assertTrue(c.inputs.evaluate(600,())[0])
+        states["sensor.second_direction"].state="away_from"
+        self.assertTrue(c.inputs.evaluate(601,())[0])
+        self.assertFalse(c.inputs.evaluate(1201,())[0])
+        call.assert_not_awaited()
+
     async def test_native_hold_requests_follow_coordinator_and_never_dispatch_directly(self):
         c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,manual_override_verified=True)
         states["sensor.room"]=self.room("21")

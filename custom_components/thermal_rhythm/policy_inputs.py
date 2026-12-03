@@ -12,6 +12,7 @@ class PolicyInputs:
         self.room=DelayedState()
         self.window=DelayedState()
         self.proximity=DelayedState()
+        self.towards=DelayedState()
         self.absent_since=None
         self.household_home=True
         self.room_home=None
@@ -67,18 +68,25 @@ class PolicyInputs:
         people=[True if self.z._state(e)=="home" else None if self.z._state(e) in ("unknown","unavailable","") else False for e in o["presence_entities"]]
         if o.get("guest_entity"):
             people.append(self.boolean(o["guest_entity"]))
-        proximity_configured=bool(o.get("proximity_distance_entity") or o.get("proximity_direction_entity"))
-        approaching=None
-        direction=None
-        if proximity_configured:
-            s=self.state("proximity_distance_entity")
-            d=self.state("proximity_direction_entity")
+        pairs=(("proximity_distance_entity","proximity_direction_entity"),
+               ("proximity_second_distance_entity","proximity_second_direction_entity"))
+        selected=[(distance_key,direction_key) for distance_key,direction_key in pairs
+                  if o.get(distance_key) or o.get(direction_key)]
+        proximity_configured=bool(selected)
+        near_values=[]
+        towards_values=[]
+        for distance_key,direction_key in selected:
+            s=self.state(distance_key)
+            d=self.state(direction_key)
             distance=finite_number(s.state) if s else None
             unit=s.attributes.get("unit_of_measurement") if s else None
             factor={"m":0.001,"km":1,"mi":1.609344,"ft":0.0003048}.get(unit)
             direction=d.state if d else None
             near=proximity_home(distance*factor if distance is not None and factor else None,direction,o["proximity_distance_km"])
-            approaching=self.proximity.update(near,now,o["proximity_seconds"],0)
+            near_values.append(near)
+            towards_values.append(None if near is None else bool(near and direction=="towards"))
+        approaching=self.proximity.update(aggregate(near_values),now,o["proximity_seconds"],o["proximity_off_seconds"]) if selected else None
+        on_way=self.towards.update(aggregate(towards_values),now,o["proximity_seconds"],o["proximity_off_seconds"]) if selected else None
         # Arrival and approaching are independently delayed. Applying the
         # arrival delay again to a confirmed approach compounds the two waits.
         person_home=self.presence.update(aggregate(people),now,o["presence_on_seconds"],o["presence_off_seconds"]) if people else False if proximity_configured else True
@@ -96,7 +104,7 @@ class PolicyInputs:
             if home is True:
                 # A confirmed journey towards home can preheat an empty room;
                 # a stationary arrived device does not bypass room presence.
-                home=True if approaching is True and direction=="towards" else room
+                home=True if on_way is True else room
         if home is False:
             if self.absent_since is None:
                 self.absent_since=now

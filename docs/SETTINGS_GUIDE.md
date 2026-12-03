@@ -113,8 +113,11 @@ Use people or trackers to establish household presence. Room presence and proxim
 | Room presence activation delay (seconds) | 0 |
 | Room absence delay (seconds) | 0 |
 | Proximity distance sensor | Not selected |
+| Second proximity distance sensor | Optional distance sensor for another person. |
+| Second proximity direction sensor | Direction sensor for the same person as the second distance sensor. |
 | Proximity direction sensor | Not selected |
 | Approach confirmation delay (seconds) | 0 |
+| Approach clear delay (seconds) | 0 |
 | Approach distance (km) | 2.0 |
 | Scheduled away setback offset (°C) | 0.0 |
 | Apply offset during scheduled household absence | On |

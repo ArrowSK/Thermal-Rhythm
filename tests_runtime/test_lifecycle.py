@@ -130,6 +130,31 @@ async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant):
+    from custom_components.thermal_rhythm.advanced import DelayedState
+    source(hass)
+    for entity,state,attrs in (("person.first","home",{}),("binary_sensor.room","off",{}),
+        ("sensor.first_distance","0",{"unit_of_measurement":"m"}),("sensor.first_direction","arrived",{}),
+        ("sensor.second_distance","300",{"unit_of_measurement":"m"}),("sensor.second_direction","towards",{})):
+        hass.states.async_set(entity,state,attrs)
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"presence_entities":["person.first"],
+        "room_presence_entities":["binary_sensor.room"],"proximity_distance_entity":"sensor.first_distance",
+        "proximity_direction_entity":"sensor.first_direction","proximity_second_distance_entity":"sensor.second_distance",
+        "proximity_second_direction_entity":"sensor.second_direction","proximity_distance_km":0.5,
+        "proximity_seconds":600,"proximity_off_seconds":600})
+    await setup_zone(hass,e)
+    inputs=e.runtime_data.inputs
+    inputs.presence=DelayedState();inputs.room=DelayedState();inputs.proximity=DelayedState();inputs.towards=DelayedState()
+    assert inputs.evaluate(0,())[0] is False
+    assert inputs.evaluate(599,())[0] is False
+    assert inputs.evaluate(600,())[0] is True
+    hass.states.async_set("sensor.second_direction","away_from")
+    assert inputs.evaluate(601,())[0] is True
+    assert inputs.evaluate(1201,())[0] is False
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_combined_away_and_frost_preserve_cooling_and_protection(hass:HomeAssistant):
     from time import monotonic
     source(hass)
