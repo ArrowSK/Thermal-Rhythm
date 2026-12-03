@@ -245,7 +245,7 @@ class ThermalRhythmPanel extends HTMLElement{
    if(extras.length&&!this.draft.continuous_curve){const convert=E("button","Use a continuous curve");convert.onclick=()=>{this.draft.continuous_curve=true;this.render();this.queueCurvePreview()};points.append(E("p","Your saved schedule uses timed transitions. Choose a continuous curve to change smoothly between all points.","muted"),convert)}
    for(const [index,point] of extras.entries()){
     const row=E("div",undefined,"card"),fields=E("div",undefined,"grid");row.append(E("h3",`Point ${index+1}`));
-    for(const [key,label,type] of [["time","Time","time"],["heat","Heating °C","number"],["cool","Cooling °C","number"]]){
+    for(const [key,label,type] of [["time","Time","time"],["heat","Heating °C","number"],["cool","Cooling °C","number"],...(!this.draft.continuous_curve?[["transition_minutes","Transition minutes","number"]]:[])]){
      if(z.mode==="heating"&&key==="cool"||z.mode==="cooling"&&key==="heat")continue;
      const l=E("label",label),input=E("input");input.type=type;input.setAttribute("data-point-index",index);input.setAttribute("data-point-field",key);input.value=type==="time"?String(point[key]).slice(0,5):point[key];
      if(type==="number"){input.step=key==="transition_minutes"?"1":"0.5";input.min=key==="transition_minutes"?"0":"5";input.max=key==="transition_minutes"?"360":"40"}
