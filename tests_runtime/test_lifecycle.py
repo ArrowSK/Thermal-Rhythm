@@ -337,6 +337,26 @@ async def test_curve_editor_rejects_invalid_writes_and_stale_edits(hass:HomeAssi
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,hass_ws_client):
+    from homeassistant.util import dt as dt_util
+    source(hass)
+    day=dt_util.now().date()
+    hass.states.async_set("input_datetime.test_alarm",f"{day.isoformat()} 08:07:00")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"wake_entity":"input_datetime.test_alarm","rhythm_enabled":True})
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"weekday":day.weekday()})
+    response=await client.receive_json()
+    assert response["success"],response
+    result=response["result"]
+    assert result["preview_date"]==day.isoformat()
+    assert "08:07" in result["alarm_description"]
+    assert any(point["minute"]==487 and point["heat"]==22 for point in result["alarm_points"])
+    assert not e.runtime_data.active_guard.armed
+    assert hass.states.get("climate.test").attributes["temperature"]==22
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_additional_curve_point_survives_zone_reload_in_monitoring(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass)
