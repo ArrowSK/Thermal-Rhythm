@@ -1369,6 +1369,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call.assert_not_awaited()
         self.assertFalse(c.coordinator.machine.armed)
 
+    async def test_reversible_away_and_return_do_not_change_cooling_comfort(self):
+        c,states,call=self.make(equipment_mode="reversible",presence_entities=["person.test"],
+            away_offset_c=7,away_schedule_offset=True,frost_after_hours=1,frost_temperature_c=7,
+            season_strategy="year_round")
+        states["person.test"]=SimpleNamespace(state="not_home")
+        away=c._policy()
+        self.assertEqual((away.reason,away.target_c),("away",15))
+        self.assertEqual(c.coordinator._cool_target(away),c.options["cool_eco_c"])
+        states["person.test"].state="home"
+        home=c._policy()
+        self.assertNotEqual(home.reason,"away")
+        self.assertIsNone(c.inputs.absent_since)
+        self.assertEqual(c.coordinator._cool_target(home),c.options["cool_comfort_c"])
+        call.assert_not_awaited()
+
     async def test_native_hold_requests_follow_coordinator_and_never_dispatch_directly(self):
         c,states,call,unit=self.coordinated_scope(manual_override_enabled=True,manual_override_verified=True)
         states["sensor.room"]=self.room("21")
