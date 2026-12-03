@@ -157,6 +157,19 @@ class ZoneController:
         home,windows,party,force_eco=self.inputs.evaluate(now,windows)
         comfort,eco=self.inputs.comfort_eco()
         comfort,eco=adjusted_temperatures(dt_util.now(),comfort,eco,o["weekly_adjustments"])
+        self.input_issues=[]
+        for value,label,key,fallback in (
+            (comfort,"Comfort temperature","comfort_temperature_entity","comfort_fallback_entity"),
+            (eco,"Eco temperature","eco_temperature_entity","eco_fallback_entity"),
+        ):
+            if value is None:
+                entities=[o.get(key)]
+                if o.get("dynamic_fallback"):
+                    entities.append(o.get(fallback))
+                self.input_issues.append({"input":label,"entities":[entity for entity in entities if entity]})
+        for value,label,key in ((party,"Comfort override","party_entities"),(force_eco,"Eco override","force_eco_entities")):
+            if value is None:
+                self.input_issues.append({"input":label,"entities":[entity for entity in o[key] if self.inputs.boolean(entity) is None]})
         if o.get("custom_enable_entity") and self.inputs.boolean(o["custom_enable_entity"]) is not True:
             return Policy(None,"custom_condition_blocked",False)
         if comfort is None or eco is None or party is None or force_eco is None:
@@ -492,6 +505,7 @@ class ZoneController:
             "armed": self.active_guard.armed,
             "control_status": self.active_guard.status,
             "reason": plan.reason,
+            "input_issues": self.input_issues if plan.reason == "advanced_input_unknown" else [],
             "adaptive_reference_c": base_plan.target_c,
             "season_gate_mode":self.options["season_gate_mode"],
             "device_limit_reason": decision.reason,

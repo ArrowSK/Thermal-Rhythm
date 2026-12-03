@@ -26,6 +26,15 @@ details{margin-top:14px;border-top:1px solid var(--divider-color);padding-top:12
 const readable=value=>value==null?"Unknown":String(value).replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 const descriptions={comfort_schedule:"Following the comfort schedule",disarmed:"Control is not armed",configuration_changed:"Configuration changed; review the zone settings",normal:"Normal",disabled:"Disabled",legacy:"Season helper, if configured",automatic:"Season helper ignored",idle:"Idle"};
 const describe=value=>value==null?"Unknown":descriptions[value]||readable(value);
+function recommendationExplanation(reason,issues,deviceReason){
+ if(reason==="advanced_input_unknown"){
+  const names=(issues||[]).map(issue=>issue.input+(issue.entities?.length?": "+issue.entities.join(", "):""));
+  return "A configured input is unavailable or has an invalid value"+(names.length?" ("+names.join("; ")+")":"")+". Check the input in integration settings; recommendations resume when it is valid.";
+ }
+ if(deviceReason==="invalid_temperature_step")return "The thermostat's temperature increment is invalid. Check the increment in integration settings.";
+ if(reason&&reason!=="comfort_schedule"&&reason!=="adaptive_rhythm")return "Recommendation unavailable: "+describe(reason)+". Check Climate settings for details.";
+ return "A recommendation is not available yet. Check Climate settings for the current reason.";
+}
 const explanation=(title,text)=>{const d=E("details");d.append(E("summary",title),E("p",text));return d};
 const metric=(label,value)=>{const d=E("div");d.append(E("div",label,"muted"),E("div",value??"—","metric"));return d};
 function plot(points,editor){
@@ -97,17 +106,18 @@ class ThermalRhythmPanel extends HTMLElement{
    }
   },300);
  }
- async preview(save=false){const id=this.selected;const draft={...this.draft};try{
+ async preview(save=false){if(this.saving)return;const id=this.selected;const draft=structuredClone(this.draft);if(save){this.saving=true;this.saveMessage="Saving schedule…";this.render()}try{
   clearTimeout(this.previewTimer);this.previewGeneration++;
   const result=await this._hass.callWS({type:save?"thermal_rhythm/save_curve":"thermal_rhythm/curve",entry_id:id,patch:draft,...(save?{original:this.original}:{weekday:this.weekday})});
   if(id!==this.selected)return;
   if(save){
+   if(result?.saved!==true)throw Error("The schedule was not confirmed as saved.");
    this.original=structuredClone(draft);
    this.error="";
    this.saveMessage="Schedule saved. Automatic control remains in monitoring mode.";
    this.render();
   }else{this.points=result.points;this.error="";this.render()}
- }catch(e){this.error=e.message||String(e);this.render()}}
+ }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved. Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
@@ -229,7 +239,7 @@ class ThermalRhythmPanel extends HTMLElement{
     }
     const add=E("button","Add weekly rule");add.disabled=rules.length>=100;add.onclick=()=>{rules.push({days:[this.weekday],time:"08:00",comfort:this.draft.reference_temperature_c});this.draft.weekly_adjustments=rules;this.render();this.queueCurvePreview()};rhythm.append(add)
    }
-   const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.preview()],["Save in Observe Mode",()=>this.preview(true)],["Cancel",()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.render()}]]){const b=E("button",name,name.startsWith("Save")?"primary":"");b.onclick=fn;if(name.startsWith("Save"))b.disabled=z.control_mode!=="observe";bar.append(b)}rhythm.append(bar);
+   const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.preview()],["Save schedule",()=>this.preview(true)],["Cancel",()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.render()}]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving||(name.startsWith("Save")&&z.control_mode!=="observe");bar.append(b)}if(z.control_mode!=="observe")rhythm.append(E("p","Switch this zone to monitoring mode before saving changes.","muted"));rhythm.append(bar);
   }return rhythm;
  }
 
@@ -251,7 +261,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const summary=E("section",undefined,"card");summary.append(E("h2","Overview"));const grid=E("div",undefined,"grid");
   grid.append(metric("Room temperature",z.indoor==null?"Unavailable":z.indoor.toFixed(1)+" °C"),metric("Appliance setpoint",this._hass.states[z.source]?.attributes?.temperature==null?"Unavailable":this._hass.states[z.source].attributes.temperature+" "+z.unit),metric("Recommended target",z.target==null?"Unavailable":z.target+" "+z.unit),metric("Requested operation",readable(z.requested_hvac_mode||z.mode)),metric("Control",z.control_mode==="observe"?"Monitoring only":readable(z.control_mode)+(z.armed?" · Active":" · Not armed")),metric("Equipment health",readable(z.health)),metric("Season",readable(z.season)));
   if(z.target==null&&Number.isFinite(z.adaptive_reference_c))grid.append(metric("Schedule reference (before device limits)",z.adaptive_reference_c+" °C"));
-  summary.append(grid);if(z.target==null&&this._hass.states[z.source]?.attributes?.temperature!=null&&this._hass.states[z.source].attributes.target_temp_step==null)summary.append(E("p","The appliance has a setpoint, but does not report its temperature step. Thermal Rhythm cannot verify its device-adjusted recommendation.","muted"));summary.append(E("p","Reason: "+describe(z.reason)+" · "+describe(z.status),"muted"));if(z.pet_guard)summary.append(E("p","Pet Guard: "+z.protected_min+"–"+z.protected_max+" °C","muted"));if(z.manual_override?.manual_override_role){const m=z.manual_override;summary.append(E("p","Manual "+m.manual_override_role+" · "+m.manual_override_target_c+" °C · "+m.manual_override_status));if(m.manual_override_until!=null)summary.append(E("p","Expires "+new Date(m.manual_override_until*1000).toLocaleString(),"muted"));const resume=E("button","Resume adaptive temperature");resume.onclick=async()=>{try{await this._hass.callWS({type:"thermal_rhythm/resume_adaptive",entry_id:z.id});await this.refresh()}catch(e){this.error=e.message||String(e);this.render()}};summary.append(resume)}summary.append(E("p","Season control: "+describe(z.season_gate_mode)+" · Automatic management: "+(z.master_enabled?"Enabled":"Paused"),"muted"));main.append(summary,equipment);const incident=E("section",undefined,"card compact");incident.append(E("h2","Alerts"),E("p",describe(z.incident?.severity)+" · "+describe(z.incident?.reason)),explanation("What does this mean?","Alerts report climate or configuration conditions that may need attention. An alert does not necessarily mean your equipment has failed. Open the Health tab for available actions and details."));const test=E("button","Send test to selected notification destinations");test.onclick=async()=>{if(!window.confirm("Send one test to the saved Companion and Telegram destinations for this zone?"))return;test.disabled=true;try{const result=await this._hass.callWS({type:"thermal_rhythm/test_notifications",entry_id:z.id});incident.append(E("p",result.submitted+" submitted, "+result.failed+" failed or uncertain."))}catch(e){incident.append(E("p",e.message||String(e)))}finally{test.disabled=false}};incident.append(test);main.append(incident);
+  summary.append(grid);if(z.target==null)summary.append(E("p",recommendationExplanation(z.reason,z.input_issues,z.device_limit_reason),"muted"));summary.append(E("p","Reason: "+describe(z.reason)+" · "+describe(z.status),"muted"));if(z.pet_guard)summary.append(E("p","Pet Guard: "+z.protected_min+"–"+z.protected_max+" °C","muted"));if(z.manual_override?.manual_override_role){const m=z.manual_override;summary.append(E("p","Manual "+m.manual_override_role+" · "+m.manual_override_target_c+" °C · "+m.manual_override_status));if(m.manual_override_until!=null)summary.append(E("p","Expires "+new Date(m.manual_override_until*1000).toLocaleString(),"muted"));const resume=E("button","Resume adaptive temperature");resume.onclick=async()=>{try{await this._hass.callWS({type:"thermal_rhythm/resume_adaptive",entry_id:z.id});await this.refresh()}catch(e){this.error=e.message||String(e);this.render()}};summary.append(resume)}summary.append(E("p","Season control: "+describe(z.season_gate_mode)+" · Automatic management: "+(z.master_enabled?"Enabled":"Paused"),"muted"));main.append(summary,equipment);const incident=E("section",undefined,"card compact");incident.append(E("h2","Alerts"),E("p",describe(z.incident?.severity)+" · "+describe(z.incident?.reason)),explanation("What does this mean?","Alerts report climate or configuration conditions that may need attention. An alert does not necessarily mean your equipment has failed. Open the Health tab for available actions and details."));const test=E("button","Send test to selected notification destinations");test.onclick=async()=>{if(!window.confirm("Send one test to the saved Companion and Telegram destinations for this zone?"))return;test.disabled=true;try{const result=await this._hass.callWS({type:"thermal_rhythm/test_notifications",entry_id:z.id});incident.append(E("p",result.submitted+" submitted, "+result.failed+" failed or uncertain."))}catch(e){incident.append(E("p",e.message||String(e)))}finally{test.disabled=false}};incident.append(test);main.append(incident);
   main.append(this.renderRhythm(z));
   for(const [title,content] of [["Protection and resilience",{health:z.health,reason:z.health_reason}],["Air circulation",{reason:z.fan_reason,devices:z.fan_status}],["Migration and dependencies",{review:z.migration_review,dependencies:z.dependencies}]]){
    const section=E("section",undefined,"card");section.append(E("h2",title));const help={"Protection and resilience":"Shows the health of the selected equipment and any reason for concern.","Air circulation":"Shows whether the optional circulation feature is available and why it is active or inactive.","Migration and dependencies":"Lists other automations that may also use your climate devices. Review these before enabling automatic control; this list can be incomplete."};section.append(E("p",help[title],"muted"));const details=E("details");details.append(E("summary","Show "+title.toLowerCase()+" details"));for(const [key,value] of Object.entries(content)){if(Array.isArray(value)){details.append(E("p",readable(key)+": "+(value.length?value.map(item=>typeof item==="object"?JSON.stringify(item):readable(item)).join(" · "):"None"),"muted"))}else if(value&&typeof value==="object"){for(const [k,v] of Object.entries(value)){details.append(E("p",readable(k)+": "+(typeof v==="object"?JSON.stringify(v):readable(v)),"muted"))}}else details.append(E("p",readable(key)+": "+readable(value),"muted"))}section.append(details);main.append(section)
@@ -308,7 +318,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
  render(){
   if(!this.config||!this._hass)return;
   const c=this.config,h=this._hass,root=this.shadowRoot;
-  const signature=JSON.stringify([c.name,...[c.indoor,c.status,c.heat,c.cool,c.heat_control,c.cool_control,c.source].map(id=>id&&h.states[id])]);
+  const signature=JSON.stringify([c.name,...[c.indoor,c.status,c.heat,c.cool,c.heat_control,c.cool_control,c.source,...(c.cool_sources||[])].map(id=>id&&h.states[id])]);
   if(signature===this.signature)return;this.signature=signature;
   root.replaceChildren(E("style",style+
    "ha-card{display:block;overflow:hidden}.climate{padding:24px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(42px,8vw,60px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:20px 0 8px}.status{color:var(--secondary-text-color);line-height:1.4;margin:0 0 20px}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.target{border:1px solid var(--divider-color);border-radius:8px;padding:16px}.value{font-size:23px;font-weight:500;font-variant-numeric:tabular-nums;margin:8px 0}.target-buttons{display:flex;gap:8px}.target-buttons button{flex:1;min-width:44px;font-size:20px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.45;margin:16px 0 0}"));
@@ -317,8 +327,9 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};
   wrap.append(E("div",format(c.indoor),"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
   const appliance=c.source&&h.states[c.source];
-  if(appliance?.attributes?.temperature!=null)wrap.append(E("p","Current appliance setpoint: "+appliance.attributes.temperature+" "+(appliance.attributes.temperature_unit||""),"muted"));
-  if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)&&appliance&&appliance.attributes?.target_temp_step==null){const help=explanation("Why is heating unavailable?","The thermostat does not report its temperature increment. In Climate settings, open All integration settings and select Start here — essentials to enter the increment supported by your thermostat.");wrap.append(help)}
+  if(appliance?.attributes?.temperature!=null)wrap.append(E("p",(appliance.attributes.friendly_name||"Heating equipment")+" setpoint: "+appliance.attributes.temperature+" "+(appliance.attributes.temperature_unit||""),"muted"));
+  for(const id of c.cool_sources||[]){const device=h.states[id];if(device?.attributes?.temperature!=null)wrap.append(E("p",(device.attributes.friendly_name||"Cooling equipment")+" setpoint: "+device.attributes.temperature+" "+(device.attributes.temperature_unit||""),"muted"))}
+  if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)){const diagnostic=h.states[c.status]?.attributes||{};wrap.append(explanation("Why is the recommendation unavailable?",recommendationExplanation(diagnostic.recommendation_reason,diagnostic.recommendation_input_issues,diagnostic.device_limit_reason)))}
   const targets=E("div",undefined,"targets");
   const note=E("p","Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
   for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){

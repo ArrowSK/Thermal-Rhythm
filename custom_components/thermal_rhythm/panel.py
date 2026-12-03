@@ -35,7 +35,7 @@ def zones(hass,connection,msg):
             "mode":z.options["equipment_mode"],"control_mode":z.options["control_mode"],
             "target":z.value,"unit":str(z.unit),"armed":z.active_guard.armed,
             "indoor":z.monitor.temperature_c,"outdoor":z.outdoor_c,
-            "reason":a.get("reason"),"status":a.get("control_status"),
+            "reason":a.get("reason"),"input_issues":a.get("input_issues",[]),"device_limit_reason":a.get("device_limit_reason"),"status":a.get("control_status"),
             "manual_override":z.manual.details(),"adaptive_reference_c":a.get("adaptive_reference_c"),
             "season_gate_mode":z.options["season_gate_mode"],
             "master_enabled":z.master_enabled,"incident":z.incidents.details(),

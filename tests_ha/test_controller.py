@@ -41,6 +41,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_unknown_comfort_helper_reports_the_input_and_never_writes(self):
+        c, states, call = self.make(comfort_temperature_entity="sensor.missing_comfort")
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"], "advanced_input_unknown")
+        self.assertEqual(c.attrs["input_issues"], [{"input": "Comfort temperature", "entities": ["sensor.missing_comfort"]}])
+        self.assertIsNone(c.value)
+        call.assert_not_awaited()
+
+    async def test_unknown_comfort_helper_with_valid_fallback_is_not_an_issue(self):
+        c, states, call = self.make(comfort_temperature_entity="sensor.missing_comfort", dynamic_fallback=True)
+        await c._evaluate()
+        self.assertNotEqual(c.attrs["reason"], "advanced_input_unknown")
+        self.assertEqual(c.attrs["input_issues"], [])
+        call.assert_not_awaited()
+
     async def test_explicit_arm_then_ack(self):
         c, states, call = self.make("standalone")
         await c._evaluate()

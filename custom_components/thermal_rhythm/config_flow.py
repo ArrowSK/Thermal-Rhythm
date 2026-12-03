@@ -360,7 +360,7 @@ SETTINGS_GROUPS = {
 }
 
 QUICK_SETUP_FIELDS = (
-    "equipment_mode", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
+    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity",
     "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c",
     "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
 )
@@ -424,6 +424,7 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="equipment",data_schema=vol.Schema({
             vol.Required("equipment_mode",default="heating"):vol.In(["heating","cooling","combined","reversible"]),
             vol.Optional("additional_cooling_entities",default=[]):_entities("climate",True),
+            vol.Optional("primary_step_c",description={"suggested_value":0.5}):vol.All(vol.Coerce(float),vol.Range(min=0.1,max=5)),
             vol.Optional("room_temperature_entity"):_entities("sensor"),
             vol.Optional("outdoor_temperature_entity"):_entities("sensor")}),errors=errors)
 

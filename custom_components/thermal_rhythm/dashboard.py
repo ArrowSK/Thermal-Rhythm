@@ -45,7 +45,8 @@ def dashboard_spec(hass, *, legacy=False):
         control=entity("switch","heating_control")
         resume=entity("button","resume_adaptive")
         overview.append({"type":"custom:thermal-rhythm-household-card",
-            "name":"Home climate" if z.options.get("equipment_mode") == "combined" else entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
+            "name":("Home climate" if len(entries)==1 else f"Climate · {entry.title}") if z.options.get("equipment_mode") == "combined" else entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
+            "cool_sources":z.options.get("additional_cooling_entities",[]),
             "cool":cool,"master":master,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
