@@ -6,6 +6,16 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+def _config_entry_schema(config):
+    """Use HA's config-entry-only validator without importing HA in pure modules."""
+    from homeassistant.helpers import config_validation as cv
+    from .const import DOMAIN
+    return cv.config_entry_only_config_schema(DOMAIN)(config)
+
+
+CONFIG_SCHEMA = _config_entry_schema
+
+
 async def async_setup(hass,config):
     from .master import async_setup_master
     await async_setup_master(hass)

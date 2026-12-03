@@ -29,6 +29,13 @@ async def setup_zone(hass,e):
     assert await hass.config_entries.async_setup(e.entry_id)
     await hass.async_block_till_done()
 
+async def test_config_entry_only_schema_uses_home_assistant_validator(hass:HomeAssistant):
+    from custom_components.thermal_rhythm import CONFIG_SCHEMA
+    from homeassistant.helpers import config_validation as cv
+    config={"another_integration":{"enabled":True}}
+    assert CONFIG_SCHEMA(config)==cv.config_entry_only_config_schema(DOMAIN)(config)
+    assert callable(CONFIG_SCHEMA)
+
 async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     source(hass)
     e=entry(hass)
