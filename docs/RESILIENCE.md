@@ -1,6 +1,6 @@
 # Equipment resilience and air circulation — proposed pre-v1.0 requirements
 
-Status: v0.4.1 core implementation, with remaining requirements tracked below. No production installation before v1.0.
+This page includes v0.4.1 implementation history and remaining requirements. Monitoring prereleases may be evaluated in Observe mode; backup actuation requires separate acceptance and verified safeguards.
 
 ## Equipment roles and ownership
 

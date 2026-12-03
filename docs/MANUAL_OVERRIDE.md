@@ -16,7 +16,7 @@ Hold metadata is local HA storage, keyed to the source and selected entity. Rest
 
 The optional legacy Winter Mode helper is retained, including inverted logic. Select the Automatic season gate to explicitly ignore that helper. Heating-only setpoint control keeps the native thermostat in heat mode and lets its own thermostat determine actual demand; it never switches the appliance on/off based on outdoor temperature, and warm weather alone does not disarm it. Outdoor preference remains diagnostic in that path. Combined/reversible/cooling coordination uses existing smoothed outdoor preference and indoor demand; explicit Heating/Cooling restricts eligible role, Year-round ignores weather preference, Suspended stops integration writes (not physical equipment or DHW). Existing legacy gate off also suspends/disarms writes, not physical operation. If no outdoor sensor is configured, heating-only does not require one. The user must verify safe native fallback and actual boiler mode.
 
-Baxi uSense/Remeha Home wall dial, manufacturer app, HA and voice pathways must be tested with actual equipment during acceptance. No production installation before v1.0.
+Baxi uSense/Remeha Home wall dial, manufacturer app, HA and voice pathways must be tested with actual equipment during acceptance. Monitoring prereleases can be evaluated in Observe mode; actual equipment control requires separate acceptance.
 
 ## Explicit household requests (v0.9)
 

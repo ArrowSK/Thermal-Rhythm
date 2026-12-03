@@ -1,6 +1,6 @@
 # Release acceptance — v0.9 candidate
 
-Status: development prerelease available for Observe-mode testing. Automatic equipment control and catalogue submission have not been accepted. A test release is not milestone acceptance.
+Status: development prerelease available for opt-in Observe-mode testing. Earlier milestone rows below describe historical gates, not a prohibition on monitoring prereleases. Automatic equipment control and catalogue submission have not been accepted. A test release is not milestone acceptance.
 
 ## Verified baseline
 
