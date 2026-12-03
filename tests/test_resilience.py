@@ -1,7 +1,7 @@
 """Fault timing, authorization and essential temperature constraints."""
 import unittest
 from custom_components.thermal_rhythm.resilience import (
-    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
+    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
 
 class HealthTests(unittest.TestCase):
     def test_outlet_temperature_is_only_suggestive_and_must_be_fresh(self):
@@ -58,6 +58,17 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(p.update(304,True,300),"startup_grace")
 
 class BackupTests(unittest.TestCase):
+    def test_parallel_heat_pump_requires_explicit_independent_gates(self):
+        failed=Health("failed","lockout")
+        args=dict(enabled=True,authorized=True,session_armed=True,eligible=True,
+            electrical_capacity_verified=True,cooling_inactive=True,competing_writer=False,
+            power_ready=True,plan_valid=True,demand_present=True)
+        self.assertEqual(select_parallel_heat_pump(failed,**args),"backup_ready")
+        for key in args:
+            for value in (None, not args[key]):
+                self.assertNotEqual(select_parallel_heat_pump(failed,**{**args,key:value}),"backup_ready",(key,value))
+        self.assertEqual(select_parallel_heat_pump(Health("suspect","unavailable"),**args),"normal")
+
     def test_policy_and_all_gates(self):
         health=Health("failed","lockout")
         args=dict(policy="automatic",authorized=True,eligible=True,transfer=True,primary_off=True,

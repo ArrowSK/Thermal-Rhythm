@@ -161,6 +161,33 @@ def select_backup(role,health,*,policy,authorized,eligible,transfer,primary_off,
         return "waiting_for_confirmation"
     return "backup_ready"
 
+def select_parallel_heat_pump(health,*,enabled,authorized,session_armed,eligible,
+                              electrical_capacity_verified,cooling_inactive,
+                              competing_writer,power_ready,plan_valid,demand_present):
+    """Plan an opt-in parallel heat-pump fallback without claiming isolation.
+
+    This decision has no actuator output and does not apply to ordinary
+    heaters. A failed boiler can restart; the owner must verify the combined
+    load. Cooling inactivity must be independently established; an assumed IR
+    state or warm-air inference alone is not proof of shutdown.
+    """
+    if health.state!="failed":
+        return "normal"
+    if demand_present is not True:
+        return "failed_no_demand"
+    if enabled is not True:
+        return "notify_only"
+    if session_armed is not True:
+        return "manual_intervention"
+    if authorized is not True:
+        return "approval_required"
+    if (eligible is not True or electrical_capacity_verified is not True
+            or competing_writer is not False or power_ready is not True or plan_valid is not True):
+        return "backup_ineligible"
+    if cooling_inactive is not True:
+        return "waiting_for_cooling_confirmation"
+    return "backup_ready"
+
 def essential_target(role,requested,essential,lower,upper):
     """Backup uses essential demand only and respects Pet Guard."""
     values=list(map(finite_number,(requested,essential,lower,upper)))
