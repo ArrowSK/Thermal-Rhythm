@@ -130,21 +130,25 @@ class ThermalRhythmPanel extends HTMLElement{
     const original=JSON.stringify(current);
     const overview=current.views.find(v=>v.path==="overview");
     const generated=config.views.find(v=>v.path==="overview");
-    if(!overview||!Array.isArray(overview.cards)||!generated)throw Error("Overview uses a custom layout. No dashboard changes were made.");
-    const controls=generated.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card");
+    const cardLists=view=>Array.isArray(view?.cards)?[view.cards]:
+     (view?.sections||[]).filter(section=>Array.isArray(section.cards)).map(section=>section.cards);
+    const lists=cardLists(overview);
+    const cards=lists.flat();
+    const generatedCards=cardLists(generated).flat();
+    const controls=generatedCards.filter(c=>c.type==="custom:thermal-rhythm-household-card");
     // Update only the exact original generated text and master row; preserve edits.
     const oldIntro="## Your home\nAdjust the temperature when you need to. Automatic control follows your schedule when active. Pause stops automatic changes, not heating or cooling itself.";
-    const newIntro=generated.cards.find(c=>c.type==="markdown"&&c.content?.startsWith("## Your home\n"));
-    for(const card of overview.cards)if(card.type==="markdown"&&card.content===oldIntro&&newIntro)card.content=newIntro.content;
-    const generatedMaster=generated.cards.find(c=>c.type==="entities"&&c.title==="Automatic climate management");
-    for(const card of overview.cards){
+    const newIntro=generatedCards.find(c=>c.type==="markdown"&&c.content?.startsWith("## Your home\n"));
+    for(const card of cards)if(card.type==="markdown"&&card.content===oldIntro&&newIntro)card.content=newIntro.content;
+    const generatedMaster=generatedCards.find(c=>c.type==="entities"&&c.title==="Automatic climate management");
+    for(const card of cards){
      if(card.type!=="entities"||card.title!=="Automatic climate management"||card.show_header_toggle!==false||card.entities?.length!==1)continue;
      const row=card.entities[0],fresh=generatedMaster?.entities?.[0];
      if(row?.entity===fresh?.entity&&row?.name==="Automatic climate control"&&Object.keys(row).length===2)row.name=fresh.name;
     }
-    const present=new Set(overview.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card").map(c=>c.status));
-    overview.cards.unshift(...controls.filter(c=>!present.has(c.status)));
-    for(const card of overview.cards.filter(c=>c.type==="custom:thermal-rhythm-household-card"&&!c.source)){
+    const present=new Set(cards.filter(c=>c.type==="custom:thermal-rhythm-household-card").map(c=>c.status));
+    lists[0]?.unshift(...controls.filter(c=>!present.has(c.status)));
+    for(const card of cards.filter(c=>c.type==="custom:thermal-rhythm-household-card"&&!c.source)){
      const match=controls.find(c=>c.status===card.status&&c.source);
      if(match)card.source=match.source;
     }

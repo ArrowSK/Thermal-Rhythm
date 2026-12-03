@@ -4,6 +4,7 @@ from datetime import timedelta
 import probatio as vol
 from homeassistant.components import websocket_api,frontend
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.start import async_at_started
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.util import dt as dt_util
@@ -171,6 +172,8 @@ async def async_setup_panel(hass):
         await hass.http.async_register_static_paths([StaticPathConfig(url,str(Path(__file__).parent/"frontend.js"),False) for url in (PATH,*LEGACY_PATHS)])
         for handler in (zones,curve,save_curve,resume_adaptive,dashboard,test_notifications,finish_dashboard):
             websocket_api.async_register_command(hass,handler)
+        from .dashboard_update import async_refresh_dashboard
+        async_at_started(hass, async_refresh_dashboard)
         marker["registered"]=True
     if not frontend.async_panel_exists(hass,DOMAIN):
         await _register_panel(hass,await _dashboard_ready(hass))

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.7 — Dashboard maintenance
+
+- Refresh recognized Climate Control views in place at Home Assistant startup. Updates preserve edited views and use the existing dashboard and URL.
+- Show a single household climate card per zone, direct links to the schedule and equipment, a wider history chart, and separate alert and temperature protection groups.
+
 ## 0.9.6 — Schedule and setup test
 
 - Preview schedule edits as they change and adjust wake and bedtime anchors on the graph; saving remains an explicit, administrator-only action in Observe mode.

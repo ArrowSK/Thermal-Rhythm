@@ -314,7 +314,7 @@ async def test_dashboard_user_changes_survive_reload(hass:HomeAssistant,hass_ws_
     config=await request({"type":"thermal_rhythm/dashboard_spec"})
     path="thermal-rhythm-climate"
     await request({"type":"lovelace/dashboards/create","url_path":path,"title":"Climate Control","require_admin":False})
-    config["views"][0]["cards"].append({"type":"markdown","content":"Household customisation"})
+    config["views"][0]["sections"][0]["cards"].append({"type":"markdown","content":"Household customisation"})
     await request({"type":"lovelace/config/save","url_path":path,"config":config})
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
@@ -370,7 +370,7 @@ async def test_guarded_native_number_service_and_read_only_permissions(hass:Home
     await hass.async_block_till_done()
     number=entity(hass,e,"number","temporary_target_cool")
     assert float(hass.states.get(number).state)==25
-    cards=dashboard_spec(hass)["views"][0]["cards"]
+    cards = [card for section in dashboard_spec(hass)["views"][0]["sections"] for card in section["cards"]]
     assert any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
     await client.send_json_auto_id({"type":"call_service","domain":"number","service":"set_value",
@@ -467,3 +467,51 @@ async def test_import_needs_exactly_one_source(hass:HomeAssistant):
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"ahc_automation":"automation.test","ahc_json":"{}"})
     assert flow["errors"]["base"]=="select_import_source",flow
     assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: HomeAssistant, hass_ws_client):
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+    from custom_components.thermal_rhythm.dashboard import DASHBOARD_PATH, dashboard_spec
+    from custom_components.thermal_rhythm.dashboard_update import async_refresh_dashboard
+    from pytest_homeassistant.common import async_mock_service
+
+    source(hass)
+    e = entry(hass)
+    commands = async_mock_service(hass, "climate", "set_temperature")
+    mode_commands = async_mock_service(hass, "climate", "set_hvac_mode")
+    await setup_zone(hass, e)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "lovelace/dashboards/create",
+                                   "url_path": DASHBOARD_PATH, "title": "Climate Control",
+                                   "require_admin": False})
+    assert (await client.receive_json())["success"]
+    dashboard = hass.data[LOVELACE_DATA].dashboards[DASHBOARD_PATH]
+    stock = dashboard_spec(hass, legacy=True)
+    overview = stock["views"][0]
+    overview["cards"].insert(0, overview["cards"].pop(2))
+    health = stock["views"][2]
+    health["cards"].append({"type": "markdown", "content": "My maintenance notes"})
+    user_view = {"title": "My view", "path": "notes", "cards": []}
+    stock["views"].append(user_view)
+    await dashboard.async_save(stock)
+
+    await async_refresh_dashboard(hass)
+    updated = await dashboard.async_load(False)
+    generated = dashboard_spec(hass)
+    assert updated["views"][:2] == generated["views"][:2]
+    assert updated["views"][2] == health
+    assert updated["views"][-1] == user_view
+
+    # A renamed zone can update previously claimed views from the new runtime spec.
+    hass.config_entries.async_update_entry(e, title="Renamed room")
+    await hass.async_block_till_done()
+    await async_refresh_dashboard(hass)
+    renamed = await dashboard.async_load(False)
+    assert renamed["views"][:2] == dashboard_spec(hass)["views"][:2]
+    assert renamed["views"][2] == health
+    assert renamed["views"][-1] == user_view
+    assert not e.runtime_data.active_guard.armed
+    assert not commands and not mode_commands
+
+    # Repeated starts are idempotent and avoid rewriting the saved configuration.
+    await async_refresh_dashboard(hass)
+    assert await dashboard.async_load(False) is renamed

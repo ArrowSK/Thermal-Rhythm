@@ -1,21 +1,34 @@
-"""Native household Lovelace configuration; never edits existing dashboards."""
+"""Native household Lovelace views generated from the loaded zones."""
 from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN
 from .master import KEY
 
 DASHBOARD_PATH="thermal-rhythm-climate"
 
-def dashboard_spec(hass):
+def dashboard_spec(hass, *, legacy=False):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
-    overview=[{"type":"markdown","content":"## Your home\nThe main switch allows armed zones to make automatic changes. Monitoring zones do not control equipment. Pausing automatic control does not turn appliances off."},
-        {"type":"entities","title":"Automatic climate management","show_header_toggle":False,"entities":[{"entity":master,"name":"Allow automatic control"}]}]
+    overview = [
+        {"type": "markdown", "content": (
+            "## Your home\n"
+            "The main switch allows armed zones to make automatic changes. Monitoring zones "
+            "do not control equipment. Pausing automatic control does not turn appliances off."
+            if legacy else
+            "The main switch allows armed zones to make automatic changes. Monitoring continues "
+            "when automatic control is paused.\n\n"
+            f"[Edit daily rhythm and zone settings](/{DASHBOARD_PATH}/configuration) · "
+            f"[Open appliance controls](/{DASHBOARD_PATH}/equipment)"
+        )},
+        {"type": "entities", "title": "Automatic climate management", "show_header_toggle": False,
+         "entities": [{"entity": master, "name": "Allow automatic control"}]},
+    ]
     health=[]
     history=[]
     equipment=[{"type":"markdown","content":"Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation."}]
     shown_equipment=set()
-    for entry in hass.config_entries.async_entries(DOMAIN):
+    entries = hass.config_entries.async_entries(DOMAIN)
+    for entry in entries:
         z=getattr(entry,"runtime_data",None)
         if z is None or z.closed:
             continue
@@ -36,9 +49,11 @@ def dashboard_spec(hass):
             "cool":cool,"master":master,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
-        rows=[row(e,n) for e,n in ((status,"Climate status"),(indoor,"Room temperature"),
-            (target,"Scheduled / effective target"),(cool,"Cooling target"),
-            (control,"Automatic control for this room"),(resume,"Resume schedule")) if available(e)]
+        controls = [(control, "Automatic control for this room"), (resume, "Resume schedule")]
+        if legacy:
+            controls[:0] = [(status, "Climate status"), (indoor, "Room temperature"),
+                            (target, "Scheduled / effective target"), (cool, "Cooling target")]
+        rows = [row(e, n) for e, n in controls if available(e)]
         # Expose an everyday native dial only when a verified standalone manual hold
         # can accept changes. Never add direct HVAC mode features here.
         # Use the configured scope rather than discovering every climate entity:
@@ -64,7 +79,7 @@ def dashboard_spec(hass):
                 (entity("number","temporary_target_cool"),"Temporary cooling target")) if available(e)]
             if controls:
                 overview.append({"type":"entities","title":entry.title+" — adjust temperature","show_header_toggle":False,"entities":controls})
-        elif available(z.source):
+        elif legacy and available(z.source):
             overview.append({"type":"markdown","content":"Use Equipment for native thermostat adjustments. Temporary adaptive holds require verified manual control."})
         if rows:
             overview.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":rows})
@@ -74,14 +89,50 @@ def dashboard_spec(hass):
             (entity("button","incident_snooze"),"Snooze reminders"),(entity("binary_sensor","temperature_low"),"Temperature too low"),
             (entity("binary_sensor","temperature_high"),"Temperature too high"),(entity("binary_sensor","temperature_fault"),"Sensor problem")) if available(e)]
         if ids:
-            health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
-        ids=[e for e in (indoor,target,cool) if available(e)]
-        if ids:
-            history.append({"type":"history-graph","title":entry.title+" — temperature","hours_to_show":24,"entities":ids})
+            if legacy:
+                health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
+            else:
+                for title, names in (
+                    ("Equipment and alerts", {"Active incident", "Equipment health", "Acknowledge", "Snooze reminders"}),
+                    ("Temperature protection", {"Temperature too low", "Temperature too high", "Sensor problem"}),
+                ):
+                    group = [item for item in ids if item["name"] in names]
+                    if group:
+                        health.append({"type": "entities", "title": f"{entry.title} — {title}" if len(entries) > 1 else title,
+                                       "show_header_toggle": False, "entities": group})
+        series = [(e, label) for e, label in ((indoor, "Room temperature"),
+                  (target, "Heating recommendation"), (cool, "Cooling recommendation")) if available(e)]
+        if series:
+            chart = {"type":"history-graph","title":entry.title+" — temperature","hours_to_show":24,
+                     "entities":[e if legacy else row(e, label) for e, label in series]}
+            if not legacy:
+                chart.update(expand_legend=True, grid_options={"columns": "full", "rows": 6})
+            history.append(chart)
+    overview_view = {"title": "Overview", "path": "overview", "icon": "mdi:thermometer-auto"}
+    if legacy:
+        overview_view["cards"] = overview
+    else:
+        overview_view.update(type="sections", max_columns=2, sections=[
+            _section(overview[2:]), _section([overview[1], overview[0]]),
+        ])
     return {"title":"Climate Control","views":[
-        {"title":"Overview","path":"overview","icon":"mdi:thermometer-auto","cards":overview},
-        {"title":"History","path":"history","icon":"mdi:chart-line","cards":history or [{"type":"markdown","content":"No temperature history yet."}]},
-        {"title":"Health","path":"health","icon":"mdi:shield-check","cards":health or [{"type":"markdown","content":"No loaded zone health entities."}]},
+        overview_view,
+        _detail_view("History", "mdi:chart-line", history, "No temperature history yet.", legacy),
+        _detail_view("Health", "mdi:shield-check", health, "No loaded zone health entities.", legacy),
         {"title":"Equipment","path":"equipment","icon":"mdi:devices","cards":equipment},
         {"title":"Configuration","path":"configuration","icon":"mdi:cog","type":"panel",
          "cards":[{"type":"custom:thermal-rhythm-admin-card"}]}]}
+
+
+def _detail_view(title, icon, cards, empty, legacy):
+    cards = cards or [{"type": "markdown", "content": empty}]
+    view = {"title": title, "path": title.lower(), "icon": icon}
+    if legacy:
+        return {**view, "cards": cards}
+    width = 2 if title == "History" else 1
+    return {**view, "type": "sections", "max_columns": 2,
+            "sections": [_section([card], width) for card in cards]}
+
+
+def _section(cards, width=1):
+    return {"type": "grid", "column_span": width, "cards": cards}
