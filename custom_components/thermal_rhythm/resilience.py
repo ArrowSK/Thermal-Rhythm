@@ -4,6 +4,24 @@ from .engine import finite_number
 
 FAILURES=("unavailable","lockout","failed_start")
 
+def outlet_heat_evidence(outlet_c,room_c,*,outlet_report,room_report,now,max_age,minimum_delta):
+    """Classify fresh temperature readings as suggestive, never as proof of off/on.
+
+    A warm outlet can have other causes, and an operating heat pump can have a
+    cool outlet during defrost or when its compressor is idle. Callers must not
+    use this indication as physical isolation or shutdown confirmation.
+    All timestamps must use the same time base and temperatures are Celsius.
+    """
+    values=list(map(finite_number,(outlet_c,room_c,outlet_report,room_report,now,max_age,minimum_delta)))
+    if None in values:
+        return "unavailable"
+    outlet,room,outlet_time,room_time,instant,age,delta=values
+    if age<=0 or delta<=0 or not -50<=outlet<=100 or not -50<=room<=100:
+        return "unavailable"
+    if not 0<=instant-outlet_time<=age or not 0<=instant-room_time<=age:
+        return "unavailable"
+    return "warm_air_suggested" if outlet-room>=delta else "inconclusive"
+
 def backup_devices(options):
     result={}
     for role in ("heat","cool"):

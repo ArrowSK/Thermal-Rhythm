@@ -2,6 +2,14 @@
 
 This page includes v0.4.1 implementation history and remaining requirements. Monitoring prereleases may be evaluated in Observe mode; backup actuation requires separate acceptance and verified safeguards.
 
+## Proposed heat-pump emergency backup without a transfer interlock
+
+An opt-in same-mode heat-pump backup is under development; it is not available in the current release. The existing interlocked policy remains unchanged. This option is intended for separately installed equipment where the owner explicitly accepts that the primary heater may recover and operate at the same time; it does not claim isolation. The owner must establish that simultaneous operation and electrical load are acceptable for the actual installation. It must not bypass native protections or start a portable space heater.
+
+The design must support a heat pump already assigned to cooling in the same scope without creating a second writer. Preserve heating/cooling changeover, ownership, device bounds, compressor dwell, temperature protection, a valid recent room sensor and explicit authorization. A reported IR state is assumed, not proof of receipt or operating mode. An outlet-to-room temperature difference may suggest warm air but cannot establish that the appliance is on, off, safe to switch or definitely heating; defrost, idle, sensor placement and other heat sources can affect readings. Stale and missing measurements are unknown. Thresholds require installation-specific validation; no universal threshold proves operation.
+
+Before enabling unattended operation, test failure detection, missing readings, missed IR commands, cooling-to-heating changeover, restart, primary recovery, repeated failures, notifications, actual room recovery and the real installation. Distinguish a command sent from evidence of heat delivery and issue an urgent alert when the room continues cooling or evidence is unavailable. Notifications can fail and are not an independent hardware safeguard. Automatic recovery must not lead to oscillating transitions or unverified shutdown. Observe mode must remain unable to send commands.
+
 ## Equipment roles and ownership
 
 A shared thermal scope can have prioritized primary and backup heating and cooling equipment, optional auxiliary capacity, reversible HVAC and optional non-heating circulation fans. Backup equipment is not equivalent to additional parallel equipment. Keep a single arbitration and ownership path, including any external controller. Require explicit equipment role, scope, capability, independent activity evidence, allowed operating limits and user opt-in. Prefer standard climate and fan entities; use existing verified adapters only when needed. Never infer physical overlap, electrical capacity, or appliance safety from entity IDs.
