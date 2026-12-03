@@ -103,14 +103,26 @@ class ThermalRhythmPanel extends HTMLElement{
   if(id!==this.selected)return;
   if(save){this.draft=null;this.original=null;this.error="";await this.refresh()}else{this.points=result.points;this.error="";this.render()}
  }catch(e){this.error=e.message||String(e);this.render()}}
+ async ensureResource(resource){
+  const resources=await this._hass.callWS({type:"lovelace/resources"});
+  if(resources.some(r=>r.url===resource&&r.type==="module"))return;
+  const legacy=new Set(["/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
+  if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
+  else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
+ }
+ async cleanupResources(resource){
+  const aliases=new Set(["/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const resources=await this._hass.callWS({type:"lovelace/resources"});
+  if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
+  for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
+ }
  async createDashboard(){
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v095.js";
-   const resources=await this._hass.callWS({type:"lovelace/resources"});
-   if(!resources.some(r=>r.url===resource))
-    await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
+   const resource="/thermal_rhythm/frontend-v096.js";
+   await this.ensureResource(resource);
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -161,6 +173,7 @@ class ThermalRhythmPanel extends HTMLElement{
     if(JSON.stringify(latest)!==original)throw Error("Dashboard changed during the update. Please retry; your changes were preserved.");
     await this._hass.callWS({type:"lovelace/config/save",url_path:path,config:current});
     await this._hass.callWS({type:"thermal_rhythm/finish_dashboard"});
+    await this.cleanupResources(resource);
    window.location.assign("/"+path+"/overview");return;
    }
    await this._hass.callWS({type:"lovelace/dashboards/create",title:"Climate Control",url_path:path,icon:"mdi:thermometer-auto",show_in_sidebar:true,require_admin:false,mode:"storage"});
@@ -169,6 +182,7 @@ class ThermalRhythmPanel extends HTMLElement{
    if(present)throw Error("A dashboard configuration already exists. It was not overwritten.");
    await this._hass.callWS({type:"lovelace/config/save",url_path:path,config});
    await this._hass.callWS({type:"thermal_rhythm/finish_dashboard"});
+   await this.cleanupResources(resource);
    window.location.assign("/"+path+"/overview");
   }catch(e){this.error=e.message||String(e);this.render()}finally{this.creating=false}
  }
