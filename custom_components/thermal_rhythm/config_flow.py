@@ -33,6 +33,7 @@ def _options_schema(values,hass=None):
         vol.Required("control_mode", default=values["control_mode"]): selector.SelectSelector(selector.SelectSelectorConfig(options=[
             {"value":"observe","label":"Monitoring only — no equipment commands"},
             {"value":"standalone","label":"Thermal Rhythm controls equipment after explicit arming"},
+            {"value":"emergency_only","label":"Emergency backup heating only after explicit arming"},
             {"value":"compatibility","label":"Send recommendations to a verified existing controller"}])),
         vol.Required("profile", default=values["profile"]): vol.In(["auto", "comfort", "eco"]),
         vol.Required("daily_schedule", default=values["daily_schedule"]): selector.BooleanSelector(),
@@ -107,7 +108,7 @@ def _options_schema(values,hass=None):
     for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
-    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","resilience_notifications"):
+    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
         {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
@@ -307,6 +308,9 @@ SETTINGS_GROUPS = {
         "backup_heat_approved",
         "backup_cool_approved",
         "transfer_interlock_verified",
+        "parallel_heat_pump",
+        "parallel_load_verified",
+        "emergency_ir_unverified",
         "backup_heat_activity_entity",
         "backup_cool_activity_entity",
         "heat_fault_entity",
@@ -735,7 +739,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if mode!="heating" or demand_control:
                 if not user_input.get("room_temperature_entity"):
                     errors["room_temperature_entity"]="monitor_required"
-                if user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
+                if user_input["control_mode"]!="emergency_only" and user_input["season_strategy"]=="auto" and not user_input.get("outdoor_temperature_entity"):
                     errors["outdoor_temperature_entity"]="outdoor_required"
                 if mode=="combined" and not user_input.get("additional_cooling_entities"):
                     errors["additional_cooling_entities"]="cooling_required"
@@ -768,15 +772,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                         errors["profile_script_verified"]="verify_script"
                 except (ValueError,TypeError):
                     errors["equipment_mode"]="invalid_scope"
-                if mode in ("combined","reversible"):
-                    separation=user_input["hvac_deadband_c"]
-                    lo,hi=user_input["protected_min_c"],user_input["protected_max_c"]
-                    bound=lambda v: min(hi,max(lo,v)) if user_input["pet_guard"] else v
-                    pairs=[(c,user_input["cool_comfort_c"]),(e,user_input["cool_eco_c"])]
-                    if user_input["rhythm_enabled"]:
-                        pairs.append((user_input["sleep_temperature_c"],user_input["cool_sleep_c"]))
-                    if any(bound(cool)-bound(heat)<separation-1e-8 for heat,cool in pairs):
-                        errors["hvac_deadband_c"]="invalid_deadband"
+                # Schedules are independent across seasons. When both roles
+                # are enabled the coordinator checks the actual rounded targets
+                # at arm time and on each evaluation; an unsafe band cannot run.
             elif user_input.get("additional_heating_entities") or user_input.get("additional_cooling_entities"):
                 errors["equipment_mode"]="invalid_scope"
             if user_input["shared_heat_room_entities"]:
@@ -791,13 +789,25 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 backup=backup_devices(candidate)
                 roles=set().union(*primary.values())
                 backup_roles=set().union(*backup.values()) if backup else set()
-                scope_issue=backup_scope_issue(primary,backup,user_input.get("cooling_peer_entity"))
+                parallel=user_input["parallel_heat_pump"] and user_input["parallel_load_verified"]
+                if user_input["parallel_heat_pump"] and (not parallel or user_input.get("backup_cool_entity")
+                        or primary.get(user_input.get("backup_heat_entity"))!=frozenset(("cool",))
+                        or not any("heat" in rs for entity,rs in primary.items() if entity!=user_input.get("backup_heat_entity"))):
+                    errors["parallel_heat_pump"]="invalid_backup_scope"
+                scope_issue=backup_scope_issue(primary,backup,user_input.get("cooling_peer_entity"),parallel_heat_pump=parallel)
                 if scope_issue:
                     errors["failover_policy"]=scope_issue
+                if user_input["control_mode"]=="emergency_only" and (not user_input.get("backup_heat_entity")
+                        or user_input["backup_heat_entity"]==candidate.get("climate_entity")
+                        or user_input.get("backup_cool_entity") or not user_input["parallel_load_verified"]
+                        or not any("heat" in rs for rs in primary.values()) or not user_input["emergency_ir_unverified"]
+                        or not user_input["backup_heat_approved"] or not user_input["pet_guard"]
+                        or not user_input.get("room_temperature_entity") or user_input["failover_policy"]!="automatic"):
+                    errors["control_mode"]="emergency_setup_required"
                 if user_input["failover_policy"]!="notify" and not backup:
                     errors["failover_policy"]="backup_required"
                 if backup and user_input["control_mode"]=="standalone":
-                    keys=["mains_power_entity","backup_transfer_entity"]
+                    keys=["mains_power_entity"] + ([] if parallel else ["backup_transfer_entity"])
                     keys += [r+"_activity_entity" for r in roles]
                     keys += ["backup_"+r+"_activity_entity" for r in backup_roles]
                     values_proof=[]
@@ -809,7 +819,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     values_proof += [user_input[k] for k in ("heat_fault_entity","cool_fault_entity","backup_heat_fault_entity","backup_cool_fault_entity","primary_recovery_entity") if user_input.get(k)]
                     if len(values_proof)!=len(set(values_proof)):
                         errors["backup_transfer_entity"]="distinct_backup_proof"
-                    if not user_input["transfer_interlock_verified"]:
+                    if not parallel and not user_input["transfer_interlock_verified"]:
                         errors["transfer_interlock_verified"]="verify_transfer"
                     if not user_input.get("room_temperature_entity"):
                         errors["room_temperature_entity"]="monitor_required"
@@ -918,9 +928,9 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 preferences(user_input)
             except ValueError:
                 errors["incident_recipient_off"]="invalid_recipient_preferences"
-            if entry.options.get("migration_review") and user_input["control_mode"]!="observe" and not user_input["migration_review_confirmed"]:
+            if entry.options.get("migration_review") and user_input["control_mode"] in ("standalone","compatibility") and not user_input["migration_review_confirmed"]:
                 errors["migration_review_confirmed"]="migration_review_required"
-            if user_input["control_mode"] in ("standalone","compatibility") and conflicts(self.hass,entry,candidate):
+            if user_input["control_mode"] in ("standalone","compatibility","emergency_only") and conflicts(self.hass,entry,candidate):
                 errors["equipment_mode"]="ownership_conflict"
             if not errors:
                 # The visual editor owns these structured points; ordinary

@@ -75,7 +75,7 @@ def validate_curve(options,patch,preview_warnings=None):
                 message=f"{label}: heating and cooling must be at least {options['hvac_deadband_c']:g} °C apart after protection limits."
                 if preview_warnings is None:
                     raise ValueError(message)
-                preview_warnings.append(message)
+                preview_warnings.append(f"{label}: combined heating and cooling requires a {options['hvac_deadband_c']:g} °C gap. In winter and summer, the seasonal role and opposite protection are evaluated separately.")
     # Validate fixed weekly rule combinations at every boundary, not just today.
     for weekday in range(7):
         start=datetime(2026,1,5)+timedelta(days=weekday)

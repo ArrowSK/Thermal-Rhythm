@@ -15,7 +15,7 @@ class HeatingControlSwitch(SwitchEntity):
     def __init__(self, entry):
         self.controller = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_heating_control"
-        self._attr_name = f"{entry.title} " + ("compatibility control" if self.controller.bridge else "climate control" if self.controller.coordinator else "heating control")
+        self._attr_name = f"{entry.title} " + ("emergency backup control" if self.controller.options["control_mode"]=="emergency_only" else "compatibility control" if self.controller.bridge else "climate control" if self.controller.coordinator else "heating control")
 
     @property
     def is_on(self):
@@ -27,6 +27,8 @@ class HeatingControlSwitch(SwitchEntity):
 
     async def async_turn_on(self, **kwargs):
         if not self.controller.arm():
+            if self.controller.options["control_mode"]=="emergency_only":
+                raise HomeAssistantError("Emergency backup cannot be armed. Check the room sensor, fixed heat-pump and electrical confirmations, and other automations or scripts that can control the backup device.")
             raise HomeAssistantError("Climate control cannot be armed. Review device capabilities, ownership, activity confirmation, safety inputs and current operating mode.")
         self.async_write_ha_state()
 

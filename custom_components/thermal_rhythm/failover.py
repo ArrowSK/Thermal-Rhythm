@@ -1,6 +1,8 @@
 """Guarded equipment selection inside the existing climate coordinator."""
 from .coordination import Changeover
-from .resilience import BackupAuthorization, essential_target, select_backup
+from .resilience import (BackupAuthorization, UnservedHeatWatch, essential_target,
+                         select_backup, select_parallel_heat_pump)
+from .dependency_audit import live_dependencies
 from .heating import same
 
 class Failover:
@@ -15,6 +17,30 @@ class Failover:
         self.recovery_latched=False
         self.backup_started=None
         self.recovery_since=None
+        self.cold_watch=UnservedHeatWatch()
+
+    @property
+    def parallel(self):
+        entity=self.o.get("backup_heat_entity")
+        return (self.o.get("parallel_heat_pump") is True
+                and self.o.get("parallel_load_verified") is True
+                and self.o.get("backup_cool_entity") is None
+                and self.health.primary.get(entity)==frozenset(("cool",))
+                and self.health.backups.get(entity)==frozenset(("heat",))
+                and any("heat" in roles for device,roles in self.health.primary.items() if device!=entity))
+
+    def competing_writer(self):
+        """Block indexed active automations and scripts; index is not exhaustive."""
+        entity=self.o.get("backup_heat_entity")
+        report=live_dependencies(self.scope.hass,{entity})
+        if report.get("unavailable_indexes"):
+            return True
+        for ref in report["references"]:
+            consumer=ref["consumer"]
+            state=self.scope.hass.states.get(consumer)
+            if not consumer.startswith("automation.") or state is None or state.state!="off":
+                return True
+        return False
 
     @property
     def configured(self):
@@ -26,15 +52,16 @@ class Failover:
     def configuration_safe(self):
         roles=set().union(*self.health.primary.values())
         backup_roles=set().union(*self.health.backups.values()) if self.health.backups else set()
-        keys=["mains_power_entity","backup_transfer_entity"]
+        keys=["mains_power_entity"] + ([] if self.parallel else ["backup_transfer_entity"])
         keys += [r+"_activity_entity" for r in roles]
         keys += ["backup_"+r+"_activity_entity" for r in backup_roles]
         values=[self.o.get(k) for k in keys]
         optional=[self.o.get(k) for k in ("heat_fault_entity","cool_fault_entity","backup_heat_fault_entity","backup_cool_fault_entity","primary_recovery_entity") if self.o.get(k)]
-        return (not set(self.health.primary)&set(self.health.backups) and backup_roles<=roles
+        topology_ok=(self.parallel or not set(self.health.primary)&set(self.health.backups))
+        return (topology_ok and backup_roles<=roles
                 and all(values) and len(values+optional)==len(set(values+optional))
                 and ("heat" not in roles or self.o["space_heating_off_safe"])
-                and self.o["transfer_interlock_verified"])
+                and (self.parallel or self.o["transfer_interlock_verified"]))
 
     def waiting_changes_safe(self,now):
         """Don't silently adopt a changed live setpoint during a fault.
@@ -54,6 +81,8 @@ class Failover:
         return True
 
     def primary_ready(self,now):
+        if self.parallel:
+            return self.configuration_safe() and not self.competing_writer()
         return (not self.configured or
                 self.configuration_safe() and self.transfer(now) is False
                 and self.health.backups_off(now))
@@ -90,6 +119,26 @@ class Failover:
         return target if (indoor<target-threshold if role=="heat" else indoor>target+threshold) else None
 
     def choose(self,plan,monitor,now,session_armed):
+        if self.parallel:
+            cold=self.cold_watch.update(now,monitor.temperature_c,self.scope.zone.monitor_report,
+                self.o["backup_heat_target_c"],self.o["failed_start_minutes"]*60,
+                source=self.scope.zone.monitor_source)
+            role="heat"
+            health=self.health.status.get("primary_heat")
+            if health is None:
+                self.phase="backup_ineligible"
+                return None
+            self.phase=select_parallel_heat_pump(health,
+                enabled=self.o["failover_policy"]!="notify",
+                authorized=self.authorization.allowed(now,role,self.o["failover_policy"]),
+                session_armed=session_armed,eligible=self.eligible_backup(role,now) and not self.scope.ownership_conflict(),
+                electrical_capacity_verified=self.o["parallel_load_verified"],
+                cooling_inactive=self.health.value("cool_activity_entity",now) is False
+                    and self.scope.backups_reported_off(),
+                competing_writer=self.competing_writer(),power_ready=self.health.power_ready,
+                plan_valid=plan.permits_write,demand_present=self.requested(role,plan,monitor) is not None,
+                temperature_unserved=cold=="temperature_unserved")
+            return role if self.phase=="backup_ready" else None
         failed=[r for r in ("heat","cool") if self.health.failed(r)]
         candidates=[r for r in failed if self.requested(r,plan,monitor) is not None]
         if len(candidates)>1:
@@ -133,6 +182,11 @@ class Failover:
     def backup_safe(self,now):
         role=self.selected
         status=self.health.status.get("backup_"+role) if role else None
+        if self.parallel and role=="heat":
+            return (self.configuration_safe() and self.o["backup_heat_approved"]
+                    and self.health.value("cool_activity_entity",now) is False
+                    and self.health.power_ready and status is not None and status.state=="normal"
+                    and not self.scope.ownership_conflict() and not self.competing_writer())
         return (role is not None and self.configuration_safe() and self.o["backup_"+role+"_approved"]
                 and self.transfer(now) is True and self.health.primary_off(now)
                 and self.health.power_ready and status is not None and status.state!="failed"

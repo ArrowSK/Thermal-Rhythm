@@ -6,6 +6,7 @@ DEFAULT_REFERENCE_C = 21.0
 MODE_OBSERVE = "observe"
 MODE_STANDALONE = "standalone"
 MODE_COMPATIBILITY = "compatibility"
+MODE_EMERGENCY = "emergency_only"
 DEFAULTS = {
     "control_mode": MODE_OBSERVE,
     "eco_temperature_c": 19.0,
@@ -79,6 +80,9 @@ DEFAULTS = {
     "backup_heat_approved": False,
     "backup_cool_approved": False,
     "transfer_interlock_verified": False,
+    "parallel_heat_pump": False,
+    "parallel_load_verified": False,
+    "emergency_ir_unverified": False,
     "fault_grace_minutes": 5,
     "failed_start_minutes": 15,
     "recovery_observation_minutes": 30,

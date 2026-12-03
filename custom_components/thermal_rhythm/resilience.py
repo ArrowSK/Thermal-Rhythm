@@ -22,6 +22,20 @@ def outlet_heat_evidence(outlet_c,room_c,*,outlet_report,room_report,now,max_age
         return "unavailable"
     return "warm_air_suggested" if outlet-room>=delta else "inconclusive"
 
+def backup_heat_observation(*, activity_configured, activity, outlet_evidence):
+    """Describe confidence without upgrading an IR state or warm air to proof."""
+    if activity_configured is True:
+        if activity is True:
+            return "independent_activity"
+        if activity is False:
+            return "conflicting_evidence" if outlet_evidence=="warm_air_suggested" else "independent_inactive"
+        return "activity_unknown"
+    if activity_configured is not False:
+        return "unknown"
+    if outlet_evidence=="warm_air_suggested":
+        return "warm_air_suggested"
+    return "unconfirmed"
+
 def backup_devices(options):
     result={}
     for role in ("heat","cool"):
@@ -32,15 +46,20 @@ def backup_devices(options):
             result[entity]=frozenset((role,))
     return result
 
-def backup_scope_issue(primary, backup, cooling_peer):
-    """Explain a rejected role assignment without relaxing any safety rule."""
+def backup_scope_issue(primary, backup, cooling_peer, *, parallel_heat_pump=False):
+    """Explain a rejected role assignment; parallel role use requires opt-in."""
     roles=set().union(*primary.values())
     backup_roles=set().union(*backup.values()) if backup else set()
-    if set(primary)&set(backup):
-        return "backup_primary_duplicate"
+    shared=set(primary)&set(backup)
+    if shared:
+        allowed=(parallel_heat_pump is True and len(shared)==1 and
+                 all(primary[entity]==frozenset(("cool",)) and backup[entity]==frozenset(("heat",)) for entity in shared)
+                 and any("heat" in r for entity,r in primary.items() if entity not in shared))
+        if not allowed:
+            return "backup_primary_duplicate"
     if not backup_roles<=roles:
         return "backup_role_missing"
-    if cooling_peer in backup:
+    if cooling_peer in backup and not (parallel_heat_pump is True and cooling_peer in shared):
         return "backup_peer_duplicate"
     return None
 
@@ -49,6 +68,93 @@ class Health:
     state: str
     reason: str
     since: float | None = None
+
+@dataclass
+class UnservedHeatWatch:
+    """Detect sustained cold demand, without claiming the boiler has failed.
+
+    The caller must pass a validated fresh room measurement and its report
+    timestamp. Two distinct reports are required; a single cached observation
+    must not become confirmed merely because time has passed.
+    """
+    since: float | None = None
+    first_report: float | None = None
+    source: str | None = None
+
+    def update(self,now,temperature,report,threshold,confirmation_seconds,*,source,require_new_report=True):
+        now,temperature,report,threshold,delay=map(finite_number,
+            (now,temperature,report,threshold,confirmation_seconds))
+        if None in (now,temperature,report,threshold,delay) or delay<0 or not isinstance(source,str) or not source:
+            self.since=self.first_report=self.source=None
+            return "unknown"
+        if source!=self.source:
+            self.since=self.first_report=None
+            self.source=source
+        if temperature>=threshold:
+            self.since=self.first_report=None
+            return "normal"
+        if self.since is None or now<self.since or report<self.first_report:
+            self.since,self.first_report=now,report
+        if now-self.since>=delay and (report>self.first_report or require_new_report is False):
+            return "temperature_unserved"
+        return "waiting"
+
+@dataclass
+class UnverifiedHeatAttempt:
+    """Plan one opt-in IR heating attempt; reported mode is not physical proof.
+
+    The adapter must persist ``attempt_recorded`` before sending either command.
+    This object never sends commands and cannot establish actual equipment state.
+    After restart a persisted record suppresses a blind repeat.
+    """
+    attempt_recorded: bool = False
+    stop_requested_at: float | None = None
+
+    def next_action(self, now, *, opted_in, armed, master_enabled, valid_temperature,
+                    sustained_cold, supported, exclusive_owner, load_verified,
+                    reported_mode, dwell_seconds):
+        now,dwell=map(finite_number,(now,dwell_seconds))
+        if now is None or dwell is None or dwell<0:
+            return "inputs_unknown"
+        if not all(x is True for x in (opted_in,armed,master_enabled,valid_temperature,
+                                        sustained_cold,supported,exclusive_owner,load_verified)):
+            return "not_permitted"
+        if reported_mode not in ("off","heat","cool","dry","fan_only"):
+            return "equipment_unavailable"
+        if self.attempt_recorded:
+            if self.stop_requested_at is None:
+                return "already_attempted"
+            if now<self.stop_requested_at or now-self.stop_requested_at<dwell:
+                return "waiting_after_off_attempt"
+            return "send_heat_once"
+        # An IR entity's reported "off" or "heat" can be wrong after a remote
+        # command. Attempt a discrete off and wait in every mode; this still
+        # does not prove that the appliance received it.
+        return "persist_attempt_before_off"
+
+    def record_stop(self,now):
+        now=finite_number(now)
+        if self.attempt_recorded or now is None:
+            return False
+        self.attempt_recorded=True
+        self.stop_requested_at=now
+        return True
+
+    def record_heat(self,now,dwell_seconds):
+        now,dwell=map(finite_number,(now,dwell_seconds))
+        if (now is not None and dwell is not None and dwell>=0 and self.attempt_recorded
+                and self.stop_requested_at is not None and now-self.stop_requested_at>=dwell):
+            self.stop_requested_at=None
+            return True
+        return False
+
+    def reset_after_recovery(self, *, fresh_temperature, sustained_recovery):
+        """Rearm the episode only after independently observed room recovery."""
+        if fresh_temperature is not True or sustained_recovery is not True:
+            return False
+        self.attempt_recorded=False
+        self.stop_requested_at=None
+        return True
 
 @dataclass
 class HealthTracker:
@@ -159,6 +265,34 @@ def select_backup(role,health,*,policy,authorized,eligible,transfer,primary_off,
         return "backup_ineligible"
     if transfer is not True or not primary_off or not backup_off:
         return "waiting_for_confirmation"
+    return "backup_ready"
+
+def select_parallel_heat_pump(health,*,enabled,authorized,session_armed,eligible,
+                              electrical_capacity_verified,cooling_inactive,
+                              competing_writer,power_ready,plan_valid,demand_present,
+                              temperature_unserved=False):
+    """Plan an opt-in parallel heat-pump fallback without claiming isolation.
+
+    This decision has no actuator output and does not apply to ordinary
+    heaters. A failed boiler can restart; the owner must verify the combined
+    load. Cooling inactivity must be independently established; an assumed IR
+    state or warm-air inference alone is not proof of shutdown.
+    """
+    if health.state!="failed" and temperature_unserved is not True:
+        return "normal"
+    if demand_present is not True:
+        return "failed_no_demand"
+    if enabled is not True:
+        return "notify_only"
+    if session_armed is not True:
+        return "manual_intervention"
+    if authorized is not True:
+        return "approval_required"
+    if (eligible is not True or electrical_capacity_verified is not True
+            or competing_writer is not False or power_ready is not True or plan_valid is not True):
+        return "backup_ineligible"
+    if cooling_inactive is not True:
+        return "waiting_for_cooling_confirmation"
     return "backup_ready"
 
 def essential_target(role,requested,essential,lower,upper):

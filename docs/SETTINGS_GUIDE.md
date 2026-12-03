@@ -201,6 +201,9 @@ Notify-only is default. Any active backup requires approved unattended equipment
 | I verified backup heating is fixed or manufacturer-approved for unattended use; not a portable space heater | Off |
 | I verified backup cooling is approved for unattended operation | Off |
 | I verified an independent hardware interlock isolates primaries or backups and prevents uncontrolled simultaneous loads | Off |
+| Use the same air conditioner for cooling and emergency heating | Off by default. Requires independent cooling and backup-heating feedback and exclusive control. |
+| I verified the boiler and heat pump can safely operate together on this electrical installation | Confirm combined equipment and circuit capacity before enabling parallel heating. |
+| I accept that an infrared backup command may not reach the device or confirm its actual mode | Explicit opt-in for emergency-only IR backup; commands and temperature evidence do not confirm physical operation. |
 | Independent backup heating activity (on = active) | Not selected |
 | Optional warm-air temperature sensor (diagnostic only) | Not selected; indication only, not proof of operation or shutdown |
 | Warm-air indication threshold above room (°C) | 3 °C example; validate for the installation |

@@ -125,7 +125,7 @@ class ThermalRhythmPanel extends HTMLElement{
     this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.timelineNote=result.timeline_note||"";this.previewWarnings=result.warnings||[];
     const graph=this.shadowRoot.querySelector(".curve-plot"),focused=this.shadowRoot.activeElement?.getAttribute("data-anchor");if(graph){graph.replaceChildren(this.curvePlot());if(focused)graph.querySelector(`[data-anchor="${focused}"]`)?.focus()}
     const details=this.shadowRoot.querySelector(".curve-alarm-details");if(details)details.textContent=[this.previewDate,this.alarmDescription,this.timelineNote].filter(Boolean).join(" · ");
-    const status=this.shadowRoot.querySelector(".curve-preview-status");if(status)status.textContent=this.previewWarnings.length?this.previewWarnings.join(" ")+" Adjust the schedule before saving.":"Preview updated. Changes are not saved.";
+    const status=this.shadowRoot.querySelector(".curve-preview-status");if(status)status.textContent=this.previewWarnings.length?this.previewWarnings.join(" ")+" You can save for monitoring; automatic control may be blocked.":"Preview updated. Changes are not saved.";
    }catch(e){
     if(generation!==this.previewGeneration||entry!==this.selected||!this.draft)return;
     this.points=[];this.alarmPoints=[];const graph=this.shadowRoot.querySelector(".curve-plot");if(graph)graph.replaceChildren(this.curvePlot());
@@ -142,10 +142,11 @@ class ThermalRhythmPanel extends HTMLElement{
    this.original=structuredClone(result.settings||draft);
    this.draft=structuredClone(this.original);
    this.error="";
-   this.saveMessage="Schedule saved. Automatic control remains in monitoring mode.";
+   const mode=this.zones.find(z=>z.id===id)?.control_mode;
+   this.saveMessage="Schedule saved. "+(mode==="emergency_only"?"Emergency backup remains disarmed.":"Automatic control remains in monitoring mode.")+(result.warnings?.length?" Automatic control may be blocked where the configured separation is not met: "+result.warnings.join(" "):"");
    this.render();
   }else{this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.timelineNote=result.timeline_note||"";this.previewWarnings=result.warnings||[];this.saveMessage=this.previewWarnings.join(" ");this.error="";this.render()}
- }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved. Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
+ }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved: "+this.error+" Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
@@ -282,7 +283,7 @@ class ThermalRhythmPanel extends HTMLElement{
     }
     const add=E("button","Add weekly rule");add.disabled=rules.length>=100;add.onclick=()=>{rules.push({days:[this.weekday],time:"08:00",comfort:this.draft.reference_temperature_c});this.draft.weekly_adjustments=rules;this.render();this.queueCurvePreview()};weekly.append(add);if(rules.length)weekly.open=true;rhythm.append(weekly)
    }
-   const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.submitCurve()],["Save schedule",()=>this.submitCurve(true)],["Cancel",()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.render()}]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving||(name.startsWith("Save")&&z.control_mode!=="observe");bar.append(b)}if(z.control_mode!=="observe")rhythm.append(E("p","Switch this zone to monitoring mode before saving changes.","muted"));rhythm.append(bar);
+   const editable=z.control_mode==="observe"||(z.control_mode==="emergency_only"&&!z.armed);const bar=E("div",undefined,"actions");for(const [name,fn] of [["Preview",()=>this.submitCurve()],["Save schedule",()=>this.submitCurve(true)],["Cancel",()=>{clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.render()}]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving||(name.startsWith("Save")&&!editable);bar.append(b)}if(!editable)rhythm.append(E("p","Disarm automatic control or switch this zone to monitoring mode before saving changes.","muted"));rhythm.append(bar);
   }return rhythm;
  }
 
@@ -392,7 +393,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   for(const id of c.cool_sources||[]){const device=h.states[id];if(device?.attributes?.temperature!=null)wrap.append(E("p",(device.attributes.friendly_name||"Cooling equipment")+" setpoint: "+device.attributes.temperature+" "+(device.attributes.temperature_unit||""),"muted"))}
   if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)){const diagnostic=h.states[c.status]?.attributes||{};wrap.append(explanation("Why is the recommendation unavailable?",recommendationExplanation(diagnostic.recommendation_reason,diagnostic.recommendation_input_issues,diagnostic.device_limit_reason)))}
   const targets=E("div",undefined,"targets");
-  const note=E("p","Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
+  const emergency=status?.state?.startsWith("Emergency backup");
+  const note=E("p",emergency?"Emergency backup can attempt to start the selected heater when the room remains too cold. The normal heating schedule remains under the existing controller. An infrared command does not confirm actual heating.":"Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
   for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){
    if(!sensor&&!control)continue;
    const box=E("div",undefined,"target"),current=control&&h.states[control];

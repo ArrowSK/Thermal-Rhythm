@@ -389,6 +389,36 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],25)
         call.assert_not_awaited()
 
+    async def test_winter_suppresses_ordinary_cooling_but_allows_high_protection(self):
+        c,states,call,_=self.coordinated_scope("observe")
+        c.options.update(season_strategy="auto",outdoor_temperature_entity="sensor.outdoor",
+            pet_guard=True,protected_min_c=19.5,protected_max_c=27,rhythm_enabled=False)
+        states["sensor.outdoor"]=self.room("-2")
+        states["sensor.room"]=self.room("25.5")
+        await c._evaluate()
+        self.assertEqual(c.attrs["weather_season_preference"],"winter")
+        self.assertNotEqual(c.attrs["requested_hvac_mode"],"cool")
+        states["sensor.room"]=self.room("28")
+        await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
+        self.assertEqual(c.attrs["hvac_decision_reason"],"protected_high")
+        call.assert_not_awaited()
+
+    async def test_summer_cools_normally_and_heats_only_for_low_protection(self):
+        c,states,call,_=self.coordinated_scope("observe")
+        c.options.update(season_strategy="auto",outdoor_temperature_entity="sensor.outdoor",
+            pet_guard=True,protected_min_c=19.5,protected_max_c=27,cool_comfort_c=20,rhythm_enabled=False)
+        states["sensor.outdoor"]=self.room("30")
+        states["sensor.room"]=self.room("22")
+        await c._evaluate()
+        self.assertEqual(c.attrs["weather_season_preference"],"summer")
+        self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
+        states["sensor.room"]=self.room("19")
+        await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
+        self.assertEqual(c.attrs["hvac_decision_reason"],"protected_low")
+        call.assert_not_awaited()
+
     async def test_coordinated_start_and_manual_conflict(self):
         c,states,call,unit=self.coordinated_scope()
         with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):

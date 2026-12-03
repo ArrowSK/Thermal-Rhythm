@@ -154,11 +154,39 @@ class Incident:
         except (ValueError,TypeError):
             return cls()
 
+def describe_incident(reason):
+    """Explain common operational states without claiming equipment failed."""
+    messages={
+        "waiting_for_confirmation":"Backup equipment cannot start until its required checks are complete",
+        "waiting_for_cooling_confirmation":"Backup heating is waiting for cooling shutdown confirmation",
+        "configuration_changed":"Integration settings changed; automatic control requires rearming if it is in use",
+        "failed_no_demand":"Primary equipment is reported unavailable or faulty; there is currently no demand for backup",
+        "temperature_monitor_unavailable":"The configured room temperature is unavailable or stale",
+        "primary_temperature_sensor_unavailable_using_fallback":"The primary room sensor is unavailable; the fallback sensor is in use",
+        "equipment_suspect":"An equipment issue is suspected but not confirmed",
+        "notify_only":"Primary equipment is reported unavailable or faulty; check its current status",
+        "normal":"No active climate alert",
+        "resolved":"The previous climate alert has cleared",
+        "off_attempt_unconfirmed":"Emergency backup: an off command was attempted before heating; actual equipment state is unconfirmed",
+        "heat_attempt_unconfirmed":"Emergency backup heating command was attempted; actual heating is not confirmed. Check the room temperature and equipment",
+        "heat_attempt_warm_air_suggested":"After the backup heating attempt the outlet sensor suggests warm air; actual equipment mode and heating remain unconfirmed",
+        "previous_attempt_unconfirmed":"A previous emergency backup attempt remains unconfirmed and will not be automatically repeated",
+        "emergency_external_change":"Emergency backup stopped because the reported appliance mode changed or did not settle to off; physical shutdown is unconfirmed",
+        "emergency_attempt_expired":"Emergency backup stopped because the waiting period expired; check the equipment before rearming",
+        "emergency_command_failed":"Emergency backup command failed; it will not be retried automatically",
+        "emergency_conditions_unavailable":"Emergency backup control stopped because required inputs or exclusive control are unavailable",
+        "storage_unavailable":"Emergency backup control stopped because its attempt state could not be saved",
+        "unsupported_backup_target":"Emergency backup cannot use the configured target within the device and protection limits",
+    }
+    return messages.get(reason,str(reason).replace("_"," "))
+
 def assess(attrs,monitor,options):
     """Collapse related faults into one zone incident; protection beats routine faults."""
     reason=attrs.get("resilience_reason","normal")
     health=attrs.get("resilience_severity","normal")
     status=monitor.status
+    if reason in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","heat_attempt_warm_air_suggested","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+        return "critical",reason,0
     if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
         return "critical",reason,0
     if (options["pet_guard"] or options["temperature_notifications"]) and status in ("too_cold","too_hot"):

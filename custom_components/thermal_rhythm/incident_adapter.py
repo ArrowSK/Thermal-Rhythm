@@ -6,7 +6,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from .incidents import Incident,assess,RANK
+from .incidents import Incident,assess,describe_incident,RANK
 from .heating import in_period
 from .notification_preferences import preferences
 from .notification_batch import batcher
@@ -140,13 +140,13 @@ class IncidentAdapter:
             persistent_notification.async_dismiss(self.hass,nid)
         elif RANK[i.severity]>=2 and (self.o["resilience_notifications"] or self.o["temperature_notifications"] or self.o["pet_guard"]):
             persistent_notification.async_create(self.hass,
-                f"{self.z.entry.title}: {i.reason.replace('_',' ')}. Check the Climate Control dashboard.",
+                f"{self.z.entry.title}: {describe_incident(i.reason)}. Check the Climate Control dashboard.",
                 title="Thermal Rhythm — "+i.severity,notification_id=nid)
 
     async def send(self,key,target,kind,monitor,attrs=None):
         i=self.incident
         title="Thermal Rhythm — "+("recovered" if kind=="recovery" else i.severity)
-        reason=i.reason.replace("_"," ")
+        reason=describe_incident(i.reason)
         temp=f" Indoor {monitor.temperature_c:.1f} °C." if monitor.temperature_c is not None else " Indoor temperature unknown."
         msg=f"{self.z.entry.title}: {reason}.{temp} Check Climate Control for current equipment status."
         if self.o["pet_guard"]:
@@ -160,7 +160,8 @@ class IncidentAdapter:
                 msg+=" Mains: "+power.replace("_"," ")+"."
             phase=attrs.get("failover_phase")
             if phase not in (None,"normal"):
-                msg+=" Backup: "+phase.replace("_"," ")+"."
+                if phase!=i.reason:
+                    msg+=" Backup: "+describe_incident(phase)+"."
             if i.severity=="critical":
                 msg+=" Verify equipment and arrange local assistance if remote recovery is unavailable."
         if kind=="test":

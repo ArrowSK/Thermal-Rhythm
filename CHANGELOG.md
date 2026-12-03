@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.3 — Emergency-only infrared backup
+
+- Add an explicitly armed emergency-only mode that leaves the primary boiler to its existing controller and can attempt a backup heat-pump command when the room remains too cold. It supports assumed-state IR equipment after explicit owner acceptance, without requiring a hardware transfer interlock.
+- Store the attempt before sending commands, use a discrete off command and a compressor wait, and avoid blind repeats. Restore after a restart is disarmed. Optional outlet-temperature evidence is labelled suggestive, not proof.
+- Check backup capability, room temperature freshness, configured safety inputs, electrical suitability confirmation and known competing controllers. Deliver climate incident notifications when configured.
+- Monitoring prerelease. A service call or assumed-state entity does not prove physical operation; real-device tests, existing-controller coordination and acceptance remain necessary.
+
+## 1.1.2 — Seasonal schedules and clearer alerts
+
+- Allow independent seasonal heating and cooling curves to be saved for monitoring. When both modes are available at once, the existing actual-device separation check still suspends unsafe control.
+- In automatic winter operation, normal demand uses heating; cooling is reserved for a configured upper protection breach. In summer, normal demand uses cooling; heating is reserved for a configured lower protection breach. Transition mode retains the configured separation.
+- Show schedule validation errors beside the draft, and explain common equipment and configuration notifications in plain language.
+- Monitoring prerelease; unverified infrared emergency heating is not implemented. Physical equipment and restart behavior still need acceptance.
+
+## 1.1.1 — Experimental monitoring build
+
+- Add an experimental, explicitly opted-in parallel heat-pump fallback path with independent activity and power evidence requirements. This feature is not validated on physical equipment and cannot use assumed infrared state or a temperature sensor as proof of cooling shutdown. Existing automations controlling the device must be excluded before arming.
+- Add coverage for preserving settings and curve points across an options edit and reload.
+- Observe mode remains the default; no automatic switch from an already active cooling mode is implemented. Do not rely on this build for unattended emergency heating.
+
 ## 1.1.0 — Backup room sensor
 
 - Add an optional independent fallback room-temperature sensor. A valid primary remains preferred; the backup is used only while the primary is stale or unavailable.

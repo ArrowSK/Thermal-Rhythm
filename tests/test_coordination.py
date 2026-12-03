@@ -1,6 +1,6 @@
 """Shared mode arbiter and strict changeover invariants."""
 import unittest
-from custom_components.thermal_rhythm.coordination import Changeover, Equipment, demand, scope_devices
+from custom_components.thermal_rhythm.coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles
 
 ROLES={"climate.heat":frozenset(("heat",)),"climate.cool":frozenset(("cool",))}
 H,C="climate.heat","climate.cool"
@@ -11,6 +11,19 @@ def proof(now,h=False,c=False):
 TARGETS={H:22,C:25}
 
 class DemandTests(unittest.TestCase):
+    def test_winter_cooling_only_for_protection_breach(self):
+        kw=dict(heat_enabled=True,cool_enabled=True,protection=True)
+        self.assertEqual(seasonal_roles("winter",24,19.5,27,**kw),(True,False))
+        self.assertEqual(seasonal_roles("winter",27,19.5,27,**kw),(True,False))
+        self.assertEqual(seasonal_roles("winter",27.1,19.5,27,**kw),(False,True))
+        self.assertEqual(seasonal_roles("winter",None,19.5,27,**kw),(True,False))
+        self.assertEqual(seasonal_roles("winter",28,19.5,27,**{**kw,"protection":False}),(True,False))
+        self.assertEqual(seasonal_roles("summer",28,19.5,27,**kw),(False,True))
+        self.assertEqual(seasonal_roles("summer",19.4,19.5,27,**kw),(True,False))
+        self.assertEqual(seasonal_roles("summer",19.5,19.5,27,**kw),(False,True))
+        self.assertEqual(seasonal_roles("transition",28,19.5,27,**kw),(True,True))
+        self.assertEqual(seasonal_roles("summer",22,19.5,27,**{**kw,"cool_enabled":False}),(True,False))
+        self.assertEqual(seasonal_roles("winter",24,19.5,27,**{**kw,"heat_enabled":False}),(False,True))
     def test_season_bias_and_hysteresis(self):
         self.assertEqual(demand(21.5,22,25,"summer").mode,"idle")
         self.assertEqual(demand(21.5,22,25,"winter").mode,"heat")

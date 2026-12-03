@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
-from .coordination import Changeover, Equipment, demand, scope_devices
+from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles
 from .engine import finite_number
 from .heating import same
 from .resilience import backup_devices, essential_target
@@ -24,6 +24,8 @@ from .activation import restrict_demand
 _LOGGER=logging.getLogger(__name__)
 
 def _claims(options):
+    if options.get("control_mode")=="emergency_only":
+        return set(backup_devices(options))
     claimed=set(scope_devices(options)) | set(backup_devices(options))
     claimed.update(options.get("fan_entities",[]))
     for key in ("calibration_entity","valve_entity","maintenance_button_entity"):
@@ -48,7 +50,7 @@ def conflicts(hass,entry,options):
             if other.entry_id==entry.entry_id:
                 continue
             theirs={**other.data,**other.options}
-            if theirs.get("control_mode") not in (MODE_STANDALONE,"compatibility"):
+            if theirs.get("control_mode") not in (MODE_STANDALONE,"compatibility","emergency_only"):
                 continue
             if mine & _claims(theirs):
                 return True
@@ -218,6 +220,8 @@ class CoordinatedScope:
         cool_enabled="cool" in roles and allow_cool
         lower=o["protected_min_c"] if o["pet_guard"] else 5
         upper=o["protected_max_c"] if o["pet_guard"] else 40
+        heat_enabled,cool_enabled=seasonal_roles(season,monitor.temperature_c,lower,upper,
+            heat_enabled=heat_enabled,cool_enabled=cool_enabled,protection=o["pet_guard"])
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
         manual=self.zone.manual
@@ -349,6 +353,9 @@ class CoordinatedScope:
         return result
 
     async def _call(self,domain,service,data):
+        if self.failover.selected and not self.failover.backup_safe(monotonic()):
+            self.machine.stop("backup_safety_evidence_lost")
+            return
         if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
             self.machine.stop("master_paused" if not self.zone.master_enabled else "configuration_changed" if not self.zone.configuration_current else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
@@ -461,11 +468,21 @@ class CoordinatedScope:
         health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now,
             shared_demand=(shared_result[3] and shared_result[0].mode=="heat") if shared_result is not None else None)
         fail=self.failover
+        cold_confirmed=False
+        if fail.parallel and not fail.selected:
+            cold_confirmed=(fail.cold_watch.update(now,monitor.temperature_c,self.zone.monitor_report,
+                self.o["backup_heat_target_c"],self.o["failed_start_minutes"]*60,
+                source=self.zone.monitor_source)=="temperature_unserved")
         suspended=False
-        if fail.selected:
+        if self.o["control_mode"]=="emergency_only":
+            # The separately armed emergency adapter owns the backup. The
+            # transfer-interlock failover is inactive in this operating mode.
+            fail.phase="notify_only" if any(health.failed(role) for role in ("heat","cool")) else "normal"
+            suspended=True
+        elif fail.selected:
             if not fail.backup_safe(now):
                 self.machine.stop("backup_safety_evidence_lost")
-                fail.phase="transfer_lost" if fail.transfer(now) is not True or not health.primary_off(now) else "backup_failed"
+                fail.phase="backup_failed" if fail.parallel else ("transfer_lost" if fail.transfer(now) is not True or not health.primary_off(now) else "backup_failed")
                 suspended=True
             elif fail.phase=="recovery_ready":
                 suspended=True
@@ -489,7 +506,7 @@ class CoordinatedScope:
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("fault_during_pending_command")
                 fail.phase="manual_intervention"
-        elif any(health.failed(role) for role in set().union(*self.primary_roles.values())):
+        elif cold_confirmed or any(health.failed(role) for role in set().union(*self.primary_roles.values())):
             fail.waiting_fault=True
             role=fail.choose(plan,monitor,now,self.machine.armed)
             if self.machine.pending or self.profile_pending:

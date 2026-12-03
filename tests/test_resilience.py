@@ -1,9 +1,58 @@
 """Fault timing, authorization and essential temperature constraints."""
 import unittest
 from custom_components.thermal_rhythm.resilience import (
-    Health,HealthTracker,PowerGuard,BackupAuthorization,select_backup,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence)
+    Health,HealthTracker,UnservedHeatWatch,UnverifiedHeatAttempt,PowerGuard,BackupAuthorization,select_backup,select_parallel_heat_pump,essential_target,backup_devices,backup_scope_issue,outlet_heat_evidence,backup_heat_observation)
 
 class HealthTests(unittest.TestCase):
+    def test_backup_observation_distinguishes_feedback_confidence(self):
+        self.assertEqual(backup_heat_observation(activity_configured=False,activity=None,outlet_evidence="warm_air_suggested"),"warm_air_suggested")
+        self.assertEqual(backup_heat_observation(activity_configured=False,activity=None,outlet_evidence="inconclusive"),"unconfirmed")
+        self.assertEqual(backup_heat_observation(activity_configured=True,activity=True,outlet_evidence="inconclusive"),"independent_activity")
+        self.assertEqual(backup_heat_observation(activity_configured=True,activity=False,outlet_evidence="warm_air_suggested"),"conflicting_evidence")
+        self.assertEqual(backup_heat_observation(activity_configured=True,activity=None,outlet_evidence="warm_air_suggested"),"activity_unknown")
+    def test_ir_attempt_requires_permission_and_durable_record(self):
+        state=UnverifiedHeatAttempt()
+        good=dict(opted_in=True,armed=True,master_enabled=True,valid_temperature=True,
+            sustained_cold=True,supported=True,exclusive_owner=True,load_verified=True,
+            reported_mode="off",dwell_seconds=300)
+        self.assertEqual(state.next_action(0,**good),"persist_attempt_before_off")
+        for key in ("opted_in","armed","master_enabled","valid_temperature","sustained_cold","supported","exclusive_owner","load_verified"):
+            self.assertEqual(state.next_action(0,**{**good,key:False}),"not_permitted")
+        self.assertFalse(state.record_heat(300,300))
+        self.assertTrue(state.record_stop(0))
+        self.assertFalse(state.record_heat(299,300))
+        self.assertTrue(state.record_heat(300,300))
+        self.assertEqual(state.next_action(1,**good),"already_attempted")
+        self.assertEqual(UnverifiedHeatAttempt(attempt_recorded=True).next_action(20,**good),"already_attempted")
+        self.assertFalse(state.reset_after_recovery(fresh_temperature=False,sustained_recovery=True))
+        self.assertFalse(state.reset_after_recovery(fresh_temperature=True,sustained_recovery=False))
+        self.assertTrue(state.reset_after_recovery(fresh_temperature=True,sustained_recovery=True))
+        self.assertEqual(state.next_action(400,**good),"persist_attempt_before_off")
+
+    def test_ir_transition_waits_after_off_attempt_without_claiming_physical_feedback(self):
+        state=UnverifiedHeatAttempt()
+        good=dict(opted_in=True,armed=True,master_enabled=True,valid_temperature=True,
+            sustained_cold=True,supported=True,exclusive_owner=True,load_verified=True,
+            reported_mode="cool",dwell_seconds=300)
+        self.assertEqual(state.next_action(0,**good),"persist_attempt_before_off")
+        self.assertTrue(state.record_stop(0))
+        self.assertEqual(state.next_action(299,**good),"waiting_after_off_attempt")
+        self.assertEqual(state.next_action(300,**good),"send_heat_once")
+        self.assertTrue(state.record_heat(300,300))
+        self.assertEqual(state.next_action(301,**good),"already_attempted")
+        self.assertEqual(state.next_action(301,**{**good,"reported_mode":"unavailable"}),"equipment_unavailable")
+
+    def test_sustained_cold_requires_fresh_independent_observations(self):
+        watch=UnservedHeatWatch()
+        self.assertEqual(watch.update(0,18,100,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(600,18,100,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(601,18,101,19,600,source="primary"),"temperature_unserved")
+        self.assertEqual(watch.update(602,18,102,19,600,source="backup"),"waiting")
+        self.assertEqual(watch.update(603,None,None,19,600,source="backup"),"unknown")
+        self.assertEqual(watch.update(604,18,103,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(605,19,104,19,600,source="primary"),"normal")
+        self.assertEqual(watch.update(606,18,105,19,600,source="primary"),"waiting")
+        self.assertEqual(watch.update(1206,18,99,19,600,source="primary"),"waiting")
     def test_outlet_temperature_is_only_suggestive_and_must_be_fresh(self):
         args=dict(outlet_report=100,room_report=100,now=110,max_age=30,minimum_delta=3)
         self.assertEqual(outlet_heat_evidence(24,21,**args),"warm_air_suggested")
@@ -58,6 +107,19 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(p.update(304,True,300),"startup_grace")
 
 class BackupTests(unittest.TestCase):
+    def test_parallel_heat_pump_requires_explicit_independent_gates(self):
+        failed=Health("failed","lockout")
+        args=dict(enabled=True,authorized=True,session_armed=True,eligible=True,
+            electrical_capacity_verified=True,cooling_inactive=True,competing_writer=False,
+            power_ready=True,plan_valid=True,demand_present=True)
+        self.assertEqual(select_parallel_heat_pump(failed,**args),"backup_ready")
+        for key in args:
+            for value in (None, not args[key]):
+                self.assertNotEqual(select_parallel_heat_pump(failed,**{**args,key:value}),"backup_ready",(key,value))
+        self.assertEqual(select_parallel_heat_pump(Health("suspect","unavailable"),**args),"normal")
+        self.assertEqual(select_parallel_heat_pump(Health("normal","available"),**args,temperature_unserved=True),"backup_ready")
+        self.assertEqual(select_parallel_heat_pump(Health("normal","available"),**args,temperature_unserved=None),"normal")
+
     def test_policy_and_all_gates(self):
         health=Health("failed","lockout")
         args=dict(policy="automatic",authorized=True,eligible=True,transfer=True,primary_off=True,
@@ -89,6 +151,14 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(backup_scope_issue(primary,{"climate.boiler":frozenset(("heat",))},None),"backup_primary_duplicate")
         self.assertEqual(backup_scope_issue(primary,cool,None),"backup_role_missing")
         self.assertEqual(backup_scope_issue(primary,heat,"climate.backup"),"backup_peer_duplicate")
+
+    def test_shared_heat_pump_requires_explicit_parallel_role(self):
+        primary={"climate.boiler":frozenset(("heat",)),"climate.ac":frozenset(("cool",))}
+        backup={"climate.ac":frozenset(("heat",))}
+        self.assertEqual(backup_scope_issue(primary,backup,None),"backup_primary_duplicate")
+        self.assertIsNone(backup_scope_issue(primary,backup,None,parallel_heat_pump=True))
+        self.assertEqual(backup_scope_issue({"climate.ac":frozenset(("cool",))},backup,None,parallel_heat_pump=True),"backup_primary_duplicate")
+        self.assertEqual(backup_scope_issue({"climate.ac":frozenset(("heat","cool"))},backup,None,parallel_heat_pump=True),"backup_primary_duplicate")
 
     def test_backup_roles(self):
         self.assertEqual(backup_devices({"backup_heat_entity":"climate.fixed"}),{"climate.fixed":frozenset(("heat",))})

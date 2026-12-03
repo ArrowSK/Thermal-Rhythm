@@ -8,6 +8,7 @@ function all(node){return [node,...node.children.flatMap(all)]}
 function card(states,service){const instance=new (components.get("thermal-rhythm-household-card"))();instance.setConfig({name:"Home",indoor:"sensor.room",status:"sensor.status",heat:"sensor.heat",cool:"sensor.cool",heat_control:"number.heat"});instance.hass={states,callService:service};return instance}
 test("observe mode disables adjustments",()=>{let called=false;const view=card({"sensor.room":{state:"22",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"unavailable",attributes:{}},"sensor.cool":{state:"25",attributes:{}},"number.heat":{state:"unavailable",attributes:{}}},()=>{called=true});const buttons=all(view.shadowRoot).filter(e=>e.tag==="button");assert.equal(buttons.length,2);assert.ok(buttons.every(b=>b.disabled));assert.equal(called,false)});
 test("household card shows the actual backup sensor reading",()=>{const view=card({"sensor.room":{state:"unavailable",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"22",attributes:{using_fallback_temperature:true,independent_temperature_c:21.5,monitor_status:"normal"}}},()=>{});const nodes=all(view.shadowRoot);assert.ok(nodes.some(n=>n.textContent==="21.5 °C"));assert.ok(nodes.some(n=>n.textContent?.includes("Using the backup room temperature sensor")))});
+test("emergency-only status does not claim the normal schedule controls equipment",()=>{const view=card({"sensor.room":{state:"21",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Emergency backup armed",attributes:{}},"sensor.heat":{state:"22",attributes:{}}},()=>{});assert.ok(all(view.shadowRoot).some(n=>n.textContent?.includes("normal heating schedule remains under the existing controller")));assert.ok(all(view.shadowRoot).some(n=>n.textContent?.includes("does not confirm actual heating")))});
 test("household card does not show a stale primary reading",()=>{const view=card({"sensor.room":{state:"22",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"22",attributes:{monitor_status:"sensor_stale"}}},()=>{});assert.ok(all(view.shadowRoot).some(n=>n.textContent?.includes("Room temperature is unavailable or too old")))});
 test("adjustment goes through guarded number entity",async()=>{const calls=[];const view=card({"sensor.room":{state:"22",attributes:{}},"sensor.status":{state:"Following schedule",attributes:{}},"sensor.heat":{state:"22",attributes:{}},"number.heat":{state:"22",attributes:{min:19,max:23,step:0.5}}},async(...args)=>calls.push(args));const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");await plus.onclick();assert.equal(JSON.stringify(calls[0]),JSON.stringify(["number","set_value",{entity_id:"number.heat",value:22.5}]))});
 test("dashboard upgrade preserves existing cards and adds configuration",async()=>{const instance=new (components.get("thermal-rhythm-panel"))();const original={title:"Custom title",views:[{path:"overview",cards:[{type:"markdown",content:"User note"}]},{path:"equipment",title:"Equipment",icon:"mdi:cog",cards:[]}]};const generated={views:[{path:"overview",cards:[{type:"custom:thermal-rhythm-household-card",status:"sensor.status"}]},{path:"configuration",cards:[{type:"custom:thermal-rhythm-admin-card"}]}]};let saved;instance.render=()=>{};instance._hass={callWS:async message=>{if(message.type==="lovelace/resources")return [{url:"/thermal_rhythm/frontend-v110.js",type:"module"}];if(message.type==="lovelace/dashboards/list")return [{url_path:"thermal-rhythm-climate"}];if(message.type==="thermal_rhythm/dashboard_spec")return generated;if(message.type==="lovelace/config")return JSON.parse(JSON.stringify(original));if(message.type==="lovelace/config/save"){saved=message.config;return}if(message.type==="thermal_rhythm/finish_dashboard")return {sidebar_hidden:true};throw Error("Unexpected request "+message.type)}};await instance.createDashboard();assert.equal(saved.title,"Custom title");assert.equal(saved.views[0].cards[1].content,"User note");assert.equal(saved.views[1].icon,"mdi:devices");assert.equal(saved.views[2].path,"configuration");assert.equal(saved.views[2].cards[0].type,"custom:thermal-rhythm-admin-card")});
@@ -68,6 +69,14 @@ test("saving retains the schedule and confirms success",async()=>{
  assert.equal(panel.original.reference_temperature_c,22);
  assert.match(panel.saveMessage,/Schedule saved/);
 });
+test("saved seasonal schedule retains the combined-control warning",async()=>{
+ const panel=new (components.get("thermal-rhythm-panel"))();
+ panel.selected="one";panel.draft={reference_temperature_c:23};panel.original={reference_temperature_c:22};
+ panel.render=()=>{};panel._hass={callWS:async()=>({saved:true,settings:{reference_temperature_c:23},warnings:["Combined mode needs a wider gap."]})};
+ await panel.submitCurve(true);
+ assert.match(panel.saveMessage,/Schedule saved/);
+ assert.match(panel.saveMessage,/Combined mode needs a wider gap/);
+});
 test("failed save retains the original schedule and reports the error",async()=>{
  const panel=new (components.get("thermal-rhythm-panel"))();
  panel.selected="one";panel.draft={reference_temperature_c:22};panel.original={reference_temperature_c:21};
@@ -76,6 +85,7 @@ test("failed save retains the original schedule and reports the error",async()=>
  assert.equal(panel.original.reference_temperature_c,21);
  assert.equal(panel.draft.reference_temperature_c,22);
  assert.match(panel.error,/Settings changed/);
+ assert.match(panel.saveMessage,/Settings changed/);
 });
 
 test("saving adopts server-normalized values for the next save",async()=>{
