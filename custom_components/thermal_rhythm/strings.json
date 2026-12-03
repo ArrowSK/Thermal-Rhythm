@@ -32,11 +32,13 @@
           "protected_min_c": "Minimum protected temperature (°C)",
           "protected_max_c": "Maximum protected temperature (°C)",
           "rhythm_enabled": "Use a smooth daily schedule",
-          "wake_entity": "Wake-up alarm or time helper (optional)"
+          "wake_entity": "Wake-up alarm or time helper (optional)",
+          "wake_time": "Usual wake-up time"
         },
         "data_description": {
           "rhythm_enabled": "Enable the smooth daily schedule to use the alarm for the morning transition. You can adjust the wake time and temperatures later.",
-          "wake_entity": "Select a Home Assistant date/time helper containing your alarm, for example one updated by an iPhone Shortcut. A dated alarm applies to that date only; the default wake time is used on other days. Invalid or unavailable values stop recommendations."
+          "wake_entity": "Optional date/time helper, for example one updated by an iPhone Shortcut. A dated alarm overrides the usual wake time on its own date. Time-only helpers repeat every day. An unavailable or invalid helper stops recommendations. Some phone automations do not expose whether an old value means disabled or unchanged; Thermal Rhythm cannot infer that.",
+          "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported."
         }
       }
     },
@@ -1004,7 +1006,8 @@
           "primary_step_c": "Main thermostat temperature step (°C)",
           "additional_heating_entities": "Additional heating devices in this zone",
           "wake_entity": "Wake-up alarm or time helper (optional)",
-          "rhythm_enabled": "Use a smooth daily schedule"
+          "rhythm_enabled": "Use a smooth daily schedule",
+          "wake_time": "Usual wake-up time"
         },
         "data_description": {
           "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
@@ -1019,8 +1022,9 @@
           "protected_min_c": "Lower protected temperature used by the configured protection and monitoring features.",
           "protected_max_c": "Upper protected temperature used by the configured protection and monitoring features.",
           "additional_heating_entities": "Choose only additional heaters that share this zone and its schedule. For a separate boiler with its own schedule, add another zone.",
-          "wake_entity": "Select a Home Assistant date/time helper, for example one updated by an iPhone Shortcut. Used only when the smooth daily schedule is enabled. A dated value applies to its own date; other days use the default wake time. Invalid or unavailable values stop recommendations.",
-          "rhythm_enabled": "Enable the smooth daily schedule to use the wake-up helper. Adjust wake and sleep times in the daily schedule."
+          "wake_entity": "Optional date/time helper, for example one updated by an iPhone Shortcut. A dated alarm overrides the usual wake time on its own date. Time-only helpers repeat every day. An unavailable or invalid helper stops recommendations. Some phone automations do not expose whether an old value means disabled or unchanged; Thermal Rhythm cannot infer that.",
+          "rhythm_enabled": "Enable the smooth daily schedule to use the wake-up helper. Adjust wake and sleep times in the daily schedule.",
+          "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported."
         }
       },
       "more_options": {

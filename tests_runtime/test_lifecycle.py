@@ -167,15 +167,16 @@ async def test_quick_setup_wake_alarm_stays_observe_and_preserves_other_options(
     await setup_zone(hass,e)
     flow=await hass.config_entries.options.async_init(e.entry_id)
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
-    assert {key.schema for key in flow["data_schema"].schema}>={"wake_entity","rhythm_enabled"}
+    assert {key.schema for key in flow["data_schema"].schema}>={"wake_entity","wake_time","rhythm_enabled"}
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{
         "equipment_mode":"heating","additional_cooling_entities":[],"reference_temperature_c":22,
         "cool_comfort_c":25,"presence_entities":[],"pet_guard":False,
-        "protected_min_c":19.5,"protected_max_c":27,"rhythm_enabled":True,
+        "protected_min_c":19.5,"protected_max_c":27,"rhythm_enabled":True,"wake_time":"07:35:00",
         "wake_entity":"input_datetime.next_wake"})
     assert flow["type"]=="create_entry",flow
     await hass.async_block_till_done()
     assert e.options["wake_entity"]=="input_datetime.next_wake" and e.options["rhythm_enabled"]
+    assert e.options["wake_time"]=="07:35:00"
     assert e.options["fan_comfort_c"]==26 and e.options["control_mode"]=="observe"
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.17 — Usual wake time
+
+- Make the usual daily wake time available alongside the optional date-specific alarm in setup.
+- Explain fallback behavior when alarm dates are old or disabled.
+
 ## 0.9.16 — Wake-up alarm setup
 
 - Offer an optional wake-up date/time helper and smooth schedule in initial and essential setup.

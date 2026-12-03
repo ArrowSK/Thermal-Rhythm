@@ -48,6 +48,10 @@ class RhythmTests(unittest.TestCase):
         self.assertEqual(self.curve(12,**args),21)
         tomorrow=smooth_target(datetime(2026,12,3,7),22,20,time(7),time(23),120,120,**args)
         self.assertEqual(tomorrow,22)
+    def test_past_alarm_does_not_replace_the_usual_wake_time(self):
+        old=parse_anchor("2026-11-30 06:00:00")
+        self.assertEqual(smooth_target(datetime(2026,12,3,7,35),22,20,time(7,35),time(23),120,120,wake_override=old),22)
+        self.assertLess(smooth_target(datetime(2026,12,3,6),22,20,time(7,35),time(23),120,120,wake_override=old),22)
     def test_repeating_bed(self):
         self.assertEqual(self.curve(21,bed_override=parse_anchor("21:00:00")),20)
     def test_cross_midnight_ramp(self):
