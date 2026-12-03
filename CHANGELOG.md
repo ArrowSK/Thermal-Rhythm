@@ -4,6 +4,8 @@
 
 - Blend weekly heating adjustments over 30 minutes in continuous schedules, including the midnight reset.
 - Include exact schedule points in preview samples, label the temperature band, and clarify how to add a separate boiler zone.
+- Allow the main climate device to be replaced in monitoring mode while preserving the zone and rechecking device-specific confirmations.
+- Refresh integration-managed dashboard views after device replacement and remove a deleted zone's private state without removing other zones or custom dashboards.
 
 ## 0.9.14 — Continuous daily curves
 
