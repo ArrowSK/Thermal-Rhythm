@@ -620,6 +620,30 @@ async def test_additional_curve_point_survives_zone_reload_in_monitoring(hass:Ho
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_curve_and_other_settings_survive_options_update_and_reload(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    points=[{"time":"12:00:00","heat":21.0,"cool":25.0,"transition_minutes":30}]
+    hass.config_entries.async_update_entry(e,options={**e.options,"rhythm_enabled":True,
+        "curve_points":points,"continuous_curve":True,"fan_comfort_c":26,"eco_temperature_c":19})
+    await setup_zone(hass,e)
+    original_id=entity(hass,e,"sensor","recommended_temperature")
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    fields=flow["data_schema"]({})
+    result=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert result["type"]=="create_entry",result
+    await hass.async_block_till_done()
+    assert e.options["curve_points"]==points and e.options["continuous_curve"] is True
+    assert e.options["fan_comfort_c"]==26 and e.options["eco_temperature_c"]==19
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.options["curve_points"]==points
+    assert e.runtime_data.options["continuous_curve"] is True
+    assert entity(hass,e,"sensor","recommended_temperature")==original_id
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_curve_editor_cannot_write_standalone_settings(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass,mode="standalone")
