@@ -972,7 +972,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
-        self.assertEqual(spec["views"][0]["cards"][1]["entities"],[{"entity":"switch.master_renamed","name":"Automatic climate control"}])
+        self.assertEqual(spec["views"][0]["cards"][1]["entities"],[{"entity":"switch.master_renamed","name":"Allow automatic control"}])
         rows=[r["entity"] for card in spec["views"][0]["cards"] if card["type"]=="entities" for r in card["entities"]]
         self.assertIn("switch.zone_renamed",rows)
         self.assertIn("sensor.target_renamed",rows)
