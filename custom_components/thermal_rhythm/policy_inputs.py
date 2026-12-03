@@ -36,6 +36,9 @@ class PolicyInputs:
             return None
         value=finite_number(state.state)
         unit=state.attributes.get("unit_of_measurement")
+        # HA input_number helpers can be configured with the common ASCII unit
+        # spellings. Accept only unambiguous units; never assume a missing unit.
+        unit={"C":UnitOfTemperature.CELSIUS,"F":UnitOfTemperature.FAHRENHEIT}.get(unit,unit)
         if value is None or unit not in (UnitOfTemperature.CELSIUS,UnitOfTemperature.FAHRENHEIT,UnitOfTemperature.KELVIN):
             return None
         return TemperatureConverter.convert(value,unit,UnitOfTemperature.CELSIUS)

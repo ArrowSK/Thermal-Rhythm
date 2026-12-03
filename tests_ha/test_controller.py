@@ -56,6 +56,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["input_issues"], [])
         call.assert_not_awaited()
 
+    async def test_temperature_helper_accepts_ascii_celsius_unit(self):
+        c, states, call = self.make(comfort_temperature_entity="input_number.comfort")
+        states["input_number.comfort"] = SimpleNamespace(state="22.0", attributes={"unit_of_measurement":"C"})
+        await c._evaluate()
+        self.assertNotEqual(c.attrs["reason"], "advanced_input_unknown")
+        self.assertEqual(c.value, 22)
+        call.assert_not_awaited()
+
+    async def test_temperature_helper_does_not_assume_missing_unit(self):
+        c, states, call = self.make(comfort_temperature_entity="input_number.comfort")
+        states["input_number.comfort"] = SimpleNamespace(state="22.0", attributes={})
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"], "advanced_input_unknown")
+        call.assert_not_awaited()
+
     async def test_explicit_arm_then_ack(self):
         c, states, call = self.make("standalone")
         await c._evaluate()
