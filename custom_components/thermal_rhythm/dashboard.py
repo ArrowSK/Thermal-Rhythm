@@ -15,10 +15,10 @@ def dashboard_spec(hass, *, legacy=False):
             "The main switch allows armed zones to make automatic changes. Monitoring zones "
             "do not control equipment. Pausing automatic control does not turn appliances off."
             if legacy else
-            "The main switch allows armed zones to make automatic changes. Monitoring continues "
-            "when automatic control is paused.\n\n"
-            f"[Edit daily rhythm and zone settings](/{DASHBOARD_PATH}/configuration) · "
-            f"[Open appliance controls](/{DASHBOARD_PATH}/equipment)"
+            "In monitoring mode, Thermal Rhythm shows recommendations while your existing "
+            "thermostats remain in control.\n\n"
+            f"[Climate settings](/{DASHBOARD_PATH}/configuration) · "
+            f"[Appliance controls](/{DASHBOARD_PATH}/equipment)"
         )},
         {"type": "entities", "title": "Automatic climate management", "show_header_toggle": False,
          "entities": [{"entity": master, "name": "Allow automatic control"}]},
@@ -114,7 +114,7 @@ def dashboard_spec(hass, *, legacy=False):
     else:
         overview_view.update(type="sections", max_columns=2, sections=[
             _section(overview[2:]), _section([overview[1], overview[0]]),
-            _section([{"type": "custom:thermal-rhythm-schedule-card"}], 2),
+            _section([{"type": "custom:thermal-rhythm-schedule-card", "grid_options": {"columns": "full"}}], 2),
         ])
     return {"title":"Climate Control","views":[
         overview_view,

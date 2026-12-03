@@ -106,13 +106,13 @@ class ThermalRhythmPanel extends HTMLElement{
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -121,7 +121,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v098.js";
+   const resource="/thermal_rhythm/frontend-v0910.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -194,11 +194,11 @@ class ThermalRhythmPanel extends HTMLElement{
   }catch(e){this.error=e.message||String(e);this.render()}finally{this.creating=false}
  }
  renderRhythm(z){
-  const rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily rhythm"),E("p","Choose the temperatures and times for your daily schedule."),explanation("How does the preview work?","The curve shows the base schedule, not the measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection can change the target that is actually recommended."));
+  const rhythm=E("section",undefined,"card");rhythm.append(E("h2","Daily schedule"),E("p","Adjust your heating and cooling schedule throughout the day.","muted"),explanation("How does the preview work?","The curve shows the base schedule, not the measured temperature or a forecast. Presence, dynamic helpers, device rounding and protection can change the target that is actually recommended."));
   if(z.dynamic_inputs)rhythm.append(E("p","Dynamic inputs are configured; fixed-anchor preview does not reproduce those inputs.","muted"));
   if(!this.draft){const b=E("button","Open visual curve editor");b.onclick=()=>this.loadCurve();rhythm.append(b)}
   else{
-   const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p","Changes are not saved until you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(day,graph,status,E("p",this.draft.rhythm_enabled?"Drag the points to change the base temperatures and wake or bed times. Keyboard: use arrow keys to change temperature or time. Weekly rules and protection can change the plotted target.":"Turn on Smooth daily rhythm below to edit wake and bedtime points on the graph.","muted"));const fields=E("div",undefined,"grid");
+   const day=E("label","Preview weekday"),ds=E("select");for(const [i,n] of ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].entries()){const o=E("option",n);o.value=i;o.selected=i===this.weekday;ds.append(o)}ds.onchange=()=>{this.weekday=Number(ds.value);this.queueCurvePreview()};day.append(ds);const graph=E("div",undefined,"curve-plot"),status=E("p","Changes are saved only when you select Save.","muted curve-preview-status");status.setAttribute("role","status");graph.append(this.curvePlot());rhythm.append(day,graph,status,E("p",this.draft.rhythm_enabled?"Drag a point to adjust temperature and time. Arrow keys also work.":"To edit the curve, open Schedule settings and enable Smooth daily rhythm.","muted"));const fields=E("div",undefined,"grid");
    for(const [k,label] of Object.entries(labels)){
     if(z.mode==="heating"&&k.startsWith("cool_")||z.mode==="cooling"&&["reference_temperature_c","sleep_temperature_c","eco_temperature_c"].includes(k))continue;
     const l=E("label",label),i=E("input");
@@ -271,7 +271,7 @@ class ThermalRhythmScheduleCard extends ThermalRhythmPanel {
  }
  render(){
   const root=this.shadowRoot;
-  root.replaceChildren(E("style",style+"main{display:block;padding:0;max-width:none}.card{border:0;padding:24px}.card>h2{font-size:20px;font-weight:600}.curve-plot{margin:24px 0 8px;padding:12px 0;border-block:1px solid var(--divider-color)}.grid{gap:16px;margin-top:16px}.actions{margin-top:24px}.actions button{min-width:120px}@media(max-width:700px){.card{padding:16px}.actions button{flex:1 1 auto}}"));
+  root.replaceChildren(E("style",style+"main{display:block;padding:0;max-width:none}.card{border:0;padding:24px}.card>h2{font-size:20px;font-weight:600}.curve-plot{margin:16px 0 8px;padding:16px 0;border-block:1px solid var(--divider-color)} .curve-plot svg{max-height:360px}.grid{gap:16px;margin-top:16px}.actions{margin-top:24px}.actions button{min-width:120px}@media(max-width:700px){.card{padding:16px}.actions button{flex:1 1 auto}}"));
   const main=E("main");
   root.append(main);
   if(!this._hass?.user?.is_admin){
@@ -313,7 +313,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   wrap.append(E("div",format(c.indoor),"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
   const appliance=c.source&&h.states[c.source];
   if(appliance?.attributes?.temperature!=null)wrap.append(E("p","Current appliance setpoint: "+appliance.attributes.temperature+" "+(appliance.attributes.temperature_unit||""),"muted"));
-  if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)&&appliance&&appliance.attributes?.target_temp_step==null){const help=E("p","No heating recommendation yet. If your thermostat does not report its temperature step, enter its supported step in Climate settings → All integration settings → Start here — essentials.","note");wrap.append(help)}
+  if(c.heat&&["unknown","unavailable"].includes(h.states[c.heat]?.state)&&appliance&&appliance.attributes?.target_temp_step==null){const help=explanation("Why is heating unavailable?","The thermostat does not report its temperature increment. In Climate settings, open All integration settings and select Start here — essentials to enter the increment supported by your thermostat.");wrap.append(help)}
   const targets=E("div",undefined,"targets");
   const note=E("p","Temperature adjustments are available only when automatic control is armed and the equipment is verified. Monitoring does not control appliances.","note");note.setAttribute("role","status");
   for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){
