@@ -369,6 +369,15 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   wrap.append(E("div","Your climate","eyebrow"),E("h2",c.name||"Home"));
   const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};
   wrap.append(E("div",format(c.indoor),"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
+  const status=h.states[c.status],hold=status?.attributes||{};
+  if(["Temporary temperature hold","Returning to schedule","Hold paused by protection"].includes(status?.state)){
+   const role=hold.temporary_role==="heat"?"Heating":hold.temporary_role==="cool"?"Cooling":"Temperature";
+   const target=Number(hold.temporary_target_c),unit=temperatureUnit(h);
+   const targetText=hold.temporary_target_c!=null&&Number.isFinite(target)?` · ${displayTemperature(target,unit)} ${unit}`:"";
+   const expiry=status.state==="Returning to schedule"?" · Returning to schedule":hold.hold_until!=null&&Number.isFinite(Number(hold.hold_until))?` · Until ${new Date(Number(hold.hold_until)*1000).toLocaleString()}`:" · No expiry set";
+   wrap.append(E("p",role+" adjustment"+targetText+expiry+". Use Resume schedule in climate controls to return to the schedule.","muted"));
+  }
+  if((c.cool_sources||[]).some(id=>h.states[id]?.attributes?.assumed_state))wrap.append(E("p","Changes made with the air conditioner's own remote may not be visible here.","muted"));
   const appliance=c.source&&h.states[c.source];
   if(appliance?.attributes?.temperature!=null)wrap.append(E("p",(appliance.attributes.friendly_name||"Heating equipment")+" setpoint: "+appliance.attributes.temperature+" "+(appliance.attributes.temperature_unit||""),"muted"));
   for(const id of c.cool_sources||[]){const device=h.states[id];if(device?.attributes?.temperature!=null)wrap.append(E("p",(device.attributes.friendly_name||"Cooling equipment")+" setpoint: "+device.attributes.temperature+" "+(device.attributes.temperature_unit||""),"muted"))}

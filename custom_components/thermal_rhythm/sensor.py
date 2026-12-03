@@ -147,7 +147,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
     @property
     def extra_state_attributes(self):
         z=self.controller
-        return {"temporary_target_c":z.manual.hold.target,"hold_until":z.manual.hold.until,
+        return {"temporary_target_c":z.manual.hold.target,"temporary_role":z.manual.hold.role,"hold_until":z.manual.hold.until,
             "automatic_control":z.active_guard.armed and z.master_enabled,
             "incident":z.incidents.incident.severity,
             "recommendation_reason":z.attrs.get("reason"),

@@ -154,3 +154,21 @@ test("alarm preview appears as dashed curves alongside the usual schedule",()=>{
  assert.equal(paths.length,2);
  assert.match(chart.attributes["aria-label"],/alarm-adjusted/);
 });
+
+
+test("household card explains a cooling hold and assumed remote state",()=>{
+ const view=new (components.get("thermal-rhythm-household-card"))();
+ view.setConfig({status:"sensor.status",cool_sources:["climate.ac"]});
+ view.hass={states:{"sensor.status":{state:"Temporary temperature hold",attributes:{temporary_role:"cool",temporary_target_c:25,hold_until:1800000000}},"climate.ac":{state:"cool",attributes:{assumed_state:true}}}};
+ const content=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean).join(" ");
+ assert.match(content,/Cooling adjustment · 25 °C · Until/);
+ assert.match(content,/Resume schedule/);
+ assert.match(content,/remote may not be visible/);
+});
+
+test("household card does not invent a hold while monitoring",()=>{
+ const view=new (components.get("thermal-rhythm-household-card"))();view.setConfig({status:"sensor.status"});
+ view.hass={states:{"sensor.status":{state:"Monitoring only",attributes:{temporary_role:null,temporary_target_c:null,hold_until:null}}}};
+ const content=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean).join(" ");
+ assert.doesNotMatch(content,/adjustment ·/);
+});
