@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 — Experimental monitoring build
+
+- Add an experimental, explicitly opted-in parallel heat-pump fallback path with independent activity and power evidence requirements. This feature is not validated on physical equipment and cannot use assumed infrared state or a temperature sensor as proof of cooling shutdown. Existing automations controlling the device must be excluded before arming.
+- Add coverage for preserving settings and curve points across an options edit and reload.
+- Observe mode remains the default; no automatic switch from an already active cooling mode is implemented. Do not rely on this build for unattended emergency heating.
+
 ## 1.1.0 — Backup room sensor
 
 - Add an optional independent fallback room-temperature sensor. A valid primary remains preferred; the backup is used only while the primary is stale or unavailable.
