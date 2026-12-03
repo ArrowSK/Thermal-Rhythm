@@ -200,7 +200,7 @@ INVENTORY = {
         "status": "partial_mapping",
         "target": "away_offset_c",
         "kind": "delta",
-        "note": "Away offset is available for combined and reversible systems; cooling retains its own Eco target. Review absence semantics and protection limits."
+        "note": "Away offset is available for combined and reversible systems, but a stored offset alone does not mean AHC enabled it. Review the original scheduler/presence away-mode selectors and protection limits before configuring it."
     },
     "input_away_scheduler_mode": {
         "status": "partial_mapping",
@@ -550,6 +550,10 @@ def preview_import(text,source):
     mapped=[]
     review=[]
     for key,value in raw.items():
+        if key=="input_away_options":
+            if value not in (None,[],""):
+                review.append(key+": review scheduler and presence away-mode selections; they are not imported automatically")
+            continue
         canonical=LEGACY_INPUT_ALIASES.get(key,key)
         aliases=[name for name,target in LEGACY_INPUT_ALIASES.items() if target==canonical]
         if canonical in raw and any(alias in raw for alias in aliases):

@@ -92,6 +92,8 @@ Pinned source: [Blueprint at ae5100c30d80825524650cbc80579c63da058ba8](https://g
 
 Legacy AHC installations may use `input_temperature_minimum` and `input_temperature_minimum_static` for the Eco helper and static Eco value. The importer recognizes these aliases in Observe mode. If an alias and its newer equivalent are both present, it leaves that value for manual review.
 
+In legacy AHC versions, a stored away offset does not enable away mode by itself. Review the original scheduler/presence away-mode selections; an omitted `input_away_options` uses that blueprint's default, which may be empty. Do not copy an offset while silently enabling a mode that was previously off.
+
 In combined and reversible equipment modes, optional away offsets and extended-absence targets affect the heating target while cooling retains its separate Eco target. Independent protection limits still apply. These mappings remain review-required because presence timing, cooling behavior and AHC semantics differ.
 
 ## Remaining semantic differences

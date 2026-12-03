@@ -76,6 +76,13 @@ class AdvancedTests(unittest.TestCase):
             values=[smooth_weekly_temperatures(t.astimezone(zone),22,19,rules)[0] for t in (before,after)]
             self.assertLess(abs(values[1]-values[0]),0.01,(before,values))
 
+    def test_legacy_away_options_are_reviewed_not_silently_enabled(self):
+        import json
+        result=preview_import(json.dumps({"input_away_offset":7,"input_away_options":["scheduler"]}),"climate.test")
+        self.assertNotIn("away_offset_c",result.options)
+        self.assertTrue(any("stored offset alone" in message for message in result.review))
+        self.assertTrue(any("away-mode selections" in message for message in result.review))
+
     def test_legacy_eco_input_names_are_imported_and_conflicts_are_reviewed(self):
         import json
         raw={"input_temperature_minimum":"input_number.example_eco","input_temperature_minimum_static":17}
