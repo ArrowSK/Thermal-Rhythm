@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.11 — Clearer climate and schedule
+
+- Accept explicit C and F helper units and identify unavailable schedule inputs without guessing device capabilities.
+- Confirm schedule saves and keep the server-normalized settings for subsequent edits.
+- Present combined heating and cooling equipment together, offer compact native equipment controls, and make the smooth schedule easier to discover.
+- Show the primary-device temperature increment during setup and support additional heating devices in essentials.
+
 ## 0.9.8 — Daily schedule on the dashboard
 
 - Show the interactive daily schedule on Overview with accessible keyboard controls and explicit saving in Monitoring mode.
