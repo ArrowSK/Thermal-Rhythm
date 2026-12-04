@@ -1583,6 +1583,19 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call.assert_awaited_once()
         self.assertEqual(c.incidents.delivery_status["mobile:mobile_app_test"],"submitted")
 
+    async def test_warning_excludes_inactive_heat_backup_from_message(self):
+        c,states,call=self.make(incident_mobile_services=["mobile_app_test"])
+        c.hass.services.has_service=lambda d,s: True
+        c.incidents.incident.severity="warning"
+        c.incidents.incident.reason="equipment_failed"
+        attrs={"incident_inactive_backup":"backup_heat","equipment_health":{
+            "backup_heat":{"state":"failed","reason":"unavailable"},
+            "primary_cool":{"state":"failed","reason":"unavailable"}}}
+        await c.incidents.send("mobile:mobile_app_test","mobile_app_test","alert",c.monitor,attrs)
+        message=call.await_args.args[2]["message"]
+        self.assertIn("primary cool: unavailable",message)
+        self.assertNotIn("backup heat: unavailable",message)
+
     async def test_activation_thresholds_use_existing_coordinator_without_unsafe_start(self):
         c,states,call,unit=self.coordinated_scope(activation_policy="outdoor",
             activation_outdoor_threshold_c=15,outdoor_temperature_entity="sensor.outside")
