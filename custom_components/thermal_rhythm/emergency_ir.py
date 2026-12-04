@@ -7,9 +7,10 @@ from time import monotonic
 
 from homeassistant.helpers.storage import Store
 from homeassistant.const import UnitOfTemperature
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .resilience import UnservedHeatWatch, UnverifiedHeatAttempt
+from .resilience import FixedHeaterFailover, UnservedHeatWatch, UnverifiedHeatAttempt
 from .rhythm import protected_target
 
 _LOGGER=logging.getLogger(__name__)
@@ -32,6 +33,13 @@ class EmergencyIR:
         self.heat_sent_at=None
         self.heat_target=None
         self.heat_state_seen=False
+        self.fixed_failover=FixedHeaterFailover()
+        self.fixed_sent_at=None
+        self.resume_authorized=False
+        self.resume_requested=False
+        self.restored_session=False
+        self.saved_target=None
+        self.stop_attempted=False
 
     async def load(self):
         try:
@@ -40,8 +48,15 @@ class EmergencyIR:
             data=await self.store.async_load()
             if data is not None and (not isinstance(data,dict) or type(data.get("attempted")) is not bool):
                 raise ValueError("Invalid emergency attempt state")
+            if data is not None and type(data.get("resume_authorized",False)) is not bool:
+                raise ValueError("Invalid backup authorization")
+            if data is not None and type(data.get("stop_attempted",False)) is not bool:
+                raise ValueError("Invalid backup shutdown record")
             # Never resume a partially sent operation after a reload or restart.
             self.attempt=UnverifiedHeatAttempt(attempt_recorded=data["attempted"] if data else False)
+            self.resume_authorized=bool(data and data.get("resume_authorized"))
+            self.stop_attempted=bool(data and data.get("stop_attempted"))
+            self.saved_target=(data.get("fixed_target") if data and data.get("fixed_entity")==self.o.get("backup_heat_entity") else None)
             self.storage_ok=True
         except Exception:
             self.storage_ok=False
@@ -58,8 +73,11 @@ class EmergencyIR:
         self.heat_target=None
         self.heat_state_seen=False
         self.watch=UnservedHeatWatch()
+        self.fixed_failover=FixedHeaterFailover()
+        self.fixed_sent_at=None
+        self.restored_session=False
 
-    def eligible(self):
+    def eligible(self, *, require_cooling=True):
         entity=self.o.get("backup_heat_entity")
         scope=self.z.coordinator
         state=self.hass.states.get(entity) if entity else None
@@ -72,13 +90,35 @@ class EmergencyIR:
         mains_key=self.o.get("mains_power_entity")
         mains_safe=not mains_key or self.z.health.value("mains_power_entity",monotonic()) is True
         backup_profile_ok=fixed if self.o.get("emergency_fixed_heater") else self.o.get("emergency_ir_unverified")
-        return bool(self.o.get("control_mode")=="emergency_only" and backup_profile_ok
+        cooling_safe=True
+        if fixed and scope and any("cool" in roles for roles in scope.primary_roles.values()):
+            if self.o.get("fixed_backup_reported_activity") and not self.o.get("cool_activity_entity"):
+                # This is an assumed HA state, not independent physical proof.
+                cooling_safe=True
+            else:
+                cooling_safe=self.z.health.value("cool_activity_entity",monotonic()) is False
+            def reported_off(entity):
+                current=self.hass.states.get(entity)
+                if current is None or current.state!="off" or current.attributes.get("hvac_action") in ("cooling","drying"):
+                    return False
+                if not (self.o.get("fixed_backup_reported_activity") and not self.o.get("cool_activity_entity")):
+                    return True
+                reported=getattr(current,"last_reported",None) or getattr(current,"last_updated",None)
+                if reported is None:
+                    return False
+                age=(dt_util.utcnow()-reported).total_seconds()
+                return 0<=age<=self.o.get("activity_max_age_minutes",10)*60
+            cooling_safe=cooling_safe and all(reported_off(entity)
+                for entity,roles in scope.primary_roles.items() if "cool" in roles)
+        permitted_mode=(self.o.get("control_mode")=="emergency_only" or
+            self.o.get("control_mode")=="standalone" and fixed)
+        return bool(permitted_mode and backup_profile_ok
             and self.o.get("parallel_load_verified") and self.o.get("backup_heat_approved")
             and self.o.get("pet_guard") and self.o.get("room_temperature_entity")
             and self.o.get("failover_policy")=="automatic" and entity and scope
             and entity!=self.z.source and scope.capable({entity:frozenset(("heat",))})
             and self.z.health.power_ready and mains_safe
-            and backup_fault_clear
+            and backup_fault_clear and (cooling_safe or not require_cooling)
             and not scope.ownership_conflict() and not scope.failover.competing_writer())
 
     def arm(self):
@@ -98,11 +138,26 @@ class EmergencyIR:
             return False
         self.armed=True
         self.status="previous_attempt_unconfirmed" if self.attempt.attempt_recorded else "armed"
+        if self.o.get("emergency_fixed_heater") and self.attempt.attempt_recorded and not self.stop_attempted and self.saved_target is not None:
+            state=self.hass.states.get(self.o["backup_heat_entity"])
+            try:
+                matches=state is not None and state.state=="heat" and abs(float(state.attributes.get("temperature"))-float(self.saved_target))<1e-6
+            except (TypeError,ValueError):
+                matches=False
+            if matches:
+                self.heat_target=float(self.saved_target)
+                self.fixed_failover.owned=True
+                self.status="heat_attempt_unconfirmed"
         return True
 
     async def persist(self):
         try:
-            await self.store.async_save({"attempted":self.attempt.attempt_recorded})
+            data={"attempted":self.attempt.attempt_recorded}
+            if self.o.get("emergency_fixed_heater"):
+                data.update(resume_authorized=self.resume_authorized,
+                    fixed_target=self.heat_target if self.heat_target is not None else self.saved_target,
+                    fixed_entity=self.o.get("backup_heat_entity"),stop_attempted=self.stop_attempted)
+            await self.store.async_save(data)
             self.storage_ok=True
             return True
         except Exception:
@@ -111,16 +166,43 @@ class EmergencyIR:
             _LOGGER.exception("Emergency heating attempt could not be recorded")
             return False
 
-    def permitted(self,monitor,*,cold=False):
+    def permitted(self,monitor,*,cold=False,require_cooling=True):
         target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
         return bool(self.armed and self.storage_ok and self.z.dispatch_permitted
-            and monitor.temperature_c is not None and (not cold or monitor.temperature_c<target) and self.eligible())
+            and monitor.temperature_c is not None and (not cold or monitor.temperature_c<target) and self.eligible(require_cooling=require_cooling))
+
+    @property
+    def fixed_wait_seconds(self):
+        started=self.fixed_failover.unavailable_since
+        if self.status!="waiting_for_boiler" or started is None:
+            return None
+        return max(0,round(self.o["fixed_backup_delay_minutes"]*60-(monotonic()-started)))
 
     async def evaluate(self,monitor):
         if not self.armed:
             return
-        if not self.permitted(monitor):
+        heater_managed=(self.o.get("emergency_fixed_heater") and (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending))
+        heater=self.hass.states.get(self.o.get("backup_heat_entity")) if heater_managed else None
+        if (heater_managed and (heater is None or heater.state in ("unknown","unavailable"))
+                and self.storage_ok and self.z.dispatch_permitted):
+            # Loss of communication is not evidence that the heater was
+            # manually changed or switched off. Reconcile when it returns.
+            self.status="emergency_conditions_unavailable"
+            return
+        if (self.o.get("emergency_fixed_heater") and monitor.temperature_c is None
+                and self.storage_ok and self.z.dispatch_permitted
+                and self.eligible(require_cooling=not heater_managed)):
+            # Keep authorization and any ownership while readings are missing.
+            # Do not let an unobserved outage count towards a later start.
+            if not heater_managed:
+                self.fixed_failover.unavailable_since=None
+            self.status="emergency_conditions_unavailable"
+            return
+        if not self.permitted(monitor,require_cooling=not heater_managed):
             self.stop("emergency_conditions_unavailable")
+            return
+        if self.o.get("emergency_fixed_heater"):
+            await self.evaluate_fixed(monitor)
             return
         now=monotonic()
         if (self.attempt.stop_requested_at is not None
@@ -158,29 +240,6 @@ class EmergencyIR:
             return
         state=self.hass.states.get(self.o["backup_heat_entity"])
         mode=state.state if state else "unknown"
-        if self.o.get("emergency_fixed_heater") and not self.attempt.attempt_recorded:
-            # A heater has no cooling compressor to stop. Never interrupt an
-            # already operating heater or silently take over its thermostat.
-            if mode!="off":
-                self.stop("emergency_external_change")
-                return
-            attrs=state.attributes if state else {}
-            cv=lambda value:TemperatureConverter.convert(value,UnitOfTemperature.CELSIUS,self.z.unit)
-            choice=protected_target(cv(target),attrs.get("min_temp"),attrs.get("max_temp"),attrs.get("target_temp_step"),
-                lower=cv(self.o["protected_min_c"]),upper=cv(self.o["protected_max_c"]),available=state is not None)
-            if choice.target is None:
-                self.stop("unsupported_backup_target")
-                return
-            if not self.attempt.record_stop(now) or not self.attempt.record_heat(now,0) or not await self.persist():
-                return
-            if not self.permitted(self.z._monitor(),cold=True):
-                self.stop("emergency_conditions_unavailable")
-                return
-            self.status="heat_attempt_unconfirmed"
-            self.heat_sent_at=now
-            self.heat_target=choice.target
-            await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target})
-            return
         if self.attempt.stop_requested_at is not None and mode!="off":
             if mode==self.off_baseline and now-self.attempt.stop_requested_at<90:
                 return
@@ -223,8 +282,144 @@ class EmergencyIR:
             self.heat_target=choice.target
             await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target})
 
-    async def command(self,service,data):
-        if not self.permitted(self.z._monitor(),cold=True):
+    async def evaluate_fixed(self, monitor):
+        """Use boiler availability for a stationary heater's backup episode."""
+        now=monotonic()
+        boiler=self.hass.states.get(self.z.source)
+        heater=self.hass.states.get(self.o["backup_heat_entity"])
+        if boiler is None or boiler.state in ("unknown","unavailable"):
+            available=False
+        else:
+            report=getattr(boiler,"last_reported",None) or getattr(boiler,"last_updated",None)
+            age=(dt_util.utcnow()-report).total_seconds() if report else None
+            available=True if age is not None and 0<=age<=self.o.get("activity_max_age_minutes",10)*60 else None
+        heater_state=heater.state if heater is not None else "unavailable"
+        target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
+        plan=self.z._policy()
+        recovery_target=(max(self.o["protected_min_c"],plan.target_c)
+            if plan.permits_write and plan.target_c is not None else None)
+        if self.stop_attempted and not self.fixed_failover.stop_pending:
+            if heater_state=="off":
+                self.stop_attempted=False
+                self.attempt.attempt_recorded=False
+                if await self.persist():
+                    self.status="backup_stopped"
+            else:
+                self.status="previous_attempt_unconfirmed"
+            return
+        if self.attempt.attempt_recorded and not (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending):
+            self.status="previous_attempt_unconfirmed"
+            return
+        if self.fixed_sent_at is not None and now-self.fixed_sent_at>=90 and (self.fixed_failover.start_pending or self.fixed_failover.stop_pending):
+            self.stop("emergency_external_change")
+            return
+        if (self.fixed_failover.start_pending or self.fixed_failover.owned) and heater_state=="heat":
+            try:
+                matches=abs(float(heater.attributes.get("temperature"))-self.heat_target)<1e-6
+            except (TypeError,ValueError):
+                matches=False
+            if not matches:
+                if self.resume_authorized:
+                    self.resume_authorized=False
+                    await self.persist()
+                self.stop("emergency_external_change")
+                return
+        action=self.fixed_failover.update(now,available=available,
+            delay=self.o["fixed_backup_delay_minutes"]*60,heater_state=heater_state,
+            room_c=monitor.temperature_c,target_c=recovery_target,start_below_c=target,
+            boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
+            recovery_delay=self.o["recovery_observation_minutes"]*60,
+            permitted=self.permitted(monitor,require_cooling=not (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending)))
+        if action in ("awaiting_start","backup_active_unconfirmed","waiting_for_recovery"):
+            self.status="heat_attempt_unconfirmed"
+        elif action=="awaiting_stop":
+            self.status="stop_attempt_unconfirmed"
+        elif action=="heater_unknown":
+            self.status="emergency_conditions_unavailable"
+        else:
+            self.status=action
+        if action=="backup_stopped":
+            self.attempt.attempt_recorded=False
+            self.stop_attempted=False
+            self.fixed_sent_at=None
+            await self.persist()
+        elif action in ("manual_or_external_change","heater_not_available_for_control"):
+            if self.resume_authorized:
+                self.resume_authorized=False
+                await self.persist()
+            self.stop("emergency_external_change")
+        elif action=="start_backup":
+            attrs=heater.attributes if heater else {}
+            cv=lambda value:TemperatureConverter.convert(value,UnitOfTemperature.CELSIUS,self.z.unit)
+            choice=protected_target(cv(target),attrs.get("min_temp"),attrs.get("max_temp"),attrs.get("target_temp_step"),
+                lower=cv(self.o["protected_min_c"]),upper=cv(self.o["protected_max_c"]),available=heater is not None)
+            if choice.target is None:
+                self.stop("unsupported_backup_target")
+                return
+            self.attempt.attempt_recorded=True
+            self.heat_target=choice.target
+            if not await self.persist():
+                return
+            latest_monitor=self.z._monitor()
+            if not self.permitted(latest_monitor,cold=True):
+                if self.permitted(latest_monitor):
+                    # The room warmed while recording the intent; no command
+                    # was sent, so preserve the outage timer and allow a later attempt.
+                    self.attempt.attempt_recorded=False
+                    self.heat_target=None
+                    if await self.persist():
+                        self.status="waiting_for_cold"
+                else:
+                    self.stop("emergency_conditions_unavailable")
+                return
+            current_boiler=self.hass.states.get(self.z.source)
+            if current_boiler is not None and current_boiler.state not in ("unknown","unavailable"):
+                self.attempt.attempt_recorded=False
+                await self.persist()
+                self.fixed_failover.unavailable_since=None
+                self.status="normal"
+                return
+            self.fixed_failover.start_pending=True
+            self.fixed_sent_at=now
+            self.status="heat_attempt_unconfirmed"
+            await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target},cold=True)
+        elif action=="stop_backup":
+            self.stop_attempted=True
+            if not await self.persist():
+                return
+            current=self.hass.states.get(self.o["backup_heat_entity"])
+            try:
+                unchanged=current is not None and current.state=="heat" and abs(float(current.attributes.get("temperature"))-self.heat_target)<1e-6
+            except (TypeError,ValueError):
+                unchanged=False
+            if not self.permitted(self.z._monitor(),require_cooling=False) or not unchanged:
+                self.stop("emergency_external_change")
+                return
+            current_boiler=self.hass.states.get(self.z.source)
+            report=(getattr(current_boiler,"last_reported",None) or getattr(current_boiler,"last_updated",None)) if current_boiler else None
+            age=(dt_util.utcnow()-report).total_seconds() if report else None
+            current_plan=self.z._policy()
+            current_room=self.z._monitor().temperature_c
+            recovery_confirmed=(current_boiler is not None and current_boiler.state not in ("unknown","unavailable")
+                and age is not None and 0<=age<=self.o.get("activity_max_age_minutes",10)*60
+                and (current_boiler.attributes.get("hvac_action")=="heating" or
+                     current_plan.permits_write and current_plan.target_c is not None and current_room is not None
+                     and current_room>=max(self.o["protected_min_c"],current_plan.target_c)
+                     and self.fixed_failover.recovery_since is not None
+                     and monotonic()-self.fixed_failover.recovery_since>=self.o["recovery_observation_minutes"]*60))
+            if not recovery_confirmed:
+                self.stop_attempted=False
+                self.fixed_failover.recovery_since=None
+                await self.persist()
+                self.status="heat_attempt_unconfirmed"
+                return
+            self.fixed_failover.stop_pending=True
+            self.fixed_sent_at=now
+            self.status="stop_attempt_unconfirmed"
+            await self.command("set_hvac_mode",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"off"},cold=False,require_cooling=False)
+
+    async def command(self,service,data,*,cold=True,require_cooling=True):
+        if not self.permitted(self.z._monitor(),cold=cold,require_cooling=require_cooling):
             self.stop("emergency_conditions_unavailable")
             return
         try:

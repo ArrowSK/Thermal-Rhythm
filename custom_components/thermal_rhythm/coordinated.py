@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
-from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles
+from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles, narrow_transition_roles
 from .engine import finite_number
 from .heating import same
 from .resilience import backup_devices, essential_target
@@ -121,6 +121,32 @@ class CoordinatedScope:
             prefix="backup_" if self.failover.selected else ""
             entity=self.o.get(prefix+role+"_activity_entity")
             state=self.hass.states.get(entity) if entity else None
+            if state is None and not entity and self.failover.fixed_heater_parallel and self.o.get("fixed_backup_reported_activity"):
+                # An explicit opt-in permits reported climate modes as control
+                # inputs. These values do not verify physical equipment activity.
+                members=[self.hass.states.get(device) for device,roles in self.roles.items() if role in roles]
+                observations=[]
+                for member in members:
+                    if member is None or member.state not in ("off",role):
+                        break
+                    stamp=getattr(member,"last_reported",None) or getattr(member,"last_updated",None)
+                    if stamp is None:
+                        break
+                    age=(dt_util.utcnow()-stamp).total_seconds()
+                    if not 0<=age<=self.o["activity_max_age_minutes"]*60:
+                        break
+                    action=member.attributes.get("hvac_action")
+                    if action in ("drying","fan"):
+                        break
+                    if member.state=="off" and action in ("heating","cooling","drying"):
+                        break
+                    if action in ("heating","cooling") and action!={"heat":"heating","cool":"cooling"}[role]:
+                        break
+                    active=member.state==role and action not in ("idle","off")
+                    observations.append((active,now-age))
+                if members and len(observations)==len(members):
+                    result[role]=(any(value for value,_ in observations),min(stamp for _,stamp in observations))
+                continue
             if state is None or state.state not in ("on","off"):
                 continue
             reported=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
@@ -250,6 +276,10 @@ class CoordinatedScope:
             return TemperatureConverter.convert(value,self.zone.unit,UnitOfTemperature.CELSIUS)
         heat=max(map(celsius,heat_targets.values())) if heat_targets and None not in heat_targets.values() else None
         cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
+        if (o["season_strategy"]=="auto" and season=="transition" and heat_enabled and cool_enabled
+                and heat is not None and cool is not None and 0<cool-heat<o["hvac_deadband_c"]-1e-8):
+            heat_enabled,cool_enabled=narrow_transition_roles(monitor.temperature_c,heat,cool,self.machine.desired_role,
+                lower=lower,upper=upper,protection=o["pet_guard"])
         # A temporary manual target may move the opposite comfort boundary,
         # but never outside protection or across the rounded deadband.
         if (self.machine.armed and not self.failover.selected and heat_enabled and cool_enabled
@@ -304,7 +334,9 @@ class CoordinatedScope:
                 or self.o["calibration_mode"]!="off" or self.o["valve_control"] or self.o["maintenance_native"]):
             return False
         roles=set().union(*self.roles.values())
-        if roles=={"heat","cool"} and self.o.get("heat_activity_entity")==self.o.get("cool_activity_entity"):
+        heat_activity=self.o.get("heat_activity_entity")
+        cool_activity=self.o.get("cool_activity_entity")
+        if roles=={"heat","cool"} and heat_activity and heat_activity==cool_activity:
             return False
         if self.o.get("cooling_peer_entity") and "cool" not in self.primary_roles.get(self.o["cooling_peer_entity"],()):
             return False
@@ -505,6 +537,15 @@ class CoordinatedScope:
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("power_interrupted_command")
             self.machine.quiet_since=None
+        elif fail.fixed_heater_parallel and any(
+                v.reason=="unavailable" for k,v in health.status.items() if k=="primary_heat"):
+            # Keep the ordinary controller quiet while the independent fixed
+            # heater adapter times an outage. A command in flight is ambiguous.
+            suspended=True
+            fail.phase="suspect"
+            self.machine.quiet_since=None
+            if self.machine.pending or self.profile_pending:
+                self.machine.stop("fault_during_pending_command")
         elif fail.configured and any(v.state=="suspect" and v.reason=="unavailable" for k,v in health.status.items() if k.startswith("primary_")):
             # Preserve a previously granted session during the failure-detection
             # grace period, but never dispatch or retry while state is unknown.
@@ -554,6 +595,11 @@ class CoordinatedScope:
         if not suspended and fail.phase=="normal":
             self._accept_manual(plan,monitor,now)
         advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor)
+        if (fail.fixed_heater_parallel and self.zone.emergency.armed
+                and (self.zone.emergency.fixed_failover.owned or self.zone.emergency.fixed_failover.start_pending
+                     or self.zone.emergency.fixed_failover.stop_pending)
+                and advice.mode=="cool"):
+            suspended=True
         if fail.selected and fail.recovery_latched:
             from .environment import HVACAdvice
             advice=HVACAdvice("idle","verified_primary_recovery")

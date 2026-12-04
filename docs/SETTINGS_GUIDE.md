@@ -54,7 +54,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 | External controller transport (dedicated helper / verified virtual climate) | helper |
 | I verified the external controller is sole equipment writer, consumes this dedicated target in all relevant modes and enforces protection independently | Off |
 | Dedicated output input_number (same temperature unit as HA) | Not selected |
-| Existing enabled AHC automation | Not selected |
+| Legacy AHC automation | Not selected |
 | Physical climate entities owned by the virtual thermostat (reserved, never written directly) | None |
 
 ## Comfort & daily rhythm
@@ -219,6 +219,8 @@ Notify-only is default. Any active backup requires approved unattended equipment
 | Independent verified primary recovery and safe standby (on = verified) | Not selected |
 | Unavailable equipment fault grace (minutes) | 5 |
 | Maximum demand without activity (minutes) | 15 |
+| Use reported equipment states without independent activity sensors | Off |
+| Boiler unavailable before fixed backup (minutes) | 15 |
 | Temperature recovery / verified failback observation (minutes) | 30 |
 | Power restoration grace (minutes) | 5 |
 | Native HA equipment health notifications | On |

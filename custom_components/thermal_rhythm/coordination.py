@@ -21,6 +21,21 @@ def seasonal_roles(season,indoor,lower,upper,*,heat_enabled,cool_enabled,protect
         return False,cool_enabled
     return heat_enabled,cool_enabled
 
+def narrow_transition_roles(indoor,heat,cool,previous,*,lower,upper,protection):
+    """Select at most one role in a narrow but non-overlapping comfort band."""
+    indoor,heat,cool=map(finite_number,(indoor,heat,cool))
+    if indoor is None or heat is None or cool is None or heat>=cool:
+        return False,False
+    if protection and lower is not None and indoor<lower:
+        return True,False
+    if protection and upper is not None and indoor>upper:
+        return False,True
+    if indoor<heat:
+        return True,False
+    if indoor>cool:
+        return False,True
+    return (False,True) if previous=="cool" else (True,False)
+
 def scope_devices(options):
     """One declared thermal scope, not an independent controller per device."""
     source = options.get("climate_entity")

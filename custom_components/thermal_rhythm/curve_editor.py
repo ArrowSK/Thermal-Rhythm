@@ -73,9 +73,10 @@ def validate_curve(options,patch,preview_warnings=None):
         for label,h,c in pairs:
             if clamp(c)-clamp(h)<options["hvac_deadband_c"]-1e-8:
                 message=f"{label}: heating and cooling must be at least {options['hvac_deadband_c']:g} °C apart after protection limits."
-                if preview_warnings is None:
+                if preview_warnings is None and (options.get("season_strategy")!="auto" or clamp(c)<=clamp(h)):
                     raise ValueError(message)
-                preview_warnings.append(f"{label}: combined heating and cooling requires a {options['hvac_deadband_c']:g} °C gap. In winter and summer, the seasonal role and opposite protection are evaluated separately.")
+                if preview_warnings is not None:
+                    preview_warnings.append(f"{label}: the requested temperatures are closer than the normal {options['hvac_deadband_c']:g} °C gap. Seasonal coordination selects one role at a time; year-round operation requires the full gap.")
     # Validate fixed weekly rule combinations at every boundary, not just today.
     for weekday in range(7):
         start=datetime(2026,1,5)+timedelta(days=weekday)
@@ -85,11 +86,11 @@ def validate_curve(options,patch,preview_warnings=None):
             h,e=adjusted_temperatures(datetime.combine(start.date(),clock),result["reference_temperature_c"],result["eco_temperature_c"],result["weekly_adjustments"])
             if h is None or e is None or result["rhythm_enabled"] and result["sleep_temperature_c"]>h:
                 raise ValueError("Weekly rules conflict with Comfort, Eco or Sleep")
-            if options["equipment_mode"] in ("combined","reversible") and any(clamp(c)-clamp(v)<options["hvac_deadband_c"]-1e-8 for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"]))):
+            if result["weekly_adjustments"] and options["equipment_mode"] in ("combined","reversible") and any(clamp(c)-clamp(v)<options["hvac_deadband_c"]-1e-8 for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"]))):
                 message="A weekly rule leaves too little space between heating and cooling."
-                if preview_warnings is None:
+                if preview_warnings is None and (options.get("season_strategy")!="auto" or any(clamp(c)<=clamp(v) for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"])) )):
                     raise ValueError(message)
-                if message not in preview_warnings:
+                if preview_warnings is not None and message not in preview_warnings:
                     preview_warnings.append(message)
     return result
 

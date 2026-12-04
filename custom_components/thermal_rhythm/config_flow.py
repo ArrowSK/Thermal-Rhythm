@@ -108,7 +108,7 @@ def _options_schema(values,hass=None):
     for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
-    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","emergency_fixed_heater","resilience_notifications"):
+    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","emergency_fixed_heater","fixed_backup_reported_activity","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
         {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
@@ -155,12 +155,12 @@ def _options_schema(values,hass=None):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     for key in ("wake_time", "bed_time"):
         fields[vol.Required(key, default=values[key])] = selector.TimeSelector()
-    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
+    for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("fixed_backup_delay_minutes", 1, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
     for key, domains in (("fan_secondary_sensor", ["sensor"]), ("compatibility_automation_entity", ["automation"]), ("valve_entity", ["number"]), ("maintenance_button_entity", ["button"]), ("calibration_entity", ["number"]), ("force_max_entity", ["binary_sensor","input_boolean","switch"]), ("comfort_fallback_entity", ["input_number","number","sensor"]), ("eco_fallback_entity", ["input_number","number","sensor"]), ("custom_enable_entity", ["binary_sensor","input_boolean","switch"]), ("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("proximity_second_distance_entity", ["sensor"]), ("proximity_second_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
-        # A suggested value is displayed but not reinserted by validation when
-        # the user clears the comfort helper to use the saved schedule curve.
-        if key=="comfort_temperature_entity" and values.get(key):
+        # Suggested values remain visible while allowing an optional selector
+        # to be cleared instead of silently restoring its previous value.
+        if key in ("comfort_temperature_entity","heat_activity_entity","cool_activity_entity") and values.get(key):
             marker=vol.Optional(key,description={"suggested_value":values[key]})
         else:
             marker=vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)
@@ -319,6 +319,7 @@ SETTINGS_GROUPS = {
         "parallel_load_verified",
         "emergency_ir_unverified",
         "emergency_fixed_heater",
+        "fixed_backup_reported_activity",
         "backup_heat_activity_entity",
         "backup_cool_activity_entity",
         "heat_fault_entity",
@@ -330,6 +331,7 @@ SETTINGS_GROUPS = {
         "primary_recovery_entity",
         "fault_grace_minutes",
         "failed_start_minutes",
+        "fixed_backup_delay_minutes",
         "recovery_observation_minutes",
         "restoration_grace_minutes",
         "resilience_notifications"
@@ -671,6 +673,14 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             if section:
                 user_input=_merge_section(values,section,user_input)
+                # Legacy entries may store the helper in data instead of options.
+                # An explicit null prevents the old value from returning on reload.
+                if section == "advanced" and "comfort_temperature_entity" not in user_input:
+                    user_input["comfort_temperature_entity"] = None
+                if section == "equipment":
+                    for key in ("heat_activity_entity","cool_activity_entity"):
+                        if key not in user_input:
+                            user_input[key]=None
             try:
                 user_input["weekly_adjustments"]=parse_adjustments(user_input.pop("weekly_adjustments_text","[]"))
             except (ValueError,TypeError,KeyError,OverflowError):
@@ -778,10 +788,14 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     if peer and (peer not in roles or "cool" not in roles[peer]):
                         errors["cooling_peer_entity"]="invalid_scope"
                     if user_input["control_mode"]=="standalone":
+                        reported_only=(user_input["fixed_backup_reported_activity"] and user_input["emergency_fixed_heater"]
+                            and user_input["parallel_load_verified"] and user_input["backup_heat_approved"]
+                            and user_input.get("backup_heat_entity") not in roles)
                         for role in required:
-                            if not user_input.get(role+"_activity_entity"):
+                            if not user_input.get(role+"_activity_entity") and not reported_only:
                                 errors[role+"_activity_entity"]="activity_required"
-                        if required=={"heat","cool"} and user_input.get("heat_activity_entity")==user_input.get("cool_activity_entity"):
+                        if (required=={"heat","cool"} and user_input.get("heat_activity_entity")
+                                and user_input.get("heat_activity_entity")==user_input.get("cool_activity_entity")):
                             errors["cool_activity_entity"]="distinct_activity"
                         if "heat" in required and not user_input["space_heating_off_safe"]:
                             errors["space_heating_off_safe"]="space_heat_confirmation"
@@ -811,6 +825,14 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 roles=set().union(*primary.values())
                 backup_roles=set().union(*backup.values()) if backup else set()
                 parallel=user_input["parallel_heat_pump"] and user_input["parallel_load_verified"]
+                fixed_parallel=(user_input["control_mode"]=="standalone" and user_input["emergency_fixed_heater"]
+                    and user_input["parallel_load_verified"] and user_input["backup_heat_approved"]
+                    and user_input["pet_guard"] and user_input["failover_policy"]=="automatic"
+                    and user_input.get("backup_heat_entity") not in primary
+                    and user_input.get("backup_heat_entity") in backup
+                    and not user_input.get("backup_cool_entity"))
+                if user_input["control_mode"]=="standalone" and user_input["emergency_fixed_heater"] and not fixed_parallel:
+                    errors["emergency_fixed_heater"]="emergency_setup_required"
                 if user_input["parallel_heat_pump"] and (not parallel or user_input.get("backup_cool_entity")
                         or primary.get(user_input.get("backup_heat_entity"))!=frozenset(("cool",))
                         or not any("heat" in rs for entity,rs in primary.items() if entity!=user_input.get("backup_heat_entity"))):
@@ -827,7 +849,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     errors["control_mode"]="emergency_setup_required"
                 if user_input["failover_policy"]!="notify" and not backup:
                     errors["failover_policy"]="backup_required"
-                if backup and user_input["control_mode"]=="standalone":
+                if backup and user_input["control_mode"]=="standalone" and not fixed_parallel:
                     keys=["mains_power_entity"] + ([] if parallel else ["backup_transfer_entity"])
                     keys += [r+"_activity_entity" for r in roles]
                     keys += ["backup_"+r+"_activity_entity" for r in backup_roles]

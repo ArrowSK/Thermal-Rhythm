@@ -44,7 +44,20 @@ class Failover:
 
     @property
     def configured(self):
-        return bool(self.health.backups)
+        return bool(self.health.backups) and not self.fixed_heater_parallel
+
+    @property
+    def fixed_heater_parallel(self):
+        """The fixed heater is handled by the dedicated emergency adapter."""
+        entity=self.o.get("backup_heat_entity")
+        return (self.o.get("control_mode")=="standalone"
+                and self.o.get("emergency_fixed_heater") is True
+                and self.o.get("parallel_load_verified") is True
+                and self.o.get("backup_heat_approved") is True
+                and self.o.get("failover_policy")=="automatic"
+                and self.o.get("backup_cool_entity") is None
+                and entity in self.health.backups
+                and entity not in self.health.primary)
 
     def transfer(self,now):
         return self.health.value("backup_transfer_entity",now)

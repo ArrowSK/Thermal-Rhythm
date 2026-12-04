@@ -41,6 +41,19 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_household_status_reports_backup_without_claiming_heat(self):
+        from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
+        c,states,call=self.make("emergency_only")
+        c.entry.runtime_data=c
+        sensor=HouseholdStatusSensor(c.entry)
+        for status,expected in (("waiting_for_boiler","Boiler unavailable — waiting for backup"),
+                ("heat_attempt_unconfirmed","Backup requested — heating unconfirmed"),
+                ("stop_attempt_unconfirmed","Backup shutdown requested — awaiting confirmation"),
+                ("inputs_unknown","Backup needs attention")):
+            c.attrs["emergency_backup_status"]=status
+            self.assertEqual(sensor.native_value,expected)
+        call.assert_not_awaited()
+
     async def test_always_frost_ignores_presence_but_observe_never_writes(self):
         c,states,call=self.make(frost_always_enabled=True,frost_temperature_c=7,
             room_temperature_entity="sensor.room",presence_entities=["person.away"],season_entity="input_boolean.season")
@@ -53,7 +66,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.active_guard.armed)
         call.assert_not_awaited()
         c.options["season_strategy"]="suspended"
-        self.assertNotEqual(c._policy().reason,"frost_protection")
+        self.assertEqual(c._policy().reason,"frost_protection")
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()
 
     async def test_frost_requests_heat_in_summer_without_bypassing_equipment_guards(self):
         c,states,call=self.make(equipment_mode="combined",season_strategy="cooling",
@@ -411,12 +426,116 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states["binary_sensor.cool_active"]=SimpleNamespace(state="off",last_reported=datetime.now(timezone.utc))
         return c,states,call,unit
 
+    async def test_fixed_backup_can_use_reported_states_without_activity_sensors(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            fixed_backup_reported_activity=True,failover_policy="automatic",pet_guard=True)
+        c.options["heat_activity_entity"]=None
+        c.options["cool_activity_entity"]=None
+        states["sensor.room"]=self.room("19.4")
+        states["climate.test"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].attributes["assumed_state"]=True
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.emergency_ir.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+            states["climate.test"].state="unavailable"
+            await c._evaluate()
+            clock[0]=899
+            await c._evaluate()
+            call.assert_not_awaited()
+            clock[0]=900
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_temperature",
+                {"entity_id":"climate.panel","hvac_mode":"heat","temperature":20},blocking=True)
+
+    async def test_reported_boiler_idle_is_usable_with_assumed_ir_off(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            fixed_backup_reported_activity=True,failover_policy="automatic",pet_guard=True)
+        c.options["heat_activity_entity"]=None
+        c.options["cool_activity_entity"]=None
+        states["sensor.room"]=self.room("22")
+        states["climate.test"]=unit("heat",22)
+        states["climate.test"].attributes["hvac_action"]="idle"
+        states["climate.test"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].attributes["assumed_state"]=True
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        with patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+        call.assert_not_awaited()
+
+    async def test_reported_states_never_substitute_without_opt_in(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True)
+        c.options["heat_activity_entity"]=None
+        c.options["cool_activity_entity"]=None
+        states["sensor.room"]=self.room("22")
+        states["climate.test"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].last_reported=datetime.now(timezone.utc)
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        with patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertFalse(c.arm())
+        call.assert_not_awaited()
+
     async def test_coordinated_observe(self):
         c,states,call,_=self.coordinated_scope("observe")
         self.assertFalse(c.arm())
         await c._evaluate()
         self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
         self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],25)
+        call.assert_not_awaited()
+
+    async def test_fixed_backup_runs_alongside_armed_primary_during_outage(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True,failed_start_minutes=15)
+        states["sensor.room"]=self.room("19.4")
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.emergency_ir.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+            self.assertTrue(c.emergency.armed)
+            states["climate.test"].state="unavailable"
+            await c._evaluate()
+            self.assertTrue(c.coordinator.machine.armed)
+            clock[0]=899
+            await c._evaluate()
+            call.assert_not_awaited()
+            clock[0]=900
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_temperature",
+                {"entity_id":"climate.panel","hvac_mode":"heat","temperature":20},blocking=True)
+
+    async def test_narrow_auto_schedule_coordinates_transition_without_changing_targets(self):
+        c,states,call,_=self.coordinated_scope("observe")
+        c.options.update(season_strategy="auto",pet_guard=True,protected_min_c=19.5,
+            protected_max_c=27,cool_comfort_c=24,rhythm_enabled=False)
+        c.weather_preference="transition"
+        plan=SimpleNamespace(permits_write=True,target_c=23,reason="comfort_schedule")
+        for temperature,expected in ((22,"heat"),(23.5,"idle"),(25,"cool"),(28,"cool"),(18,"heat")):
+            monitor=SimpleNamespace(temperature_c=temperature)
+            advice,heat,cool,valid=c.coordinator.calculate(plan,monitor)
+            self.assertTrue(valid)
+            self.assertEqual((heat,cool),({"climate.test":23},{"climate.ac":24}))
+            self.assertEqual(advice.mode,expected)
         call.assert_not_awaited()
 
     async def test_winter_suppresses_ordinary_cooling_but_allows_high_protection(self):
@@ -1161,8 +1280,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
         cards = [card for section in spec["views"][0]["sections"] for card in section["cards"]]
-        master = next(card for card in cards if card.get("title") == "Automatic control")
-        self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Allow automatic control"}])
+        master = next(card for card in cards if card.get("title") == "Control permissions")
+        self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Global automatic control permission"}])
         thermostat = next(card for card in cards if card["type"] == "custom:thermal-rhythm-household-card")
         self.assertEqual(thermostat["heat"], "sensor.target_renamed")
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
@@ -1339,6 +1458,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(c.active_guard.armed)
             self.assertFalse(c.arm())
             call.assert_not_awaited()
+
+    async def test_named_legacy_controller_must_be_off_before_standalone_writes(self):
+        c,states,call=self.make("standalone",compatibility_automation_entity="automation.ahc")
+        states["automation.ahc"]=SimpleNamespace(state="on")
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+        states["automation.ahc"].state="off"
+        self.assertTrue(c.arm())
+        states["automation.ahc"].state="on"
+        await c._evaluate()
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(c.active_guard.status,"external_controller_active")
+        call.assert_not_awaited()
 
     async def test_changed_config_blocks_coordinated_dispatch(self):
         c,states,call,_=self.coordinated_scope()
