@@ -62,11 +62,17 @@ class EmergencyIR:
     def eligible(self):
         entity=self.o.get("backup_heat_entity")
         scope=self.z.coordinator
+        state=self.hass.states.get(entity) if entity else None
+        modes=set(state.attributes.get("hvac_modes",[])) if state else set()
+        fixed=(self.o.get("emergency_fixed_heater") is True and state is not None
+            and state.attributes.get("assumed_state") is not True and "heat" in modes
+            and modes <= {"heat","off"})
         fault_key=self.o.get("backup_heat_fault_entity")
         backup_fault_clear=not fault_key or self.z.health.value("backup_heat_fault_entity",monotonic()) is False
         mains_key=self.o.get("mains_power_entity")
         mains_safe=not mains_key or self.z.health.value("mains_power_entity",monotonic()) is True
-        return bool(self.o.get("control_mode")=="emergency_only" and self.o.get("emergency_ir_unverified")
+        backup_profile_ok=fixed if self.o.get("emergency_fixed_heater") else self.o.get("emergency_ir_unverified")
+        return bool(self.o.get("control_mode")=="emergency_only" and backup_profile_ok
             and self.o.get("parallel_load_verified") and self.o.get("backup_heat_approved")
             and self.o.get("pet_guard") and self.o.get("room_temperature_entity")
             and self.o.get("failover_policy")=="automatic" and entity and scope
@@ -152,6 +158,29 @@ class EmergencyIR:
             return
         state=self.hass.states.get(self.o["backup_heat_entity"])
         mode=state.state if state else "unknown"
+        if self.o.get("emergency_fixed_heater") and not self.attempt.attempt_recorded:
+            # A heater has no cooling compressor to stop. Never interrupt an
+            # already operating heater or silently take over its thermostat.
+            if mode!="off":
+                self.stop("emergency_external_change")
+                return
+            attrs=state.attributes if state else {}
+            cv=lambda value:TemperatureConverter.convert(value,UnitOfTemperature.CELSIUS,self.z.unit)
+            choice=protected_target(cv(target),attrs.get("min_temp"),attrs.get("max_temp"),attrs.get("target_temp_step"),
+                lower=cv(self.o["protected_min_c"]),upper=cv(self.o["protected_max_c"]),available=state is not None)
+            if choice.target is None:
+                self.stop("unsupported_backup_target")
+                return
+            if not self.attempt.record_stop(now) or not self.attempt.record_heat(now,0) or not await self.persist():
+                return
+            if not self.permitted(self.z._monitor(),cold=True):
+                self.stop("emergency_conditions_unavailable")
+                return
+            self.status="heat_attempt_unconfirmed"
+            self.heat_sent_at=now
+            self.heat_target=choice.target
+            await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target})
+            return
         if self.attempt.stop_requested_at is not None and mode!="off":
             if mode==self.off_baseline and now-self.attempt.stop_requested_at<90:
                 return

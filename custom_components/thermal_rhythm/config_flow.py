@@ -108,7 +108,7 @@ def _options_schema(values,hass=None):
     for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
-    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","resilience_notifications"):
+    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","emergency_fixed_heater","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
         {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
@@ -311,6 +311,7 @@ SETTINGS_GROUPS = {
         "parallel_heat_pump",
         "parallel_load_verified",
         "emergency_ir_unverified",
+        "emergency_fixed_heater",
         "backup_heat_activity_entity",
         "backup_cool_activity_entity",
         "heat_fault_entity",
@@ -800,7 +801,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 if user_input["control_mode"]=="emergency_only" and (not user_input.get("backup_heat_entity")
                         or user_input["backup_heat_entity"]==candidate.get("climate_entity")
                         or user_input.get("backup_cool_entity") or not user_input["parallel_load_verified"]
-                        or not any("heat" in rs for rs in primary.values()) or not user_input["emergency_ir_unverified"]
+                        or not any("heat" in rs for rs in primary.values()) or not (user_input["emergency_ir_unverified"] or user_input["emergency_fixed_heater"])
                         or not user_input["backup_heat_approved"] or not user_input["pet_guard"]
                         or not user_input.get("room_temperature_entity") or user_input["failover_policy"]!="automatic"):
                     errors["control_mode"]="emergency_setup_required"
