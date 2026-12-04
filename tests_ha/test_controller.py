@@ -877,6 +877,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(quick["reference_temperature_c"],23)
         self.assertEqual({key.schema for key in _section_schema(values,"quick_setup").schema},set(QUICK_SETUP_FIELDS))
 
+    async def test_comfort_helper_can_be_cleared_to_use_curve(self):
+        from custom_components.thermal_rhythm.config_flow import _merge_section,_section_schema
+        values={**DEFAULTS,"reference_temperature_c":23,"comfort_temperature_entity":"input_number.comfort",
+            "eco_temperature_entity":"input_number.eco","curve_points":[{"time":"08:30","heat":22,"cool":24,"transition_minutes":30}]}
+        validated=_section_schema(values,"advanced")({})
+        self.assertNotIn("comfort_temperature_entity",validated)
+        self.assertEqual(validated["eco_temperature_entity"],"input_number.eco")
+        merged=_merge_section(values,"advanced",validated)
+        self.assertNotIn("comfort_temperature_entity",merged)
+        self.assertEqual(merged["reference_temperature_c"],23)
+        self.assertEqual(merged["curve_points"],values["curve_points"])
+
     def manual_scope(self,**options):
         config=dict(manual_override_enabled=True,manual_override_verified=True,
             manual_override_policy="duration",manual_override_minutes=180,
