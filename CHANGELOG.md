@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.9 — Backup recovery and clearer control status
+
+- Add fixed-panel backup following prolonged boiler unavailability and low room temperature, with configurable delay, restart reconciliation and explicit uncertainty about physical heating.
+- Clarify operating modes and backup permission, refresh the dashboard resource on upgrade, and allow close seasonal targets without silently changing them.
+- Preserve existing configurations and customized dashboard views. Standalone cutover and full real-world failover validation remain outstanding.
+
 ## 1.1.8 — Room frost threshold in setup
 
 - Add an optional room frost-protection threshold to initial and quick setup. It takes priority over presence and seasonal comfort demand while retaining explicit arming, master pause, equipment ownership and changeover checks.
