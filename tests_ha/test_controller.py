@@ -432,7 +432,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             fixed_backup_reported_activity=True,failover_policy="automatic",pet_guard=True)
         c.options["heat_activity_entity"]=None
         c.options["cool_activity_entity"]=None
-        states["sensor.room"]=self.room("22")
+        states["sensor.room"]=self.room("19.4")
         states["climate.test"].last_reported=datetime.now(timezone.utc)
         states["climate.ac"].last_reported=datetime.now(timezone.utc)
         states["climate.ac"].attributes["assumed_state"]=True
@@ -502,7 +502,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
             emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
             failover_policy="automatic",pet_guard=True,failed_start_minutes=15)
-        states["sensor.room"]=self.room("22")
+        states["sensor.room"]=self.room("19.4")
         states["climate.panel"]=unit("off",20)
         states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
         c.emergency.storage_ok=True
