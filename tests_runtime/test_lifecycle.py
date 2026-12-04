@@ -141,6 +141,34 @@ async def test_fixed_backup_and_primary_rearm_after_simulated_restart(hass:HomeA
     assert e.runtime_data.coordinator.machine.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_reported_state_fixed_backup_is_configurable_without_activity_sensors(hass:HomeAssistant):
+    attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)}
+    hass.states.async_set("climate.test","off",attrs)
+    hass.states.async_set("climate.backup","off",{**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("climate.ac","off",{**attrs,"hvac_modes":["off","cool"],"assumed_state":True})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.ac"],"backup_heat_entity":"climate.backup",
+        "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
+        "fixed_backup_reported_activity":True,"failover_policy":"automatic","pet_guard":True,
+        "room_temperature_entity":"sensor.room","space_heating_off_safe":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"equipment"})
+    fields=flow["data_schema"]({})
+    fields["control_mode"]="standalone"
+    result=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert result["type"]=="create_entry",result
+    await hass.async_block_till_done()
+    assert e.options["fixed_backup_reported_activity"]
+    assert not e.options.get("heat_activity_entity") and not e.options.get("cool_activity_entity")
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_emergency_mode_is_selectable_with_shared_heat_pump(hass:HomeAssistant):
     source(hass)
     hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat","cool"],

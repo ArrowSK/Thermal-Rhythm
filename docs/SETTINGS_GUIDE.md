@@ -219,6 +219,7 @@ Notify-only is default. Any active backup requires approved unattended equipment
 | Independent verified primary recovery and safe standby (on = verified) | Not selected |
 | Unavailable equipment fault grace (minutes) | 5 |
 | Maximum demand without activity (minutes) | 15 |
+| Use reported equipment states without independent activity sensors | Off |
 | Boiler unavailable before fixed backup (minutes) | 15 |
 | Temperature recovery / verified failback observation (minutes) | 30 |
 | Power restoration grace (minutes) | 5 |

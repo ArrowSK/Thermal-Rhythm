@@ -302,6 +302,7 @@
           "parallel_load_verified": "I verified the boiler and backup heater can safely operate together on this electrical installation",
           "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode",
           "emergency_fixed_heater": "Use a fixed heat-only backup with reported state",
+          "fixed_backup_reported_activity": "Use reported equipment states without independent activity sensors",
           "frost_always_enabled": "Always protect against a cold room (frost)"
         },
         "data_description": {
@@ -517,6 +518,7 @@
           "parallel_load_verified": "A recovered boiler may run at the same time as the backup heater. Verify equipment suitability and circuit capacity.",
           "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts.",
           "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load.",
+          "fixed_backup_reported_activity": "Allow fixed-backup coordination using fresh Home Assistant climate states when activity sensors are not configured. IR states can be assumed and do not confirm physical equipment operation or shutdown.",
           "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts."
         }
       },
@@ -868,7 +870,8 @@
           "parallel_heat_pump": "Use the same air conditioner for cooling and emergency heating",
           "parallel_load_verified": "I verified the boiler and backup heater can safely operate together on this electrical installation",
           "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode",
-          "emergency_fixed_heater": "Use a fixed heat-only backup with reported state"
+          "emergency_fixed_heater": "Use a fixed heat-only backup with reported state",
+          "fixed_backup_reported_activity": "Use reported equipment states without independent activity sensors"
         },
         "data_description": {
           "backup_heat_approved": "Needed only for automatic or approved backup heating. Confirm that the fixed or manufacturer-approved equipment is suitable for unattended use. Do not select for portable heaters.",
@@ -899,7 +902,8 @@
           "parallel_heat_pump": "Requires independent cooling and backup-heating activity feedback, mains feedback and exclusive control of the air conditioner. Infrared assumed state is not physical feedback.",
           "parallel_load_verified": "A recovered boiler may run at the same time as the backup heater. Verify equipment suitability and circuit capacity.",
           "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts.",
-          "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load."
+          "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load.",
+          "fixed_backup_reported_activity": "Allow fixed-backup coordination using fresh Home Assistant climate states when activity sensors are not configured. IR states can be assumed and do not confirm physical equipment operation or shutdown."
         }
       },
       "circulation": {

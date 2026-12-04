@@ -84,6 +84,7 @@ DEFAULTS = {
     "parallel_load_verified": False,
     "emergency_ir_unverified": False,
     "emergency_fixed_heater": False,
+    "fixed_backup_reported_activity": False,
     "fault_grace_minutes": 5,
     "failed_start_minutes": 15,
     "fixed_backup_delay_minutes": 15,

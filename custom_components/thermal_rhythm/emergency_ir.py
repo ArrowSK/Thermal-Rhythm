@@ -92,10 +92,21 @@ class EmergencyIR:
         backup_profile_ok=fixed if self.o.get("emergency_fixed_heater") else self.o.get("emergency_ir_unverified")
         cooling_safe=True
         if fixed and scope and any("cool" in roles for roles in scope.primary_roles.values()):
-            cooling_safe=self.z.health.value("cool_activity_entity",monotonic()) is False
-            cooling_safe=cooling_safe and all(
-                (current:=self.hass.states.get(entity)) is not None and current.state=="off"
-                and current.attributes.get("hvac_action") not in ("cooling","drying")
+            if self.o.get("fixed_backup_reported_activity") and not self.o.get("cool_activity_entity"):
+                # This is an assumed HA state, not independent physical proof.
+                cooling_safe=True
+            else:
+                cooling_safe=self.z.health.value("cool_activity_entity",monotonic()) is False
+            def reported_off(entity):
+                current=self.hass.states.get(entity)
+                if current is None or current.state!="off" or current.attributes.get("hvac_action") in ("cooling","drying"):
+                    return False
+                reported=getattr(current,"last_reported",None) or getattr(current,"last_updated",None)
+                if reported is None:
+                    return False
+                age=(dt_util.utcnow()-reported).total_seconds()
+                return 0<=age<=self.o.get("activity_max_age_minutes",10)*60
+            cooling_safe=cooling_safe and all(reported_off(entity)
                 for entity,roles in scope.primary_roles.items() if "cool" in roles)
         permitted_mode=(self.o.get("control_mode")=="emergency_only" or
             self.o.get("control_mode")=="standalone" and fixed)
