@@ -1192,3 +1192,36 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
     assert replaced["views"][3]==dashboard_spec(hass)["views"][3]
     assert replaced["views"][2]==health and replaced["views"][-1]==user_view
     assert not e.runtime_data.active_guard.armed and not commands and not mode_commands
+
+async def test_standalone_retains_owned_backup_when_room_sensor_disappears(hass:HomeAssistant):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)}
+    hass.states.async_set("climate.test","off",attrs)
+    panel={**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
+    hass.states.async_set("climate.backup","off",panel)
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("binary_sensor.heat","off")
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"backup_heat_entity":"climate.backup",
+        "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
+        "failover_policy":"automatic","pet_guard":True,"room_temperature_entity":"sensor.room",
+        "heat_activity_entity":"binary_sensor.heat","space_heating_off_safe":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    zone=e.runtime_data
+    zone.emergency.fixed_failover.owned=True
+    zone.emergency.heat_target=20
+    zone.emergency.attempt.attempt_recorded=True
+    hass.states.async_set("climate.backup","heat",panel)
+    hass.states.async_set("sensor.room","unavailable",{"device_class":"temperature","unit_of_measurement":"°C"})
+    await zone._evaluate()
+    assert not zone.coordinator.machine.armed
+    assert zone.emergency.armed and zone.emergency.fixed_failover.owned
+    assert zone.emergency.restored_session
+    await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    assert not zone.emergency.armed and not zone.emergency.restored_session
+    assert await hass.config_entries.async_unload(e.entry_id)

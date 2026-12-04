@@ -654,7 +654,15 @@ class ZoneController:
                 emergency_backup_status=self.emergency.status)
         elif self.coordinator and self.coordinator.failover.fixed_heater_parallel:
             if not self.coordinator.machine.armed and not self.emergency.restored_session:
-                self.emergency.stop("primary_control_disarmed")
+                managed=(self.emergency.fixed_failover.owned or self.emergency.fixed_failover.start_pending
+                         or self.emergency.fixed_failover.stop_pending)
+                if (managed and self.emergency.armed and self.emergency.resume_authorized
+                        and self.dispatch_permitted and self.monitor.temperature_c is None):
+                    # A temporary missing room sensor suspends primary control;
+                    # retain the explicitly authorized backup session for reconciliation.
+                    self.emergency.restored_session=True
+                else:
+                    self.emergency.stop("primary_control_disarmed")
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status
         if self.options.get("emergency_fixed_heater"):
