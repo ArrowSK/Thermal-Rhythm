@@ -28,6 +28,16 @@ def _clock(day, default: time, override: Anchor | None) -> time:
         return override.clock
     return default
 
+def shifted_wake_point(day: date, clock: time, wake: time, override: Anchor | None) -> datetime:
+    """Move nearby points with the wake anchor, preserving their relative offset."""
+    point=datetime.combine(day,clock)
+    usual=datetime.combine(day,wake)
+    if override is None or (override.day is not None and override.day!=day):
+        return point
+    if abs((point-usual).total_seconds())>3600:
+        return point
+    return point+(datetime.combine(day,override.clock)-usual)
+
 def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                   bed: time, rise_minutes: int, fall_minutes: int,
                   wake_override: Anchor | None = None,
@@ -77,8 +87,9 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
             (instant(day, _clock(day, wake, wake_override)), "wake", c, rise_minutes),
             (instant(day, _clock(day, bed, bed_override)), "bed", s, fall_minutes),
         ])
-        events.extend((instant(day, clock), "extra", value, duration)
-                      for clock, value, duration in extras)
+        for clock,value,duration in extras:
+            shifted=shifted_wake_point(day,clock,wake,wake_override)
+            events.append((instant(shifted.date(),shifted.time()),"extra",value,duration))
     events.sort(key=lambda event: event[0])
     anchors = [event for event in events if event[1] != "extra"]
     if (any(prev[1] == nxt[1] or nxt[0] <= prev[0] for prev, nxt in zip(anchors, anchors[1:]))

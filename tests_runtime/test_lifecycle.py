@@ -617,7 +617,7 @@ async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,
     assert hass.states.get("climate.test").attributes["temperature"]==22
     assert await hass.config_entries.async_unload(e.entry_id)
 
-async def test_conflicting_tomorrow_alarm_preview_shows_fallback(hass:HomeAssistant,hass_ws_client):
+async def test_tomorrow_alarm_preview_moves_nearby_point(hass:HomeAssistant,hass_ws_client):
     from datetime import timedelta
     from homeassistant.util import dt as dt_util
     source(hass)
@@ -630,12 +630,13 @@ async def test_conflicting_tomorrow_alarm_preview_shows_fallback(hass:HomeAssist
         "curve_points":[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}],"continuous_curve":False})
     await setup_zone(hass,e)
     client=await hass_ws_client(hass)
-    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":day.isoformat()})
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":(day+timedelta(days=1)).isoformat()})
     response=await client.receive_json()
     assert response["success"],response
     result=response["result"]
-    assert "usual schedule is used" in result["alarm_description"]
-    assert next(p for p in result["alarm_points"] if p["minute"]==600)["heat"]==22
+    assert "08:30 → 09:30" in result["alarm_description"]
+    assert next(p for p in result["alarm_points"] if p["minute"]==515)["heat"]==23
+    assert next(p for p in result["alarm_points"] if p["minute"]==570)["heat"]==22
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
