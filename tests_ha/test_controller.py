@@ -455,6 +455,25 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             call.assert_awaited_once_with("climate","set_temperature",
                 {"entity_id":"climate.panel","hvac_mode":"heat","temperature":20},blocking=True)
 
+    async def test_reported_boiler_idle_is_usable_with_assumed_ir_off(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            fixed_backup_reported_activity=True,failover_policy="automatic",pet_guard=True)
+        c.options["heat_activity_entity"]=None
+        c.options["cool_activity_entity"]=None
+        states["sensor.room"]=self.room("22")
+        states["climate.test"]=unit("heat",22)
+        states["climate.test"].attributes["hvac_action"]="idle"
+        states["climate.test"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].last_reported=datetime.now(timezone.utc)
+        states["climate.ac"].attributes["assumed_state"]=True
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        with patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+        call.assert_not_awaited()
+
     async def test_reported_states_never_substitute_without_opt_in(self):
         c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
             emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
