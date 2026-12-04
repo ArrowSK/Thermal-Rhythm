@@ -101,6 +101,8 @@ class EmergencyIR:
                 current=self.hass.states.get(entity)
                 if current is None or current.state!="off" or current.attributes.get("hvac_action") in ("cooling","drying"):
                     return False
+                if not (self.o.get("fixed_backup_reported_activity") and not self.o.get("cool_activity_entity")):
+                    return True
                 reported=getattr(current,"last_reported",None) or getattr(current,"last_updated",None)
                 if reported is None:
                     return False
