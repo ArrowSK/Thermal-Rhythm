@@ -143,7 +143,7 @@ class ZoneController:
         o = self.options
         # Frost protection is independent of presence and the daily schedule,
         # but never bypasses the master pause or equipment dispatch guards.
-        if o["frost_always_enabled"] and o["season_strategy"]!="suspended":
+        if o["frost_always_enabled"]:
             frost_monitor=self._monitor()
             if frost_monitor.temperature_c is not None and frost_monitor.temperature_c<o["frost_temperature_c"]:
                 if o["equipment_mode"]=="cooling":

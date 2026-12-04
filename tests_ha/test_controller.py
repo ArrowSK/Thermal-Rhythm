@@ -53,7 +53,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.active_guard.armed)
         call.assert_not_awaited()
         c.options["season_strategy"]="suspended"
-        self.assertNotEqual(c._policy().reason,"frost_protection")
+        self.assertEqual(c._policy().reason,"frost_protection")
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()
 
     async def test_frost_requests_heat_in_summer_without_bypassing_equipment_guards(self):
         c,states,call=self.make(equipment_mode="combined",season_strategy="cooling",
