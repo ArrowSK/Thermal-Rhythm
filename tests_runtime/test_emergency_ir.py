@@ -69,6 +69,7 @@ async def test_fixed_backup_follows_boiler_outage_and_heating_recovery(hass,zone
     await emergency.evaluate(zone._monitor())
     clock[0]=899
     await emergency.evaluate(zone._monitor())
+    assert emergency.fixed_wait_seconds==1
     assert not sent
     clock[0]=900
     await emergency.evaluate(zone._monitor())

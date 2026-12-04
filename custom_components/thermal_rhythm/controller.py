@@ -511,6 +511,11 @@ class ZoneController:
         if not self.external_controller_clear():
             self.active_guard.stop("external_controller_active")
             self.emergency.stop("external_controller_active")
+            self.emergency.resume_requested=False
+            if self.emergency.resume_authorized:
+                self.emergency.resume_authorized=False
+                if self.emergency.store is not None:
+                    await self.emergency.persist()
         if (self.emergency.resume_requested and self.dispatch_permitted
                 and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
             if self.emergency.arm():
@@ -652,6 +657,9 @@ class ZoneController:
                 self.emergency.stop("primary_control_disarmed")
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status
+        if self.options.get("emergency_fixed_heater"):
+            self.attrs["backup_wait_seconds"]=self.emergency.fixed_wait_seconds
+            self.attrs["backup_requested_target"]=self.emergency.heat_target
         season=self.coordinator._season()[0] if self.coordinator else "unknown"
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,

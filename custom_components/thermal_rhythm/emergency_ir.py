@@ -158,6 +158,13 @@ class EmergencyIR:
         return bool(self.armed and self.storage_ok and self.z.dispatch_permitted
             and monitor.temperature_c is not None and (not cold or monitor.temperature_c<target) and self.eligible())
 
+    @property
+    def fixed_wait_seconds(self):
+        started=self.fixed_failover.unavailable_since
+        if self.status!="waiting_for_boiler" or started is None:
+            return None
+        return max(0,round(self.o["failed_start_minutes"]*60-(monotonic()-started)))
+
     async def evaluate(self,monitor):
         if not self.armed:
             return

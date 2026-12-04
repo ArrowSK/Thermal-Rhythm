@@ -162,6 +162,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         z=self.controller
         return {"temporary_target_c":z.manual.hold.target,"temporary_role":z.manual.hold.role,"hold_until":z.manual.hold.until,
             "automatic_control":z.active_guard.armed and z.master_enabled and z.options["control_mode"]!="emergency_only",
+            "backup_status":z.attrs.get("emergency_backup_status"),"backup_wait_seconds":z.attrs.get("backup_wait_seconds"),
+            "backup_requested_target":z.attrs.get("backup_requested_target"),
             "incident":z.incidents.incident.severity,
             "recommendation_reason":z.attrs.get("reason"),
             "recommendation_input_issues":z.attrs.get("input_issues",[]),
