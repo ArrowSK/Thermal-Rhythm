@@ -162,6 +162,7 @@ def describe_incident(reason):
         "configuration_changed":"Integration settings changed; automatic control requires rearming if it is in use",
         "failed_no_demand":"Primary equipment is reported unavailable or faulty; there is currently no demand for backup",
         "temperature_monitor_unavailable":"The configured room temperature is unavailable or stale",
+        "frost_room_temperature_low":"The monitored room is below the frost-protection threshold; the sensor does not measure pipe temperature",
         "primary_temperature_sensor_unavailable_using_fallback":"The primary room sensor is unavailable; the fallback sensor is in use",
         "equipment_suspect":"An equipment issue is suspected but not confirmed",
         "notify_only":"Primary equipment is reported unavailable or faulty; check its current status",
@@ -189,6 +190,8 @@ def assess(attrs,monitor,options):
         return "critical",reason,0
     if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
         return "critical",reason,0
+    if options.get("frost_always_enabled") and monitor.temperature_c is not None and monitor.temperature_c<options["frost_temperature_c"]:
+        return "critical","frost_room_temperature_low",0
     if (options["pet_guard"] or options["temperature_notifications"]) and status in ("too_cold","too_hot"):
         value=monitor.temperature_c
         boundary=options["protected_min_c"] if status=="too_cold" else options["protected_max_c"]
@@ -210,7 +213,7 @@ def assess(attrs,monitor,options):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0
     if health in ("critical","emergency"):
         return "critical",reason,0
-    if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"]):
+    if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"] or options.get("frost_always_enabled")):
         return "warning","temperature_monitor_unavailable",options["incident_sensor_seconds"]
     if attrs.get("using_fallback_temperature") and (options["pet_guard"] or options["temperature_notifications"]):
         return "warning","primary_temperature_sensor_unavailable_using_fallback",options["incident_sensor_seconds"]

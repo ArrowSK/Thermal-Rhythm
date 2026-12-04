@@ -141,6 +141,14 @@ class ZoneController:
 
     def _policy(self, *, apply_rhythm=True):
         o = self.options
+        # Frost protection is independent of presence and the daily schedule,
+        # but never bypasses the master pause or equipment dispatch guards.
+        if o["frost_always_enabled"] and o["season_strategy"]!="suspended":
+            frost_monitor=self._monitor()
+            if frost_monitor.temperature_c is not None and frost_monitor.temperature_c<o["frost_temperature_c"]:
+                if o["equipment_mode"]=="cooling":
+                    return Policy(None,"frost_heating_unavailable",False)
+                return Policy(o["frost_temperature_c"],"frost_protection",True)
         heat_policy=self.coordinator is None or (o["equipment_mode"]=="heating" and (o["heating_demand_control"] or o["shared_heat_room_entities"]))
         # Combined scopes may apply the heating away target while keeping
         # cooling on its independently calculated Eco target.
@@ -299,7 +307,7 @@ class ZoneController:
         primary = o.get("room_temperature_entity")
         self.monitor_source = self.monitor_report = None
         if not primary:
-            return Monitor(None, "sensor_unavailable" if o["pet_guard"] else "not_configured")
+            return Monitor(None, "sensor_unavailable" if o["pet_guard"] or o["frost_always_enabled"] else "not_configured")
         def read(entity):
             state=self.hass.states.get(entity) if entity else None
             if state is None or state.attributes.get("device_class")!="temperature":

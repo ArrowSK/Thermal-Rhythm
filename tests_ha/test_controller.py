@@ -41,6 +41,36 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_always_frost_ignores_presence_but_observe_never_writes(self):
+        c,states,call=self.make(frost_always_enabled=True,frost_temperature_c=7,
+            room_temperature_entity="sensor.room",presence_entities=["person.away"],season_entity="input_boolean.season")
+        states["sensor.room"]=self.room("6")
+        states["person.away"]=SimpleNamespace(state="not_home")
+        states["input_boolean.season"]=SimpleNamespace(state="off")
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"],"frost_protection")
+        self.assertEqual(c.value,7)
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()
+        c.options["season_strategy"]="suspended"
+        self.assertNotEqual(c._policy().reason,"frost_protection")
+
+    async def test_frost_requests_heat_in_summer_without_bypassing_equipment_guards(self):
+        c,states,call=self.make(equipment_mode="combined",season_strategy="cooling",
+            frost_always_enabled=True,frost_temperature_c=7,room_temperature_entity="sensor.room",
+            additional_cooling_entities=["climate.ac"],activation_policy="outdoor",
+            outdoor_temperature_entity="sensor.outdoor")
+        states["sensor.room"]=self.room("6")
+        states["climate.ac"]=climate(mode="off")
+        c._refresh_monitor()
+        plan=c._policy()
+        advice,heat,cool,valid=c.coordinator.calculate(plan,c.monitor)
+        self.assertEqual(plan.reason,"frost_protection")
+        self.assertTrue(valid)
+        self.assertEqual(advice.mode,"heat")
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()
+
     async def test_boiler_and_air_conditioner_use_their_own_temperature_steps(self):
         c,states,call=self.make(equipment_mode="combined",primary_step_c=0.5,
                                 additional_cooling_entities=["climate.ac"])

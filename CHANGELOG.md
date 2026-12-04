@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.8 — Room frost threshold in setup
+
+- Add an optional room frost-protection threshold to initial and quick setup. It takes priority over presence and seasonal comfort demand while retaining explicit arming, master pause, equipment ownership and changeover checks.
+- Warn if the room sensor is cold, unavailable or stale. Room temperature is only a proxy and does not prove that pipes are protected; the feature cannot operate while Home Assistant or the equipment is unavailable.
+
 ## 1.1.7 — Preserve seasonal schedules when editing settings
 
 - Allow configuration edits in monitoring and emergency-only modes when saved seasonal heating and cooling targets overlap. Active combined control retains its existing safety checks.

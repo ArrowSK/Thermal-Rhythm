@@ -76,7 +76,7 @@ def _options_schema(values,hass=None):
     for key,lo,hi in (("fan_gradient_c",0.5,10),("fan_hysteresis_c",0.1,5)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=lo,max=hi))
     fields[vol.Required("fan_max_minutes",default=values["fan_max_minutes"])]=vol.All(vol.Coerce(int),vol.Range(min=5,max=120))
-    for key in ("dependency_review_confirmed","calibration_verified","maintenance_enabled","maintenance_native","maintenance_verified","valve_control","valve_verified","away_schedule_offset","away_room_offset","away_room_ignore_people"):
+    for key in ("dependency_review_confirmed","calibration_verified","maintenance_enabled","maintenance_native","maintenance_verified","valve_control","valve_verified","away_schedule_offset","away_room_offset","away_room_ignore_people","frost_always_enabled"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     fields[vol.Required("calibration_mode",default=values["calibration_mode"])]=vol.In(["off","generic","native"])
     fields[vol.Required("compatibility_transport",default=values["compatibility_transport"])]=vol.In(["helper","native_climate"])
@@ -271,6 +271,7 @@ SETTINGS_GROUPS = {
         "window_outdoor_gap_c",
         "window_max_minutes",
         "frost_temperature_c",
+        "frost_always_enabled",
         "frost_after_hours",
         "hold_entity",
         "custom_enable_entity",
@@ -384,7 +385,7 @@ SETTINGS_GROUPS = {
 QUICK_SETUP_FIELDS = (
     "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity", "room_temperature_fallback_entity",
     "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c", "rhythm_enabled", "wake_time", "wake_entity",
-    "presence_entities", "pet_guard", "protected_min_c", "protected_max_c",
+    "presence_entities", "pet_guard", "protected_min_c", "protected_max_c", "frost_always_enabled", "frost_temperature_c",
 )
 
 def _section_fields(section):
@@ -453,8 +454,10 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_household(self,user_input=None):
         errors={}
         if user_input is not None:
-            if user_input["pet_guard"] and not self._initial.get("room_temperature_entity"):
+            if (user_input["pet_guard"] or user_input["frost_always_enabled"]) and not self._initial.get("room_temperature_entity"):
                 errors["pet_guard"]="monitor_required"
+            elif user_input["frost_always_enabled"] and self._initial["equipment_mode"]=="cooling":
+                errors["frost_always_enabled"]="frost_heating_required"
             elif user_input["protected_min_c"]>=user_input["protected_max_c"]:
                 errors["protected_max_c"]="invalid_protection"
             else:
@@ -469,6 +472,8 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Optional("wake_time",default=DEFAULTS["wake_time"]):selector.TimeSelector(),
             vol.Optional("wake_entity"):_entities("input_datetime"),
             vol.Required("pet_guard",default=False):selector.BooleanSelector(),
+            vol.Required("frost_always_enabled",default=False):selector.BooleanSelector(),
+            vol.Required("frost_temperature_c",default=7):_temperature(),
             vol.Required("protected_min_c",default=19.5):_temperature(),
             vol.Required("protected_max_c",default=27):_temperature()}),errors=errors)
 
@@ -715,6 +720,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if user_input.get("cooling_peer_entity") == entry.data[CONF_CLIMATE]:
                 errors["cooling_peer_entity"] = "same_climate"
             mode=user_input["equipment_mode"]
+            if user_input["frost_always_enabled"] and not user_input.get("room_temperature_entity"):
+                errors["frost_always_enabled"]="monitor_required"
+            if user_input["frost_always_enabled"] and mode=="cooling":
+                errors["frost_always_enabled"]="frost_heating_required"
             candidate={**entry.data,**user_input}
             candidate["curve_points"]=entry.options.get("curve_points",[])
             candidate["continuous_curve"]=entry.options.get("continuous_curve",False)

@@ -33,12 +33,16 @@
           "protected_max_c": "Maximum protected temperature (°C)",
           "rhythm_enabled": "Use a smooth daily schedule",
           "wake_entity": "Wake-up alarm or time helper (optional)",
-          "wake_time": "Usual wake-up time"
+          "wake_time": "Usual wake-up time",
+          "frost_always_enabled": "Always protect against a cold room (frost)",
+          "frost_temperature_c": "Room frost-protection target (°C)"
         },
         "data_description": {
           "rhythm_enabled": "Enable the smooth daily schedule to use the alarm for the morning transition. You can adjust the wake time and temperatures later.",
           "wake_entity": "Optional date/time helper, for example one updated by an iPhone Shortcut. A dated alarm overrides the usual wake time on its own date. Time-only helpers repeat every day. An unavailable or invalid helper stops recommendations. Some phone automations do not expose whether an old value means disabled or unchanged; Thermal Rhythm cannot infer that.",
-          "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported."
+          "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported.",
+          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
+          "frost_temperature_c": "Heating target when the selected room sensor falls below this value. This room reading does not directly measure pipe temperature. Also used by the optional extended-absence setting."
         }
       }
     },
@@ -52,7 +56,8 @@
       "invalid_outlet_sensor": "Select a temperature sensor distinct from the configured room sensor.",
       "invalid_monitor": "Choose an existing temperature sensor.",
       "invalid_fallback_monitor": "Choose a separate room temperature sensor, different from the primary and outdoor sensors.",
-      "invalid_outdoor": "Select a separate outdoor temperature sensor."
+      "invalid_outdoor": "Select a separate outdoor temperature sensor.",
+      "frost_heating_required": "Always-on frost protection requires a heating-capable zone."
     },
     "abort": {
       "already_configured": "This climate entity is already configured."
@@ -197,7 +202,7 @@
           "proximity_off_seconds": "Approach clear delay (seconds)",
           "proximity_distance_km": "Approach distance (km)",
           "away_offset_c": "Scheduled away setback offset (°C)",
-          "frost_temperature_c": "Extended absence frost target (°C)",
+          "frost_temperature_c": "Room frost-protection target (°C)",
           "frost_after_hours": "Hours away before frost target (0 = disabled)",
           "responsive_offset_c": "Responsive heating setpoint offset (0 = disabled)",
           "responsive_threshold_c": "Responsive heating deficit threshold (°C)",
@@ -295,7 +300,8 @@
           "parallel_heat_pump": "Use the same air conditioner for cooling and emergency heating",
           "parallel_load_verified": "I verified the boiler and backup heater can safely operate together on this electrical installation",
           "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode",
-          "emergency_fixed_heater": "Use a fixed heat-only backup with reported state"
+          "emergency_fixed_heater": "Use a fixed heat-only backup with reported state",
+          "frost_always_enabled": "Always protect against a cold room (frost)"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -473,7 +479,7 @@
           "proximity_direction_entity": "Optional direction sensor for the proximity feature. Use the matching proximity source.",
           "proximity_second_distance_entity": "Optional distance sensor for another person. Select that person’s matching direction sensor as well.",
           "proximity_second_direction_entity": "Direction sensor matching the second person’s distance sensor.",
-          "frost_temperature_c": "Optional heating target after an extended absence. Combined and reversible systems retain a separate cooling Eco target. Independent protection limits still apply.",
+          "frost_temperature_c": "Heating target when the selected room sensor falls below this value. This room reading does not directly measure pipe temperature. Also used by the optional extended-absence setting.",
           "frost_after_hours": "Confirmed absence before the optional extended-absence heating target applies. Protection limits still apply.",
           "responsive_offset_c": "Optional bounded adjustment applied by the responsive-temperature feature.",
           "responsive_threshold_c": "Temperature difference used by the optional responsive-temperature feature.",
@@ -508,7 +514,8 @@
           "parallel_heat_pump": "Requires independent cooling and backup-heating activity feedback, mains feedback and exclusive control of the air conditioner. Infrared assumed state is not physical feedback.",
           "parallel_load_verified": "A recovered boiler may run at the same time as the backup heater. Verify equipment suitability and circuit capacity.",
           "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts.",
-          "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load."
+          "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load.",
+          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts."
         }
       },
       "import_ahc": {
@@ -735,14 +742,15 @@
           "window_period_minutes": "Temperature drop observation period (minutes)",
           "window_outdoor_gap_c": "Minimum indoor/outdoor temperature difference (°C)",
           "window_max_minutes": "Maximum inferred ventilation duration (minutes)",
-          "frost_temperature_c": "Extended absence frost target (°C)",
+          "frost_temperature_c": "Room frost-protection target (°C)",
           "frost_after_hours": "Hours away before frost target (0 = disabled)",
           "hold_entity": "Suspend automatic control (optional)",
           "custom_enable_entity": "Reviewed external condition (on = enable)",
           "season_entity": "Heating season enabled (optional)",
           "season_invert": "Invert seasonal enable signal",
           "window_open_action": "Open-window behaviour (default / reduced target / verified shutdown)",
-          "window_setback_c": "Fixed open-window heating target (0 = use Eco)"
+          "window_setback_c": "Fixed open-window heating target (0 = use Eco)",
+          "frost_always_enabled": "Always protect against a cold room (frost)"
         },
         "data_description": {
           "pet_guard": "Limits automatic targets and monitors temperature against the protected range. It cannot guarantee that the room reaches or remains within that range.",
@@ -763,10 +771,11 @@
           "window_period_minutes": "Time window over which the optional thermal window-detection rule checks a temperature drop.",
           "window_outdoor_gap_c": "Minimum indoor-to-outdoor temperature difference for the optional thermal window-detection rule.",
           "window_max_minutes": "Maximum duration for an inferred window-open state before it must be re-evaluated.",
-          "frost_temperature_c": "Optional heating target after an extended absence. Combined and reversible systems retain a separate cooling Eco target. Independent protection limits still apply.",
+          "frost_temperature_c": "Heating target when the selected room sensor falls below this value. This room reading does not directly measure pipe temperature. Also used by the optional extended-absence setting.",
           "frost_after_hours": "Confirmed absence before the optional extended-absence heating target applies. Protection limits still apply.",
           "temperature_notifications": "Enable the optional temperature notification feature for selected destinations.",
-          "thermal_window_detection": "Optionally infer a window-open condition from temperature changes and the configured sensor criteria."
+          "thermal_window_detection": "Optionally infer a window-open condition from temperature changes and the configured sensor criteria.",
+          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts."
         }
       },
       "climate": {
@@ -1050,7 +1059,9 @@
           "additional_heating_entities": "Additional heating devices in this zone",
           "wake_entity": "Wake-up alarm or time helper (optional)",
           "rhythm_enabled": "Use a smooth daily schedule",
-          "wake_time": "Usual wake-up time"
+          "wake_time": "Usual wake-up time",
+          "frost_always_enabled": "Always protect against a cold room (frost)",
+          "frost_temperature_c": "Room frost-protection target (°C)"
         },
         "data_description": {
           "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
@@ -1068,7 +1079,9 @@
           "additional_heating_entities": "Choose only additional heaters that share this zone and its schedule. For a separate boiler with its own schedule, add another zone.",
           "wake_entity": "Optional date/time helper, for example one updated by an iPhone Shortcut. A dated alarm overrides the usual wake time on its own date. Time-only helpers repeat every day. An unavailable or invalid helper stops recommendations. Some phone automations do not expose whether an old value means disabled or unchanged; Thermal Rhythm cannot infer that.",
           "rhythm_enabled": "Enable the smooth daily schedule to use the wake-up helper. Adjust wake and sleep times in the daily schedule.",
-          "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported."
+          "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported.",
+          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
+          "frost_temperature_c": "Heating target when the selected room sensor falls below this value. This room reading does not directly measure pipe temperature. Also used by the optional extended-absence setting."
         }
       },
       "more_options": {
@@ -1174,7 +1187,8 @@
       "primary_confirmation_required": "Confirm the change before continuing.",
       "primary_import_snapshot": "A saved import rollback snapshot is tied to this zone. To preserve it, add a separate zone for the new device.",
       "primary_in_use": "This device is already used by this zone or another Thermal Rhythm zone.",
-      "emergency_setup_required": "Emergency-only mode requires a backup heater, room sensor, Pet Guard, automatic policy, unattended equipment and electrical confirmations, and either a fixed heat-only reported-state profile or acceptance of unconfirmed IR operation."
+      "emergency_setup_required": "Emergency-only mode requires a backup heater, room sensor, Pet Guard, automatic policy, unattended equipment and electrical confirmations, and either a fixed heat-only reported-state profile or acceptance of unconfirmed IR operation.",
+      "frost_heating_required": "Always-on frost protection requires a heating-capable zone."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

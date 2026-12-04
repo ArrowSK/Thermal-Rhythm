@@ -147,7 +147,8 @@ Use a reliable independent temperature sensor. Bounds constrain automatic target
 | Temperature drop observation period (minutes) | 10 |
 | Minimum indoor/outdoor temperature difference (°C) | 5.0 |
 | Maximum inferred ventilation duration (minutes) | 30 |
-| Extended absence frost target (°C) | 5.0 |
+| Room frost-protection target (°C) | 5.0 |
+| Always protect against a cold room (frost) | Off |
 | Hours away before frost target (0 = disabled) | 0 |
 | Suspend automatic control (optional) | Not selected |
 | Reviewed external condition (on = enable) | Not selected |

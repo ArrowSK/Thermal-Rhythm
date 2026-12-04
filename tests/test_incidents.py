@@ -20,6 +20,12 @@ from custom_components.thermal_rhythm.incidents import Incident,assess
 from custom_components.thermal_rhythm.const import DEFAULTS
 
 class IncidentTests(unittest.TestCase):
+    def test_always_frost_warns_even_without_pet_guard(self):
+        opts={**DEFAULTS,"frost_always_enabled":True,"frost_temperature_c":7,"pet_guard":False}
+        self.assertEqual(assess({},SimpleNamespace(status="normal",temperature_c=6),opts),("critical","frost_room_temperature_low",0))
+        self.assertEqual(assess({},SimpleNamespace(status="sensor_unavailable",temperature_c=None),opts),
+            ("warning","temperature_monitor_unavailable",opts["incident_sensor_seconds"]))
+
     def test_out_of_season_backup_lockout_does_not_hide_primary_lockout(self):
         opts={**DEFAULTS,"pet_guard":True}
         monitor=SimpleNamespace(status="normal",temperature_c=22)
