@@ -85,6 +85,8 @@ class CurveEditorTests(unittest.TestCase):
         o={**self.o,"equipment_mode":"combined","hvac_deadband_c":2,"season_strategy":"auto"}
         result=validate_curve(o,{"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":24})
         self.assertEqual((result["reference_temperature_c"],result["cool_comfort_c"]),(23,24))
+        preview=preview_curve(o,{"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":24},date(2026,12,4))
+        self.assertFalse(any("weekly rule" in warning for warning in preview["warnings"]))
         with self.assertRaises(ValueError):
             validate_curve(o,{"reference_temperature_c":24,"cool_comfort_c":24})
     def test_preview_includes_a_point_between_quarter_hours(self):

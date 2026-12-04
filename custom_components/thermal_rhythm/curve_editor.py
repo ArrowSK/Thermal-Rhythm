@@ -86,7 +86,7 @@ def validate_curve(options,patch,preview_warnings=None):
             h,e=adjusted_temperatures(datetime.combine(start.date(),clock),result["reference_temperature_c"],result["eco_temperature_c"],result["weekly_adjustments"])
             if h is None or e is None or result["rhythm_enabled"] and result["sleep_temperature_c"]>h:
                 raise ValueError("Weekly rules conflict with Comfort, Eco or Sleep")
-            if options["equipment_mode"] in ("combined","reversible") and any(clamp(c)-clamp(v)<options["hvac_deadband_c"]-1e-8 for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"]))):
+            if result["weekly_adjustments"] and options["equipment_mode"] in ("combined","reversible") and any(clamp(c)-clamp(v)<options["hvac_deadband_c"]-1e-8 for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"]))):
                 message="A weekly rule leaves too little space between heating and cooling."
                 if preview_warnings is None and (options.get("season_strategy")!="auto" or any(clamp(c)<=clamp(v) for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"])) )):
                     raise ValueError(message)
