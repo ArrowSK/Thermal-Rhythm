@@ -524,6 +524,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             call.assert_awaited_once_with("climate","set_temperature",
                 {"entity_id":"climate.panel","hvac_mode":"heat","temperature":20},blocking=True)
 
+    async def test_narrow_auto_schedule_coordinates_transition_without_changing_targets(self):
+        c,states,call,_=self.coordinated_scope("observe")
+        c.options.update(season_strategy="auto",pet_guard=True,protected_min_c=19.5,
+            protected_max_c=27,cool_comfort_c=24,rhythm_enabled=False)
+        c.weather_preference="transition"
+        plan=SimpleNamespace(permits_write=True,target_c=23,reason="comfort_schedule")
+        for temperature,expected in ((22,"heat"),(23.5,"idle"),(25,"cool"),(28,"cool"),(18,"heat")):
+            monitor=SimpleNamespace(temperature_c=temperature)
+            advice,heat,cool,valid=c.coordinator.calculate(plan,monitor)
+            self.assertTrue(valid)
+            self.assertEqual((heat,cool),(23,24))
+            self.assertEqual(advice.mode,expected)
+        call.assert_not_awaited()
+
     async def test_winter_suppresses_ordinary_cooling_but_allows_high_protection(self):
         c,states,call,_=self.coordinated_scope("observe")
         c.options.update(season_strategy="auto",outdoor_temperature_entity="sensor.outdoor",

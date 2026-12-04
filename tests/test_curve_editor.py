@@ -54,7 +54,7 @@ class CurveEditorTests(unittest.TestCase):
             self.assertEqual(later_by_minute[point["minute"]],point)
 
     def test_additional_points_are_previewed_and_validated(self):
-        o={**self.o,"equipment_mode":"combined"}
+        o={**self.o,"equipment_mode":"combined","season_strategy":"year_round"}
         extra=[{"time":"12:00","heat":21,"cool":25,"transition_minutes":60}]
         r=preview_curve(o,{"rhythm_enabled":True,"curve_points":extra},date(2026,12,2))
         points={p["minute"]:p for p in r["points"]}
@@ -65,13 +65,13 @@ class CurveEditorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_curve(o,{"rhythm_enabled":True,"curve_points":extra+extra})
     def test_protection_and_deadband(self):
-        o={**self.o,"equipment_mode":"combined","pet_guard":True,"protected_min_c":21,"protected_max_c":26}
+        o={**self.o,"equipment_mode":"combined","season_strategy":"year_round","pet_guard":True,"protected_min_c":21,"protected_max_c":26}
         r=preview_curve(o,{"rhythm_enabled":True},date(2026,12,2))
         self.assertEqual(r["points"][0]["heat"],21)
         with self.assertRaises(ValueError):
             validate_curve(o,{"cool_comfort_c":23})
     def test_invalid_gap_is_previewed_but_not_saved(self):
-        o={**self.o,"equipment_mode":"combined","hvac_deadband_c":2}
+        o={**self.o,"equipment_mode":"combined","hvac_deadband_c":2,"season_strategy":"year_round"}
         patch={"rhythm_enabled":True,"reference_temperature_c":22.5,"cool_comfort_c":24}
         preview=preview_curve(o,patch,date(2026,12,2))
         wake=next(p for p in preview["points"] if p["minute"]==420)
@@ -80,6 +80,13 @@ class CurveEditorTests(unittest.TestCase):
         self.assertIn("2 °C",preview["warnings"][0])
         with self.assertRaisesRegex(ValueError,"Daytime"):
             validate_curve(o,patch)
+
+    def test_auto_season_accepts_narrow_ordered_targets_without_changing_them(self):
+        o={**self.o,"equipment_mode":"combined","hvac_deadband_c":2,"season_strategy":"auto"}
+        result=validate_curve(o,{"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":24})
+        self.assertEqual((result["reference_temperature_c"],result["cool_comfort_c"]),(23,24))
+        with self.assertRaises(ValueError):
+            validate_curve(o,{"reference_temperature_c":24,"cool_comfort_c":24})
     def test_preview_includes_a_point_between_quarter_hours(self):
         o={**self.o,"equipment_mode":"combined"}
         point={"time":"12:07","heat":21,"cool":25,"transition_minutes":30}

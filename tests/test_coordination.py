@@ -1,6 +1,6 @@
 """Shared mode arbiter and strict changeover invariants."""
 import unittest
-from custom_components.thermal_rhythm.coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles
+from custom_components.thermal_rhythm.coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles, narrow_transition_roles
 
 ROLES={"climate.heat":frozenset(("heat",)),"climate.cool":frozenset(("cool",))}
 H,C="climate.heat","climate.cool"
@@ -11,6 +11,15 @@ def proof(now,h=False,c=False):
 TARGETS={H:22,C:25}
 
 class DemandTests(unittest.TestCase):
+    def test_narrow_transition_always_selects_one_role_and_protects_limits(self):
+        args=dict(lower=19.5,upper=27,protection=True)
+        self.assertEqual(narrow_transition_roles(18,23,24,"cool",**args),(True,False))
+        self.assertEqual(narrow_transition_roles(28,23,24,"heat",**args),(False,True))
+        self.assertEqual(narrow_transition_roles(22,23,24,"cool",**args),(True,False))
+        self.assertEqual(narrow_transition_roles(25,23,24,"heat",**args),(False,True))
+        self.assertEqual(narrow_transition_roles(23.5,23,24,"cool",**args),(False,True))
+        self.assertEqual(narrow_transition_roles(23.5,23,24,"heat",**args),(True,False))
+        self.assertEqual(narrow_transition_roles(23,24,24,"heat",**args),(False,False))
     def test_winter_cooling_only_for_protection_breach(self):
         kw=dict(heat_enabled=True,cool_enabled=True,protection=True)
         self.assertEqual(seasonal_roles("winter",24,19.5,27,**kw),(True,False))

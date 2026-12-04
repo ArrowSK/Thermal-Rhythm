@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
-from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles
+from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles, narrow_transition_roles
 from .engine import finite_number
 from .heating import same
 from .resilience import backup_devices, essential_target
@@ -276,6 +276,10 @@ class CoordinatedScope:
             return TemperatureConverter.convert(value,self.zone.unit,UnitOfTemperature.CELSIUS)
         heat=max(map(celsius,heat_targets.values())) if heat_targets and None not in heat_targets.values() else None
         cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
+        if (o["season_strategy"]=="auto" and season=="transition" and heat_enabled and cool_enabled
+                and heat is not None and cool is not None and 0<cool-heat<o["hvac_deadband_c"]-1e-8):
+            heat_enabled,cool_enabled=narrow_transition_roles(monitor.temperature_c,heat,cool,self.machine.desired_role,
+                lower=lower,upper=upper,protection=o["pet_guard"])
         # A temporary manual target may move the opposite comfort boundary,
         # but never outside protection or across the rounded deadband.
         if (self.machine.armed and not self.failover.selected and heat_enabled and cool_enabled
