@@ -1214,6 +1214,31 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.health.severity(monitor,"transfer_lost",False),("critical","transfer_lost"))
         call.assert_not_awaited()
 
+    async def test_backup_health_alerts_follow_season_without_hiding_protection(self):
+        from custom_components.thermal_rhythm.resilience import Health
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room")
+        states["sensor.room"]=self.room("22")
+        c.health.backups={"climate.backup":frozenset(("heat",))}
+        c.health.status={"primary_heat":Health("normal","available"),"backup_heat":Health("failed","unavailable")}
+        monitor=c._monitor()
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="winter"),("warning","equipment_failed"))
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="summer"),("normal","normal"))
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="unknown"),("warning","equipment_failed"))
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="summer",backup_selected=True),("warning","equipment_failed"))
+        self.assertEqual(c.health.severity(monitor,"waiting_for_confirmation",False,"transfer_not_primary_safe",season="summer"),("normal","normal"))
+        self.assertEqual(c.health.severity(monitor,"waiting_for_confirmation",False,"transfer_not_primary_safe",season="winter"),("warning","waiting_for_confirmation"))
+        c.health.backups={"climate.backup":frozenset(("cool",))}
+        c.health.status={"primary_cool":Health("normal","available"),"backup_cool":Health("failed","unavailable")}
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="winter"),("warning","equipment_failed"))
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="summer"),("warning","equipment_failed"))
+        c.health.backups={"climate.backup":frozenset(("heat",))}
+        c.health.status={"primary_heat":Health("normal","available"),"backup_heat":Health("failed","unavailable")}
+        c.health.status["primary_heat"]=Health("failed","unavailable")
+        self.assertEqual(c.health.severity(monitor,"normal",False,season="summer"),("warning","equipment_failed"))
+        states["sensor.room"]=self.room("19.4")
+        self.assertEqual(c.health.severity(c._monitor(),"normal",False,season="summer"),("emergency","protected_temperature_unserved"))
+        call.assert_not_awaited()
+
     async def test_master_storage_failure_fails_closed(self):
         from homeassistant.exceptions import HomeAssistantError
         from custom_components.thermal_rhythm.master import Master

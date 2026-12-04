@@ -205,7 +205,8 @@ def assess(attrs,monitor,options):
     if attrs.get("hvac_decision_reason") in ("activation_outdoor_unknown","activation_room_unknown","activation_configuration_invalid"):
         return "warning",attrs["hvac_decision_reason"],options["incident_sensor_seconds"]
     details=attrs.get("equipment_health",{})
-    if any(v.get("reason")=="lockout" for v in details.values()):
+    inactive_backup=attrs.get("incident_inactive_backup") if health not in ("critical","emergency") else None
+    if any(role!=inactive_backup and v.get("reason")=="lockout" for role,v in details.items()):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0
     if health in ("critical","emergency"):
         return "critical",reason,0
