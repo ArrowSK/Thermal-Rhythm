@@ -2,6 +2,14 @@
 
 This page includes v0.4.1 implementation history and remaining requirements. Monitoring prereleases may be evaluated in Observe mode; backup actuation requires separate acceptance and verified safeguards.
 
+## Fixed heater backup under development
+
+An explicitly approved, separately installed fixed heater can be configured for automatic backup without a transfer interlock. The owner must confirm that the heater is suitable for unattended operation and that simultaneous operation with the primary is electrically acceptable. The configuration requires Pet Guard, a room sensor, automatic backup selection, a distinct heater entity and verified combined load. In a combined heating/cooling zone, cooling must report off and a fresh independent cooling-activity signal must confirm inactivity. Unknown cooling evidence blocks backup.
+
+The failed-start / fixed backup delay defaults to 15 minutes. A continuously unavailable primary starts that timer; restored availability resets it. When the delay expires, an eligible heater is requested at the protected backup target rounded to its supported grid. Reported mode and target acknowledge a request but do not prove heat delivery. When the boiler reports heating, or when it remains available for the recovery observation period and the room has reached the current heating target, the adapter requests heater shutdown and waits for reported off. Unknown inputs, manual changes, missing acknowledgement and storage failures stop control and require review.
+
+Arming a fixed heater saves permission to restore backup monitoring after a Home Assistant restart. A normal integration reload does not silently rearm it. Global pause and the zone switch revoke the saved permission. After a restart a previously requested heater is treated as owned only if its reported mode and target match the persisted request; otherwise the previous attempt remains unconfirmed and is not repeated. Restoring backup monitoring does not automatically rearm the ordinary climate controller. Room temperature is not a pipe-temperature measurement. This feature remains subject to simulated integration and installation acceptance.
+
 ## Proposed heat-pump emergency backup without a transfer interlock
 
 An opt-in same-mode heat-pump backup is under development; it is not available in the current release. The existing interlocked policy remains unchanged. This option is intended for separately installed equipment where the owner explicitly accepts that the primary heater may recover and operate at the same time; it does not claim isolation. The owner must establish that simultaneous operation and electrical load are acceptable for the actual installation. It must not bypass native protections or start a portable space heater.

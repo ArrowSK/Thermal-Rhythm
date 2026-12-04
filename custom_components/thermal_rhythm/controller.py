@@ -635,7 +635,7 @@ class ZoneController:
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
             season=season,backup_selected=backup_selected)
-        if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+        if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):

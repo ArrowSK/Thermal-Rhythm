@@ -170,6 +170,7 @@ def describe_incident(reason):
         "resolved":"The previous climate alert has cleared",
         "off_attempt_unconfirmed":"Emergency backup: an off command was attempted before heating; actual equipment state is unconfirmed",
         "heat_attempt_unconfirmed":"Emergency backup heating command was attempted; actual heating is not confirmed. Check the room temperature and equipment",
+        "inputs_unknown":"Backup cannot establish current boiler or room data; check the equipment and sensors",
         "heat_attempt_warm_air_suggested":"After the backup heating attempt the outlet sensor suggests warm air; actual equipment mode and heating remain unconfirmed",
         "previous_attempt_unconfirmed":"A previous emergency backup attempt remains unconfirmed and will not be automatically repeated",
         "emergency_external_change":"Emergency backup stopped because the reported appliance mode changed or did not settle to off; physical shutdown is unconfirmed",
@@ -186,7 +187,7 @@ def assess(attrs,monitor,options):
     reason=attrs.get("resilience_reason","normal")
     health=attrs.get("resilience_severity","normal")
     status=monitor.status
-    if reason in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","heat_attempt_warm_air_suggested","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+    if reason in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","heat_attempt_warm_air_suggested","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
         return "critical",reason,0
     if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
         return "critical",reason,0

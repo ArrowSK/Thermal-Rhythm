@@ -48,6 +48,12 @@ class FixedHeaterFailoverTests(unittest.TestCase):
         self.policy.owned = True
         self.assertEqual(self.update(1), "manual_or_external_change")
 
+    def test_unknown_primary_does_not_count_as_a_confirmed_outage(self):
+        self.assertEqual(self.update(0), "waiting_for_boiler")
+        self.assertEqual(self.update(899, available=None), "inputs_unknown")
+        self.assertEqual(self.update(900), "waiting_for_boiler")
+        self.assertEqual(self.update(1800), "start_backup")
+
     def test_new_instance_does_not_claim_a_running_heater(self):
         self.assertEqual(self.update(1000, heater_state="heat"), "heater_not_available_for_control")
         self.assertFalse(self.policy.owned)

@@ -7,6 +7,7 @@ from time import monotonic
 
 from homeassistant.helpers.storage import Store
 from homeassistant.const import UnitOfTemperature
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .resilience import FixedHeaterFailover, UnservedHeatWatch, UnverifiedHeatAttempt
@@ -245,7 +246,12 @@ class EmergencyIR:
         now=monotonic()
         boiler=self.hass.states.get(self.z.source)
         heater=self.hass.states.get(self.o["backup_heat_entity"])
-        available=boiler is not None and boiler.state not in ("unknown","unavailable")
+        if boiler is None or boiler.state in ("unknown","unavailable"):
+            available=False
+        else:
+            report=getattr(boiler,"last_reported",None) or getattr(boiler,"last_updated",None)
+            age=(dt_util.utcnow()-report).total_seconds() if report else None
+            available=True if age is not None and 0<=age<=self.o.get("activity_max_age_minutes",10)*60 else None
         heater_state=heater.state if heater is not None else "unavailable"
         target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
         plan=self.z._policy()
@@ -268,7 +274,7 @@ class EmergencyIR:
         action=self.fixed_failover.update(now,available=available,
             delay=self.o["failed_start_minutes"]*60,heater_state=heater_state,
             room_c=monitor.temperature_c,target_c=recovery_target,
-            boiler_action=boiler.attributes.get("hvac_action") if available else None,
+            boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
             recovery_delay=self.o["recovery_observation_minutes"]*60,permitted=self.permitted(monitor))
         self.status=("heat_attempt_unconfirmed" if action in ("backup_active_unconfirmed","waiting_for_recovery") else action)
         if action=="backup_stopped":
