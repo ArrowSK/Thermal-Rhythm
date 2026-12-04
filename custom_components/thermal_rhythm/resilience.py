@@ -70,6 +70,68 @@ class Health:
     since: float | None = None
 
 @dataclass
+class FixedHeaterFailover:
+    """Plan one heater transfer from current observations without device I/O.
+
+    A fresh instance starts with no ownership of the heater. The caller must
+    reconcile persisted command records before allowing a new attempt.
+    """
+    unavailable_since: float | None = None
+    recovery_since: float | None = None
+    owned: bool = False
+    start_pending: bool = False
+    stop_pending: bool = False
+
+    def update(self, now, *, available, delay, heater_state, room_c, target_c,
+               boiler_action, recovery_delay, permitted):
+        now, delay, recovery_delay = map(finite_number, (now, delay, recovery_delay))
+        room_c, target_c = map(finite_number, (room_c, target_c))
+        if (now is None or delay is None or delay < 0 or recovery_delay is None
+                or recovery_delay < 0 or type(available) is not bool
+                or room_c is None or target_c is None):
+            self.unavailable_since = self.recovery_since = None
+            return "inputs_unknown"
+        if permitted is not True:
+            self.unavailable_since = self.recovery_since = None
+            return "not_permitted"
+        if self.start_pending:
+            if heater_state == "heat":
+                self.start_pending = False
+                self.owned = True
+                return "backup_active_unconfirmed"
+            if heater_state == "off":
+                return "awaiting_start"
+            return "heater_unknown"
+        if self.stop_pending:
+            if heater_state == "off":
+                self.stop_pending = self.owned = False
+                self.unavailable_since = self.recovery_since = None
+                return "backup_stopped"
+            if heater_state == "heat":
+                return "awaiting_stop"
+            return "heater_unknown"
+        if self.owned and heater_state != "heat":
+            self.owned = False
+            return "manual_or_external_change"
+        if available:
+            self.unavailable_since = None
+            if not self.owned:
+                self.recovery_since = None
+                return "normal"
+            self.recovery_since = now if self.recovery_since is None or now < self.recovery_since else self.recovery_since
+            if boiler_action == "heating" or (room_c >= target_c and now - self.recovery_since >= recovery_delay):
+                return "stop_backup"
+            return "waiting_for_recovery"
+        self.recovery_since = None
+        if self.owned:
+            return "backup_active_unconfirmed"
+        if heater_state != "off":
+            return "heater_not_available_for_control"
+        if self.unavailable_since is None or now < self.unavailable_since:
+            self.unavailable_since = now
+        return "start_backup" if now - self.unavailable_since >= delay else "waiting_for_boiler"
+
+@dataclass
 class UnservedHeatWatch:
     """Detect sustained cold demand, without claiming the boiler has failed.
 

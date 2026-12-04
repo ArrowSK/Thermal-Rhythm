@@ -218,7 +218,7 @@ Notify-only is default. Any active backup requires approved unattended equipment
 | Hardware transfer proof (on = primary isolated/backup permitted; off = backup isolated/primary permitted) | Not selected |
 | Independent verified primary recovery and safe standby (on = verified) | Not selected |
 | Unavailable equipment fault grace (minutes) | 5 |
-| Maximum demand without activity (minutes) | 15 |
+| Failed-start / fixed backup delay (minutes) | 15 |
 | Temperature recovery / verified failback observation (minutes) | 30 |
 | Power restoration grace (minutes) | 5 |
 | Native HA equipment health notifications | On |
