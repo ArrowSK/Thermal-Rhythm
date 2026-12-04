@@ -564,3 +564,27 @@ async def test_owned_fixed_backup_reconciles_after_heater_unavailable(hass,zone)
     hass.states.async_set("climate.ac","heat",attrs)
     await emergency.evaluate(zone._monitor())
     assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
+
+@pytest.mark.parametrize(("unit","minimum","maximum","step","expected"),[
+    (UnitOfTemperature.CELSIUS,10,45,1,20),
+    (UnitOfTemperature.CELSIUS,10,45,0.5,19.5),
+    (UnitOfTemperature.FAHRENHEIT,50,113,1,68),
+])
+async def test_fixed_backup_uses_device_grid_and_home_assistant_units(hass,zone,monkeypatch,unit,minimum,maximum,step,expected):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.unit=unit
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],
+        "min_temp":minimum,"max_temp":maximum,"target_temp_step":step})
+    hass.states.async_set("climate.boiler","unavailable")
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(dict(call.data)))
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert len(sent)==1 and sent[0]["temperature"]==expected
