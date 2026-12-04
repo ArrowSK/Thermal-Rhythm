@@ -1280,8 +1280,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
         cards = [card for section in spec["views"][0]["sections"] for card in section["cards"]]
-        master = next(card for card in cards if card.get("title") == "Automatic control")
-        self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Allow automatic control"}])
+        master = next(card for card in cards if card.get("title") == "Control permissions")
+        self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Global automatic control permission"}])
         thermostat = next(card for card in cards if card["type"] == "custom:thermal-rhythm-household-card")
         self.assertEqual(thermostat["heat"], "sensor.target_renamed")
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]

@@ -157,13 +157,13 @@ class ThermalRhythmPanel extends HTMLElement{
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -172,7 +172,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v110.js";
+   const resource="/thermal_rhythm/frontend-v111.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -191,7 +191,7 @@ class ThermalRhythmPanel extends HTMLElement{
     const oldIntro="## Your home\nAdjust the temperature when you need to. Automatic control follows your schedule when active. Pause stops automatic changes, not heating or cooling itself.";
     const newIntro=generatedCards.find(c=>c.type==="markdown"&&c.content?.startsWith("## Your home\n"));
     for(const card of cards)if(card.type==="markdown"&&card.content===oldIntro&&newIntro)card.content=newIntro.content;
-    const generatedMaster=generatedCards.find(c=>c.type==="entities"&&["Automatic control","Automatic climate management"].includes(c.title));
+    const generatedMaster=generatedCards.find(c=>c.type==="entities"&&["Automatic control","Automatic climate management","Control permissions"].includes(c.title));
     for(const card of cards){
      if(card.type!=="entities"||card.title!=="Automatic climate management"||card.show_header_toggle!==false||card.entities?.length!==1)continue;
      const row=card.entities[0],fresh=generatedMaster?.entities?.[0];
@@ -384,11 +384,15 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const monitorUnavailable=["sensor_unavailable","sensor_stale","invalid_monitor_limits"].includes(temperatureInfo.monitor_status);
   const indoorDisplay=fallback?`${displayTemperature(fallbackTemperature,temperatureUnit(h))} ${temperatureUnit(h)}`:monitorUnavailable?"—":format(c.indoor);
   wrap.append(E("div",indoorDisplay,"temperature"),E("p",h.states[c.status]?.state||"Climate status unavailable","status"));
+  const status=h.states[c.status],hold=status?.attributes||{};
+  const modes={observe:["Monitoring only","Thermal Rhythm makes recommendations and sends no equipment commands."],emergency_only:["Emergency backup only","Thermal Rhythm monitors for backup conditions; it does not run the normal heating schedule."],standalone:["Direct control",hold.automatic_control?"Automatic equipment control is active.":"Automatic equipment control is not active."],compatibility:["Existing controller","Equipment is assigned to an existing controller; check its availability."]};
+  const selectedMode=modes[hold.control_mode];
+  wrap.append(E("p",selectedMode?"Mode: "+selectedMode[0]:"Mode: unavailable","mode"));
+  if(selectedMode)wrap.append(E("p",selectedMode[1],"muted"));
   const master=c.master&&h.states[c.master];
   if(c.master){const permission=master?.state==="on"?"Automatic control permitted":master?.state==="off"?"Automatic control paused":"Automatic control permission unknown";wrap.append(E("p",permission,"muted"))}
   if(fallback)wrap.append(E("p","Using the backup room temperature sensor because the primary sensor is unavailable or stale.","muted"));
   else if(monitorUnavailable)wrap.append(E("p","Room temperature is unavailable or too old to use.","muted"));
-  const status=h.states[c.status],hold=status?.attributes||{};
   if(hold.backup_wait_seconds!=null&&Number.isFinite(Number(hold.backup_wait_seconds)))wrap.append(E("p","Backup delay: about "+Math.ceil(Number(hold.backup_wait_seconds)/60)+" min remaining.","muted"));
   if(temperatureInfo.pet_guard===true){
    const low=Number(temperatureInfo.protected_min_c),high=Number(temperatureInfo.protected_max_c),unit=temperatureUnit(h);

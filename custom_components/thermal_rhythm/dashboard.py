@@ -20,8 +20,8 @@ def dashboard_spec(hass, *, legacy=False):
             f"[Climate settings](/{DASHBOARD_PATH}/configuration) · "
             f"[Appliance controls](/{DASHBOARD_PATH}/equipment)"
         )},
-        {"type": "entities", "title": "Automatic climate management" if legacy else "Automatic control", "show_header_toggle": False,
-         "entities": [{"entity": master, "name": "Allow automatic control"}]},
+        {"type": "entities", "title": "Automatic climate management" if legacy else "Control permissions", "show_header_toggle": False,
+         "entities": [{"entity": master, "name": "Allow automatic control" if legacy else "Global automatic control permission"}]},
     ]
     health=[]
     history=[]
@@ -50,7 +50,7 @@ def dashboard_spec(hass, *, legacy=False):
             "cool":cool,"master":master,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
-        controls = [(control, "Automatic control for this room"), (resume, "Resume schedule")]
+        controls = [(control, "Allow backup heating" if not legacy and z.options.get("control_mode")=="emergency_only" else "Automatic control for this room"), (resume, "Resume schedule")]
         if legacy:
             controls[:0] = [(status, "Climate status"), (indoor, "Room temperature"),
                             (target, "Scheduled / effective target"), (cool, "Cooling target")]
