@@ -108,7 +108,7 @@ def _options_schema(values,hass=None):
     for key,low,high in (("away_offset_c",0,10),("responsive_offset_c",0,5),("responsive_threshold_c",0.1,10),("proximity_distance_km",0.1,100)):
         fields[vol.Required(key,default=values[key])]=vol.All(vol.Coerce(float),vol.Range(min=low,max=high))
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
-    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","resilience_notifications"):
+    for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","emergency_fixed_heater","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
     fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
         {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
@@ -158,7 +158,13 @@ def _options_schema(values,hass=None):
     for key, low, high in (("rise_minutes", 0, 360), ("fall_minutes", 0, 360), ("sensor_max_age_minutes", 1, 1440), ("outdoor_max_age_minutes", 1, 1440), ("window_period_minutes", 3, 30), ("window_max_minutes", 5, 120), ("changeover_minutes", 1, 120), ("compressor_off_minutes", 3, 120), ("compressor_run_minutes", 1, 120), ("activity_max_age_minutes", 1, 120), ("shutdown_timeout_minutes", 2, 120), ("fault_grace_minutes", 1, 120), ("failed_start_minutes", 2, 120), ("recovery_observation_minutes", 5, 120), ("restoration_grace_minutes", 1, 120)):
         fields[vol.Required(key, default=values[key])] = vol.All(vol.Coerce(int), vol.Range(min=low,max=high))
     for key, domains in (("fan_secondary_sensor", ["sensor"]), ("compatibility_automation_entity", ["automation"]), ("valve_entity", ["number"]), ("maintenance_button_entity", ["button"]), ("calibration_entity", ["number"]), ("force_max_entity", ["binary_sensor","input_boolean","switch"]), ("comfort_fallback_entity", ["input_number","number","sensor"]), ("eco_fallback_entity", ["input_number","number","sensor"]), ("custom_enable_entity", ["binary_sensor","input_boolean","switch"]), ("compatibility_target_entity", ["input_number"]), ("comfort_temperature_entity", ["input_number","number","sensor"]), ("eco_temperature_entity", ["input_number","number","sensor"]), ("party_temperature_entity", ["input_number","number","sensor"]), ("window_temperature_entity", ["input_number","number","sensor"]), ("guest_entity", ["input_boolean","binary_sensor","timer","switch"]), ("schedule_selector_entity", ["input_boolean","binary_sensor","input_text","input_select","sensor","input_number"]), ("room_presence_schedule", ["schedule"]), ("proximity_distance_entity", ["sensor"]), ("proximity_direction_entity", ["sensor"]), ("proximity_second_distance_entity", ["sensor"]), ("proximity_second_direction_entity", ["sensor"]), ("backup_heat_entity", ["climate"]), ("backup_cool_entity", ["climate"]), ("backup_heat_activity_entity", ["binary_sensor"]), ("backup_cool_activity_entity", ["binary_sensor"]), ("heat_fault_entity", ["binary_sensor"]), ("cool_fault_entity", ["binary_sensor"]), ("backup_heat_fault_entity", ["binary_sensor"]), ("backup_cool_fault_entity", ["binary_sensor"]), ("mains_power_entity", ["binary_sensor"]), ("backup_transfer_entity", ["binary_sensor"]), ("primary_recovery_entity", ["binary_sensor"]), ("heat_activity_entity", ["binary_sensor"]), ("cool_activity_entity", ["binary_sensor"]), ("profile_device", ["climate"]), ("profile_script", ["script"]), ("wake_entity", ["input_datetime"]), ("bed_entity", ["input_datetime"]), ("room_temperature_entity", ["sensor"]), ("outdoor_temperature_entity", ["sensor"]), ("cooling_peer_entity", ["climate"]), ("schedule_entity", ["schedule"]), ("season_entity", ["input_boolean", "binary_sensor", "switch"]), ("hold_entity", ["input_boolean", "binary_sensor", "switch"])):
-        fields[vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)] = _entities(domains)
+        # A suggested value is displayed but not reinserted by validation when
+        # the user clears the comfort helper to use the saved schedule curve.
+        if key=="comfort_temperature_entity" and values.get(key):
+            marker=vol.Optional(key,description={"suggested_value":values[key]})
+        else:
+            marker=vol.Optional(key, default=values[key]) if values.get(key) else vol.Optional(key)
+        fields[marker] = _entities(domains)
     return vol.Schema(fields)
 
 SETTINGS_GROUPS = {
@@ -311,6 +317,7 @@ SETTINGS_GROUPS = {
         "parallel_heat_pump",
         "parallel_load_verified",
         "emergency_ir_unverified",
+        "emergency_fixed_heater",
         "backup_heat_activity_entity",
         "backup_cool_activity_entity",
         "heat_fault_entity",
@@ -800,7 +807,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 if user_input["control_mode"]=="emergency_only" and (not user_input.get("backup_heat_entity")
                         or user_input["backup_heat_entity"]==candidate.get("climate_entity")
                         or user_input.get("backup_cool_entity") or not user_input["parallel_load_verified"]
-                        or not any("heat" in rs for rs in primary.values()) or not user_input["emergency_ir_unverified"]
+                        or not any("heat" in rs for rs in primary.values()) or not (user_input["emergency_ir_unverified"] or user_input["emergency_fixed_heater"])
                         or not user_input["backup_heat_approved"] or not user_input["pet_guard"]
                         or not user_input.get("room_temperature_entity") or user_input["failover_policy"]!="automatic"):
                     errors["control_mode"]="emergency_setup_required"

@@ -293,8 +293,9 @@
           "activation_weather_fallback": "If outdoor data is missing, use indoor demand in an explicit season",
           "primary_step_c": "Primary thermostat temperature step (°C)",
           "parallel_heat_pump": "Use the same air conditioner for cooling and emergency heating",
-          "parallel_load_verified": "I verified the boiler and heat pump can safely operate together on this electrical installation",
-          "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode"
+          "parallel_load_verified": "I verified the boiler and backup heater can safely operate together on this electrical installation",
+          "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode",
+          "emergency_fixed_heater": "Use a fixed heat-only backup with reported state"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -505,8 +506,9 @@
           "temperature_notifications": "Enable the optional temperature notification feature for selected destinations.",
           "thermal_window_detection": "Optionally infer a window-open condition from temperature changes and the configured sensor criteria.",
           "parallel_heat_pump": "Requires independent cooling and backup-heating activity feedback, mains feedback and exclusive control of the air conditioner. Infrared assumed state is not physical feedback.",
-          "parallel_load_verified": "A recovered boiler may run at the same time as the heat pump. Verify equipment suitability and circuit capacity.",
-          "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts."
+          "parallel_load_verified": "A recovered boiler may run at the same time as the backup heater. Verify equipment suitability and circuit capacity.",
+          "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts.",
+          "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load."
         }
       },
       "import_ahc": {
@@ -852,8 +854,9 @@
           "restoration_grace_minutes": "Power restoration grace (minutes)",
           "resilience_notifications": "Native HA equipment health notifications",
           "parallel_heat_pump": "Use the same air conditioner for cooling and emergency heating",
-          "parallel_load_verified": "I verified the boiler and heat pump can safely operate together on this electrical installation",
-          "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode"
+          "parallel_load_verified": "I verified the boiler and backup heater can safely operate together on this electrical installation",
+          "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode",
+          "emergency_fixed_heater": "Use a fixed heat-only backup with reported state"
         },
         "data_description": {
           "backup_heat_approved": "Needed only for automatic or approved backup heating. Confirm that the fixed or manufacturer-approved equipment is suitable for unattended use. Do not select for portable heaters.",
@@ -881,8 +884,9 @@
           "recovery_observation_minutes": "Observation time used by the configured primary-equipment recovery policy.",
           "restoration_grace_minutes": "Grace period used when normal equipment operation is restored.",
           "parallel_heat_pump": "Requires independent cooling and backup-heating activity feedback, mains feedback and exclusive control of the air conditioner. Infrared assumed state is not physical feedback.",
-          "parallel_load_verified": "A recovered boiler may run at the same time as the heat pump. Verify equipment suitability and circuit capacity.",
-          "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts."
+          "parallel_load_verified": "A recovered boiler may run at the same time as the backup heater. Verify equipment suitability and circuit capacity.",
+          "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts.",
+          "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load."
         }
       },
       "circulation": {
@@ -1170,7 +1174,7 @@
       "primary_confirmation_required": "Confirm the change before continuing.",
       "primary_import_snapshot": "A saved import rollback snapshot is tied to this zone. To preserve it, add a separate zone for the new device.",
       "primary_in_use": "This device is already used by this zone or another Thermal Rhythm zone.",
-      "emergency_setup_required": "Emergency-only mode requires the configured parallel heat pump, room sensor, Pet Guard, automatic policy, unattended equipment and electrical confirmations, and acceptance of unconfirmed IR operation."
+      "emergency_setup_required": "Emergency-only mode requires a backup heater, room sensor, Pet Guard, automatic policy, unattended equipment and electrical confirmations, and either a fixed heat-only reported-state profile or acceptance of unconfirmed IR operation."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

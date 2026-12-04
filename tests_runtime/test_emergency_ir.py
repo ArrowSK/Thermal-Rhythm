@@ -25,6 +25,70 @@ def zone(hass):
         dispatch_permitted=True,_monitor=lambda:monitor,monitor_source="sensor.room",
         monitor_report=1000,unit=UnitOfTemperature.CELSIUS)
 
+async def test_fixed_heater_attempt_persists_then_starts_without_compressor_off(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
+    events=[]
+    async def save(data): events.append(("save",dict(data)))
+    async def heat(call): events.append(("heat",dict(call.data)))
+    hass.services.async_register("climate","set_temperature",heat)
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=save)
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert [item[0] for item in events]==["save","heat"]
+    assert events[0][1]["attempted"] is True
+    assert events[1][1]["temperature"]==20
+    assert emergency.status=="heat_attempt_unconfirmed"
+    clock[0]=901
+    await emergency.evaluate(zone._monitor())
+    assert len(events)==2
+
+async def test_fixed_heater_profile_rejects_assumed_or_reversible_state(hass,zone):
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=True)
+    emergency=EmergencyIR(zone)
+    emergency.storage_ok=True
+    for attrs in ({"hvac_modes":["off","heat"],"assumed_state":True},
+                  {"hvac_modes":["off","heat","cool"]},{}):
+        hass.states.async_set("climate.ac","off",attrs)
+        assert not emergency.arm()
+
+async def test_fixed_heater_does_not_override_an_already_running_device(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","heat",{"hvac_modes":["off","heat"],"temperature":24,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="emergency_external_change"
+    emergency.store.async_save.assert_not_awaited()
+
+async def test_fixed_heater_storage_failure_never_dispatches(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(call))
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock(side_effect=OSError("disk")))
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="storage_unavailable" and not sent
+
 
 async def test_ir_attempt_is_persisted_before_each_command_and_never_blindly_retried(hass,zone,monkeypatch):
     clock=[0]

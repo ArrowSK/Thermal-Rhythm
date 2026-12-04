@@ -1,7 +1,7 @@
 """Server-side daily curve preview and strictly bounded editor inputs."""
 from datetime import datetime,time,timedelta,timezone
 from .engine import finite_number
-from .rhythm import smooth_target
+from .rhythm import smooth_target, shifted_wake_point
 from .heating import in_period
 from .advanced import parse_adjustments, adjusted_temperatures, smooth_weekly_temperatures
 
@@ -103,6 +103,17 @@ def preview_curve(options,patch,day, wake_override=None, timezone_info=None, str
     if wake_override is not None:
         anchors.append(wake_override.clock.isoformat())
     anchor_minutes={t.hour*60+t.minute+t.second/60 for t in map(time.fromisoformat,anchors)}
+    shifted_points=[]
+    if wake_override is not None:
+        wake=time.fromisoformat(curve["wake_time"])
+        for offset in (-1,0,1):
+            source_day=day+timedelta(days=offset)
+            for point in curve["curve_points"]:
+                original=time.fromisoformat(point["time"])
+                shifted=shifted_wake_point(source_day,original,wake,wake_override)
+                if shifted.date()==day and shifted!=datetime.combine(source_day,original):
+                    anchor_minutes.add(shifted.hour*60+shifted.minute+shifted.second/60)
+                    shifted_points.append({"from":original.isoformat(),"to":shifted.time().isoformat()})
     if timezone_info is not None:
         for anchor in map(time.fromisoformat,anchors):
             local=datetime.combine(day,anchor,tzinfo=timezone_info)
@@ -135,6 +146,8 @@ def preview_curve(options,patch,day, wake_override=None, timezone_info=None, str
         points.append({"minute":minute,"heat":round(heat,3) if heat is not None and mode!="cooling" else None,
             "cool":round(cool,3) if cool is not None and mode!="heating" else None})
     result={"settings":curve,"points":points,"warnings":warnings}
+    if shifted_points:
+        result["alarm_shifted_points"]=shifted_points
     if timezone_info is not None:
         start=datetime.combine(day,time(),tzinfo=timezone_info).astimezone(timezone.utc)
         end=datetime.combine(day+timedelta(days=1),time(),tzinfo=timezone_info).astimezone(timezone.utc)

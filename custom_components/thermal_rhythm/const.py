@@ -83,6 +83,7 @@ DEFAULTS = {
     "parallel_heat_pump": False,
     "parallel_load_verified": False,
     "emergency_ir_unverified": False,
+    "emergency_fixed_heater": False,
     "fault_grace_minutes": 5,
     "failed_start_minutes": 15,
     "recovery_observation_minutes": 30,

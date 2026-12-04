@@ -92,6 +92,9 @@ def curve(hass,connection,msg):
                     # overnight transition into it; do not infer equality from
                     # the chart's sampled points.
                     result["alarm_description"]+=". No change to the usual schedule on this date."
+                elif adjusted.get("alarm_shifted_points"):
+                    result["alarm_shifted_points"]=adjusted["alarm_shifted_points"]
+                    result["alarm_description"]+=". Nearby schedule points move with the alarm: "+", ".join(p["from"][:5]+" → "+p["to"][:5] for p in adjusted["alarm_shifted_points"])+"."
             except (TypeError,ValueError,OverflowError):
                 result["alarm_description"]="Alarm unavailable or invalid; usual schedule shown."
 
