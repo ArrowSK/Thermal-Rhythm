@@ -732,6 +732,8 @@ async def test_seasonal_monitoring_curve_allows_clearing_comfort_helper(hass:Hom
     hass.states.async_set("sensor.outdoor","2",{"device_class":"temperature","unit_of_measurement":"°C"})
     e=entry(hass)
     points=[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}]
+    # Older entries can retain the original selector in entry.data.
+    hass.config_entries.async_update_entry(e,data={**e.data,"comfort_temperature_entity":"input_number.legacy_comfort"})
     hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
         "additional_cooling_entities":["climate.ac"],"room_temperature_entity":"sensor.room",
         "outdoor_temperature_entity":"sensor.outdoor","reference_temperature_c":23,"sleep_temperature_c":21,
@@ -747,8 +749,12 @@ async def test_seasonal_monitoring_curve_allows_clearing_comfort_helper(hass:Hom
     assert result["type"]=="create_entry",result
     await hass.async_block_till_done()
     assert not e.options.get("comfort_temperature_entity")
+    assert e.options["comfort_temperature_entity"] is None
     assert e.options["curve_points"]==points and e.options["reference_temperature_c"]==23
     assert e.options["control_mode"]=="observe" and not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.options["comfort_temperature_entity"] is None
     assert await hass.config_entries.async_unload(e.entry_id)
 
 async def test_curve_and_other_settings_survive_options_update_and_reload(hass:HomeAssistant):

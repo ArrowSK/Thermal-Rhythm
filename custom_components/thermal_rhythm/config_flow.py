@@ -671,6 +671,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             if section:
                 user_input=_merge_section(values,section,user_input)
+                # Legacy entries may store the helper in data instead of options.
+                # An explicit null prevents the old value from returning on reload.
+                if section == "advanced" and "comfort_temperature_entity" not in user_input:
+                    user_input["comfort_temperature_entity"] = None
             try:
                 user_input["weekly_adjustments"]=parse_adjustments(user_input.pop("weekly_adjustments_text","[]"))
             except (ValueError,TypeError,KeyError,OverflowError):
