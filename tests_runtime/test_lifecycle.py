@@ -385,7 +385,11 @@ async def test_two_person_proximity_remains_independent_in_home_assistant(hass:H
     assert inputs.evaluate(600,())[0] is True
     hass.states.async_set("sensor.second_direction","away_from")
     assert inputs.evaluate(601,())[0] is True
-    assert inputs.evaluate(1201,())[0] is False
+    result=inputs.evaluate(1201,())[0]
+    assert result is False, (inputs.towards, inputs.room, inputs.proximity, inputs.presence,
+                             inputs.o["proximity_off_seconds"],
+                             hass.states.get("sensor.first_direction"),
+                             hass.states.get("sensor.second_direction"))
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
