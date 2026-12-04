@@ -58,6 +58,37 @@ async def test_fixed_heater_profile_rejects_assumed_or_reversible_state(hass,zon
         hass.states.async_set("climate.ac","off",attrs)
         assert not emergency.arm()
 
+async def test_fixed_heater_does_not_override_an_already_running_device(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","heat",{"hvac_modes":["off","heat"],"temperature":24,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="emergency_external_change"
+    emergency.store.async_save.assert_not_awaited()
+
+async def test_fixed_heater_storage_failure_never_dispatches(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(call))
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock(side_effect=OSError("disk")))
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and emergency.status=="storage_unavailable" and not sent
+
 
 async def test_ir_attempt_is_persisted_before_each_command_and_never_blindly_retried(hass,zone,monkeypatch):
     clock=[0]
