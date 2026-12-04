@@ -368,6 +368,7 @@ class ZoneController:
     @callback
     def pause_master(self):
         self.active_guard.stop("master_paused")
+        self.emergency.stop("master_paused")
         self.trv.stop()
         self.circulation.stop()
         if self.coordinator:
@@ -419,6 +420,9 @@ class ZoneController:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or self.task is not None and not self.task.done():
                 return False
             result=self.coordinator.arm(plan,self._monitor())
+            if result and self.coordinator.failover.fixed_heater_parallel and not self.emergency.arm():
+                self.coordinator.machine.stop("backup_not_armed")
+                result=False
             if result:
                 self.manual.reconcile_arm(state)
             self.request()
@@ -446,6 +450,7 @@ class ZoneController:
     @callback
     def disarm(self):
         self.active_guard.stop()
+        self.emergency.stop()
         self.trv.stop()
         if self.coordinator:
             self.coordinator.failover.authorization.clear()
@@ -484,10 +489,12 @@ class ZoneController:
     async def _evaluate(self):
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
+            self.emergency.stop("master_paused")
             self.trv.stop()
             self.circulation.stop()
         if not self.configuration_current:
             self.active_guard.stop("configuration_changed")
+            self.emergency.stop("configuration_changed")
             self.trv.stop()
             self.circulation.stop()
             if self.coordinator:
@@ -613,11 +620,16 @@ class ZoneController:
             await self.emergency.evaluate(self.monitor)
             self.attrs.update(armed=self.emergency.armed,control_status=self.emergency.status,
                 emergency_backup_status=self.emergency.status)
+        elif self.coordinator and self.coordinator.failover.fixed_heater_parallel:
+            if not self.coordinator.machine.armed:
+                self.emergency.stop("primary_control_disarmed")
+            await self.emergency.evaluate(self.monitor)
+            self.attrs["emergency_backup_status"]=self.emergency.status
         season=self.coordinator._season()[0] if self.coordinator else "unknown"
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
             season=season,backup_selected=backup_selected)
-        if self.options["control_mode"]=="emergency_only" and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+        if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):

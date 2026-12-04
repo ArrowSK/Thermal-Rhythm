@@ -79,7 +79,13 @@ class EmergencyIR:
         cooling_safe=True
         if fixed and scope and any("cool" in roles for roles in getattr(scope,"primary_roles",{}).values()):
             cooling_safe=self.z.health.value("cool_activity_entity",monotonic()) is False
-        return bool(self.o.get("control_mode")=="emergency_only" and backup_profile_ok
+            cooling_safe=cooling_safe and all(
+                (current:=self.hass.states.get(entity)) is not None and current.state=="off"
+                and current.attributes.get("hvac_action") not in ("cooling","drying")
+                for entity,roles in scope.primary_roles.items() if "cool" in roles)
+        permitted_mode=(self.o.get("control_mode")=="emergency_only" or
+            self.o.get("control_mode")=="standalone" and fixed)
+        return bool(permitted_mode and backup_profile_ok
             and self.o.get("parallel_load_verified") and self.o.get("backup_heat_approved")
             and self.o.get("pet_guard") and self.o.get("room_temperature_entity")
             and self.o.get("failover_policy")=="automatic" and entity and scope

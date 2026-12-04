@@ -83,3 +83,16 @@ def test_backup_stops_being_eligible_if_cooling_feedback_is_lost(parallel_scope)
     assert fail.backup_safe(100)
     fail.health.value=lambda key,now:None
     assert not fail.backup_safe(101)
+
+
+def test_fixed_heater_has_a_separate_explicitly_authorized_path(parallel_scope):
+    fail=parallel_scope
+    fail.o.update(control_mode="standalone",emergency_fixed_heater=True,
+                  backup_heat_entity="climate.panel",parallel_heat_pump=False)
+    fail.health.backups={"climate.panel":frozenset(("heat",))}
+    assert fail.fixed_heater_parallel
+    assert not fail.configured
+    assert fail.primary_ready(100)
+    fail.o["parallel_load_verified"]=False
+    assert not fail.fixed_heater_parallel
+    assert fail.configured

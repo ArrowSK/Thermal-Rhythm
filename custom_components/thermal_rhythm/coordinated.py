@@ -505,6 +505,15 @@ class CoordinatedScope:
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("power_interrupted_command")
             self.machine.quiet_since=None
+        elif fail.fixed_heater_parallel and any(
+                v.reason=="unavailable" for k,v in health.status.items() if k=="primary_heat"):
+            # Keep the ordinary controller quiet while the independent fixed
+            # heater adapter times an outage. A command in flight is ambiguous.
+            suspended=True
+            fail.phase="suspect"
+            self.machine.quiet_since=None
+            if self.machine.pending or self.profile_pending:
+                self.machine.stop("fault_during_pending_command")
         elif fail.configured and any(v.state=="suspect" and v.reason=="unavailable" for k,v in health.status.items() if k.startswith("primary_")):
             # Preserve a previously granted session during the failure-detection
             # grace period, but never dispatch or retry while state is unknown.
@@ -554,6 +563,11 @@ class CoordinatedScope:
         if not suspended and fail.phase=="normal":
             self._accept_manual(plan,monitor,now)
         advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor)
+        if (fail.fixed_heater_parallel and self.zone.emergency.armed
+                and (self.zone.emergency.fixed_failover.owned or self.zone.emergency.fixed_failover.start_pending
+                     or self.zone.emergency.fixed_failover.stop_pending)
+                and advice.mode=="cool"):
+            suspended=True
         if fail.selected and fail.recovery_latched:
             from .environment import HVACAdvice
             advice=HVACAdvice("idle","verified_primary_recovery")

@@ -815,6 +815,14 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 roles=set().union(*primary.values())
                 backup_roles=set().union(*backup.values()) if backup else set()
                 parallel=user_input["parallel_heat_pump"] and user_input["parallel_load_verified"]
+                fixed_parallel=(user_input["control_mode"]=="standalone" and user_input["emergency_fixed_heater"]
+                    and user_input["parallel_load_verified"] and user_input["backup_heat_approved"]
+                    and user_input["pet_guard"] and user_input["failover_policy"]=="automatic"
+                    and user_input.get("backup_heat_entity") not in primary
+                    and user_input.get("backup_heat_entity") in backup
+                    and not user_input.get("backup_cool_entity"))
+                if user_input["control_mode"]=="standalone" and user_input["emergency_fixed_heater"] and not fixed_parallel:
+                    errors["emergency_fixed_heater"]="emergency_setup_required"
                 if user_input["parallel_heat_pump"] and (not parallel or user_input.get("backup_cool_entity")
                         or primary.get(user_input.get("backup_heat_entity"))!=frozenset(("cool",))
                         or not any("heat" in rs for entity,rs in primary.items() if entity!=user_input.get("backup_heat_entity"))):
@@ -831,7 +839,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     errors["control_mode"]="emergency_setup_required"
                 if user_input["failover_policy"]!="notify" and not backup:
                     errors["failover_policy"]="backup_required"
-                if backup and user_input["control_mode"]=="standalone":
+                if backup and user_input["control_mode"]=="standalone" and not fixed_parallel:
                     keys=["mains_power_entity"] + ([] if parallel else ["backup_transfer_entity"])
                     keys += [r+"_activity_entity" for r in roles]
                     keys += ["backup_"+r+"_activity_entity" for r in backup_roles]

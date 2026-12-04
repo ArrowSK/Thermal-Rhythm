@@ -86,6 +86,51 @@ async def test_fixed_backup_follows_boiler_outage_and_heating_recovery(hass,zone
     assert emergency.status=="backup_stopped"
     assert emergency.attempt.attempt_recorded is False
 
+async def test_fixed_backup_outage_timer_resets_when_boiler_returns(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("climate.boiler","unavailable")
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(call))
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=899
+    hass.states.async_set("climate.boiler","heat",{"hvac_action":"idle"})
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    hass.states.async_set("climate.boiler","unavailable")
+    await emergency.evaluate(zone._monitor())
+    clock[0]=1799
+    await emergency.evaluate(zone._monitor())
+    assert not sent
+    clock[0]=1800
+    await emergency.evaluate(zone._monitor())
+    assert len(sent)==1
+
+async def test_fixed_backup_rechecks_boiler_after_persisting_attempt(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("climate.boiler","unavailable")
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(call))
+    async def restore_boiler(data):
+        hass.states.async_set("climate.boiler","heat",{"hvac_action":"idle"})
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=restore_boiler)
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not sent and not emergency.attempt.attempt_recorded
+
 async def test_fixed_heater_profile_rejects_assumed_or_reversible_state(hass,zone):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=True)
     emergency=EmergencyIR(zone)
