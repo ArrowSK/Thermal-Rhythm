@@ -86,6 +86,7 @@ DEFAULTS = {
     "emergency_fixed_heater": False,
     "fault_grace_minutes": 5,
     "failed_start_minutes": 15,
+    "fixed_backup_delay_minutes": 15,
     "recovery_observation_minutes": 30,
     "restoration_grace_minutes": 5,
     "resilience_notifications": True,

@@ -14,7 +14,7 @@ def zone(hass):
         "parallel_load_verified":True,"backup_heat_approved":True,"pet_guard":True,
         "room_temperature_entity":"sensor.room","failover_policy":"automatic",
         "backup_heat_entity":"climate.ac","backup_heat_target_c":19.5,
-        "failed_start_minutes":15,"compressor_off_minutes":5,"shutdown_timeout_minutes":15,"recovery_observation_minutes":30,
+        "failed_start_minutes":15,"fixed_backup_delay_minutes":15,"compressor_off_minutes":5,"shutdown_timeout_minutes":15,"recovery_observation_minutes":30,
         "protected_min_c":19.5,"protected_max_c":27}
     hass.states.async_set("climate.ac","off",{"min_temp":16,"max_temp":30,"target_temp_step":1})
     monitor=SimpleNamespace(temperature_c=18.0,status="too_cold")
@@ -29,7 +29,7 @@ def zone(hass):
 async def test_fixed_heater_attempt_persists_then_starts_without_compressor_off(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
-    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False,fixed_backup_delay_minutes=2)
     hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
     events=[]
     async def save(data): events.append(("save",dict(data)))
@@ -40,7 +40,10 @@ async def test_fixed_heater_attempt_persists_then_starts_without_compressor_off(
     await emergency.load()
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
-    clock[0]=900
+    clock[0]=119
+    await emergency.evaluate(zone._monitor())
+    assert not events
+    clock[0]=120
     await emergency.evaluate(zone._monitor())
     assert [item[0] for item in events]==["save","heat"]
     assert events[0][1]["attempted"] is True

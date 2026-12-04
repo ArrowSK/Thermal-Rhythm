@@ -163,7 +163,7 @@ class EmergencyIR:
         started=self.fixed_failover.unavailable_since
         if self.status!="waiting_for_boiler" or started is None:
             return None
-        return max(0,round(self.o["failed_start_minutes"]*60-(monotonic()-started)))
+        return max(0,round(self.o["fixed_backup_delay_minutes"]*60-(monotonic()-started)))
 
     async def evaluate(self,monitor):
         if not self.armed:
@@ -295,7 +295,7 @@ class EmergencyIR:
                 self.stop("emergency_external_change")
                 return
         action=self.fixed_failover.update(now,available=available,
-            delay=self.o["failed_start_minutes"]*60,heater_state=heater_state,
+            delay=self.o["fixed_backup_delay_minutes"]*60,heater_state=heater_state,
             room_c=monitor.temperature_c,target_c=recovery_target,
             boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
             recovery_delay=self.o["recovery_observation_minutes"]*60,permitted=self.permitted(monitor))
