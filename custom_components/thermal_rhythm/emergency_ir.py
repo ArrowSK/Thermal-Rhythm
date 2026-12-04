@@ -182,6 +182,13 @@ class EmergencyIR:
         if not self.armed:
             return
         heater_managed=(self.o.get("emergency_fixed_heater") and (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending))
+        heater=self.hass.states.get(self.o.get("backup_heat_entity")) if heater_managed else None
+        if (heater_managed and (heater is None or heater.state in ("unknown","unavailable"))
+                and self.storage_ok and self.z.dispatch_permitted):
+            # Loss of communication is not evidence that the heater was
+            # manually changed or switched off. Reconcile when it returns.
+            self.status="emergency_conditions_unavailable"
+            return
         if (heater_managed and monitor.temperature_c is None and self.storage_ok
                 and self.z.dispatch_permitted and self.eligible(require_cooling=False)):
             # Keep ownership while a room reading is missing, but send no

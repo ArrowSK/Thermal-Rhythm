@@ -545,3 +545,22 @@ async def test_owned_fixed_backup_retains_ownership_during_room_sensor_outage(ha
     zone._monitor().temperature_c=18
     await emergency.evaluate(zone._monitor())
     assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
+
+async def test_owned_fixed_backup_reconciles_after_heater_unavailable(hass,zone):
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    attrs={"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
+    hass.states.async_set("climate.ac","heat",attrs)
+    hass.states.async_set("climate.boiler","heat",{"hvac_action":"heating"})
+    sent=[]
+    hass.services.async_register("climate","set_hvac_mode",lambda call:sent.append(dict(call.data)))
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value={"attempted":True,
+        "resume_authorized":True,"fixed_entity":"climate.ac","fixed_target":20}),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm() and emergency.fixed_failover.owned
+    hass.states.async_set("climate.ac","unavailable")
+    await emergency.evaluate(zone._monitor())
+    assert emergency.armed and emergency.fixed_failover.owned and not sent
+    hass.states.async_set("climate.ac","heat",attrs)
+    await emergency.evaluate(zone._monitor())
+    assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
