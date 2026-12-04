@@ -78,11 +78,15 @@ def curve(hass,connection,msg):
             try:
                 alarm=parse_anchor(z._state(alarm_entity))
                 adjusted=preview_curve(z.options,msg.get("patch",{}),day,alarm,timezone_info=local_now.tzinfo)
+                strict=preview_curve(z.options,msg.get("patch",{}),day,alarm,timezone_info=local_now.tzinfo,strict_dated_overrides=True)
                 result["alarm_points"]=adjusted["points"]
                 result["alarm_description"]=("Alarm helper: " + (alarm.day.isoformat()+" " if alarm.day else "daily ") + alarm.clock.strftime("%H:%M"))
                 mode=z.options["equipment_mode"]
-                if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"] if not point.get("skipped")):
-                    result["alarm_description"]+=". Alarm-adjusted curve unavailable: check for overlapping schedule points."
+                if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in strict["points"] if not point.get("skipped")):
+                    if any((mode!="cooling" and point["heat"] is None) or (mode!="heating" and point["cool"] is None) for point in adjusted["points"] if not point.get("skipped")):
+                        result["alarm_description"]+=". Alarm-adjusted curve unavailable: check for overlapping schedule points."
+                    else:
+                        result["alarm_description"]+=". The alarm conflicts with a schedule point; the usual schedule is used until the conflict is resolved."
                 elif alarm.day is not None and abs((alarm.day-day).days)>1:
                     # A dated anchor farther away cannot affect this day or an
                     # overnight transition into it; do not infer equality from

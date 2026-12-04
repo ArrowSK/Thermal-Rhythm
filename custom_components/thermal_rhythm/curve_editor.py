@@ -93,7 +93,7 @@ def validate_curve(options,patch,preview_warnings=None):
                     preview_warnings.append(message)
     return result
 
-def preview_curve(options,patch,day, wake_override=None, timezone_info=None):
+def preview_curve(options,patch,day, wake_override=None, timezone_info=None, strict_dated_overrides=False):
     warnings=[]
     curve=validate_curve(options,patch,preview_warnings=warnings)
     points=[]
@@ -123,8 +123,8 @@ def preview_curve(options,patch,day, wake_override=None, timezone_info=None):
         cool=curve["cool_comfort_c"]
         if curve["rhythm_enabled"]:
             args=(time.fromisoformat(curve["wake_time"]),time.fromisoformat(curve["bed_time"]),curve["rise_minutes"],curve["fall_minutes"],wake_override)
-            heat=smooth_target(stamp,heat,curve["sleep_temperature_c"],*args,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"])
-            cool=smooth_target(stamp,cool,curve["cool_sleep_c"],*args,cooling=True,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"])
+            heat=smooth_target(stamp,heat,curve["sleep_temperature_c"],*args,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"],strict_dated_overrides=strict_dated_overrides)
+            cool=smooth_target(stamp,cool,curve["cool_sleep_c"],*args,cooling=True,extra_points=curve["curve_points"],continuous_curve=curve["continuous_curve"],strict_dated_overrides=strict_dated_overrides)
         elif options["daily_schedule"]:
             if not in_period(stamp.time(),time.fromisoformat(options["comfort_start"]),time.fromisoformat(options["comfort_end"])):
                 heat,cool=eco,curve["cool_eco_c"]

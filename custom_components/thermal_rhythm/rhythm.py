@@ -32,7 +32,8 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                   bed: time, rise_minutes: int, fall_minutes: int,
                   wake_override: Anchor | None = None,
                   bed_override: Anchor | None = None, *, cooling: bool = False,
-                  extra_points=(), continuous_curve=False) -> float | None:
+                  extra_points=(), continuous_curve=False,
+                  strict_dated_overrides=False) -> float | None:
     """Reach comfort at wake and sleep at bedtime, using smoothstep ramps.
 
     Calendar anchors use local time; interpolation follows elapsed time across DST.
@@ -80,11 +81,22 @@ def smooth_target(now: datetime, comfort: float, sleep: float, wake: time,
                       for clock, value, duration in extras)
     events.sort(key=lambda event: event[0])
     anchors = [event for event in events if event[1] != "extra"]
-    if any(prev[1] == nxt[1] or nxt[0] <= prev[0] for prev, nxt in zip(anchors, anchors[1:])):
+    if (any(prev[1] == nxt[1] or nxt[0] <= prev[0] for prev, nxt in zip(anchors, anchors[1:]))
+            or any(nxt[0] <= prev[0] for prev, nxt in zip(events, events[1:]))):
         return None
-    for prev, nxt in zip(events, events[1:]):
-        if nxt[0] <= prev[0] or (not (extras and continuous_curve) and nxt[0] - timedelta(minutes=nxt[3]) < prev[0]):
-            return None
+    overlap = any(not (extras and continuous_curve) and nxt[0] - timedelta(minutes=nxt[3]) < prev[0]
+                  for prev, nxt in zip(events, events[1:]))
+    if overlap:
+        # A conflicting one-off alarm must not invalidate an otherwise valid
+        # ordinary schedule, including days before and after the alarm.
+        if not strict_dated_overrides and any(anchor is not None and anchor.day is not None for anchor in (wake_override, bed_override)):
+            return smooth_target(now.astimezone(zone) if zone else now, comfort, sleep, wake, bed,
+                rise_minutes, fall_minutes,
+                None if wake_override is not None and wake_override.day is not None else wake_override,
+                None if bed_override is not None and bed_override.day is not None else bed_override,
+                cooling=cooling, extra_points=extra_points, continuous_curve=continuous_curve,
+                strict_dated_overrides=True)
+        return None
     for prev, nxt in zip(events, events[1:]):
         if prev[0] <= now < nxt[0]:
             if extras and continuous_curve:

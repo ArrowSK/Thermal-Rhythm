@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4 — Conflicting dated alarms
+
+- Keep the usual schedule available when a one-off alarm creates an overlapping transition, and explain the fallback in the schedule preview. A conflicting dated alarm is not applied until the schedule is adjusted.
+- Preserve existing validation for invalid schedules and duplicate anchors. This remains a monitoring prerelease; physical-device acceptance is outstanding.
+
 ## 1.1.3 — Emergency-only infrared backup
 
 - Add an explicitly armed emergency-only mode that leaves the primary boiler to its existing controller and can attempt a backup heat-pump command when the room remains too cold. It supports assumed-state IR equipment after explicit owner acceptance, without requiring a hardware transfer interlock.

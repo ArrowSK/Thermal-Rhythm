@@ -617,6 +617,28 @@ async def test_dated_alarm_preview_does_not_change_equipment(hass:HomeAssistant,
     assert hass.states.get("climate.test").attributes["temperature"]==22
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_conflicting_tomorrow_alarm_preview_shows_fallback(hass:HomeAssistant,hass_ws_client):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    source(hass)
+    day=dt_util.now().date()
+    hass.states.async_set("input_datetime.test_alarm",f"{(day+timedelta(days=1)).isoformat()} 08:35:00")
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"wake_entity":"input_datetime.test_alarm",
+        "rhythm_enabled":True,"wake_time":"07:35:00","bed_time":"23:00:00","rise_minutes":90,
+        "fall_minutes":120,"reference_temperature_c":23,"sleep_temperature_c":21,
+        "curve_points":[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}],"continuous_curve":False})
+    await setup_zone(hass,e)
+    client=await hass_ws_client(hass)
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id,"date":day.isoformat()})
+    response=await client.receive_json()
+    assert response["success"],response
+    result=response["result"]
+    assert "usual schedule is used" in result["alarm_description"]
+    assert next(p for p in result["alarm_points"] if p["minute"]==600)["heat"]==22
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_curve_preview_handles_dst_in_home_assistant(hass:HomeAssistant,hass_ws_client):
     from datetime import datetime
     from unittest.mock import patch

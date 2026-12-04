@@ -52,6 +52,23 @@ class RhythmTests(unittest.TestCase):
         old=parse_anchor("2026-11-30 06:00:00")
         self.assertEqual(smooth_target(datetime(2026,12,3,7,35),22,20,time(7,35),time(23),120,120,wake_override=old),22)
         self.assertLess(smooth_target(datetime(2026,12,3,6),22,20,time(7,35),time(23),120,120,wake_override=old),22)
+    def test_conflicting_dated_alarm_uses_ordinary_schedule(self):
+        points=[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}]
+        alarm=parse_anchor("2026-12-05 08:35:00")
+        for day in (4,5,6):
+            for cooling in (False,True):
+                now=datetime(2026,12,day,10,tzinfo=ZoneInfo("Europe/Budapest"))
+                args=(now,24 if cooling else 23,23 if cooling else 21,time(7,35),time(23),90,120)
+                expected=smooth_target(*args,cooling=cooling,extra_points=points)
+                self.assertEqual(expected,24 if cooling else 22)
+                self.assertEqual(smooth_target(*args,wake_override=alarm,cooling=cooling,extra_points=points),expected)
+        self.assertIsNone(smooth_target(datetime(2026,12,4,10),23,21,time(7,35),time(23),90,120,
+            wake_override=alarm,extra_points=points,strict_dated_overrides=True))
+
+    def test_conflicting_dated_alarm_does_not_rescue_invalid_base_schedule(self):
+        points=[{"time":"07:35:00","heat":22,"cool":24,"transition_minutes":30}]
+        self.assertIsNone(smooth_target(datetime(2026,12,4,10),23,21,time(7,35),time(23),90,120,
+            wake_override=parse_anchor("2026-12-05 08:35:00"),extra_points=points))
     def test_repeating_bed(self):
         self.assertEqual(self.curve(21,bed_override=parse_anchor("21:00:00")),20)
     def test_cross_midnight_ramp(self):
