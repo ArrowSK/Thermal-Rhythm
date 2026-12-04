@@ -189,10 +189,13 @@ class EmergencyIR:
             # manually changed or switched off. Reconcile when it returns.
             self.status="emergency_conditions_unavailable"
             return
-        if (heater_managed and monitor.temperature_c is None and self.storage_ok
-                and self.z.dispatch_permitted and self.eligible(require_cooling=False)):
-            # Keep ownership while a room reading is missing, but send no
-            # command until the sensor recovers and all guards are checked again.
+        if (self.o.get("emergency_fixed_heater") and monitor.temperature_c is None
+                and self.storage_ok and self.z.dispatch_permitted
+                and self.eligible(require_cooling=not heater_managed)):
+            # Keep authorization and any ownership while readings are missing.
+            # Do not let an unobserved outage count towards a later start.
+            if not heater_managed:
+                self.fixed_failover.unavailable_since=None
             self.status="emergency_conditions_unavailable"
             return
         if not self.permitted(monitor,require_cooling=not heater_managed):

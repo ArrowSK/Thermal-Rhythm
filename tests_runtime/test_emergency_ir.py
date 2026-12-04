@@ -588,3 +588,29 @@ async def test_fixed_backup_uses_device_grid_and_home_assistant_units(hass,zone,
     clock[0]=900
     await emergency.evaluate(zone._monitor())
     assert len(sent)==1 and sent[0]["temperature"]==expected
+
+async def test_fixed_backup_recovers_after_both_room_sensors_are_unavailable(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],
+        "min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("climate.boiler","unavailable")
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(dict(call.data)))
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=899
+    zone._monitor().temperature_c=None
+    await emergency.evaluate(zone._monitor())
+    assert emergency.armed and emergency.status=="emergency_conditions_unavailable" and not sent
+    clock[0]=920
+    zone._monitor().temperature_c=18
+    await emergency.evaluate(zone._monitor())
+    assert emergency.armed and emergency.status=="waiting_for_boiler" and not sent
+    clock[0]=1820
+    await emergency.evaluate(zone._monitor())
+    assert len(sent)==1 and sent[0]["temperature"]==20
