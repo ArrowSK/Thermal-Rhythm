@@ -420,7 +420,7 @@ class ZoneController:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or self.task is not None and not self.task.done():
                 return False
             result=self.coordinator.arm(plan,self._monitor())
-            if result and self.coordinator.failover.fixed_heater_parallel and not self.emergency.arm():
+            if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
                 self.coordinator.machine.stop("backup_not_armed")
                 result=False
             if result:
@@ -474,6 +474,7 @@ class ZoneController:
                     raise
                 except Exception:
                     self.active_guard.stop("evaluation_failed")
+                    self.emergency.stop("evaluation_failed")
                     self.trv.stop()
                     self.circulation.stop()
                     if self.coordinator:
@@ -499,6 +500,11 @@ class ZoneController:
             self.circulation.stop()
             if self.coordinator:
                 self.coordinator.failover.authorization.clear()
+        if (self.emergency.resume_requested and self.dispatch_permitted
+                and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
+            if self.emergency.arm():
+                self.emergency.restored_session=True
+                self.emergency.resume_requested=False
         state = self.hass.states.get(self.source)
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
@@ -621,7 +627,7 @@ class ZoneController:
             self.attrs.update(armed=self.emergency.armed,control_status=self.emergency.status,
                 emergency_backup_status=self.emergency.status)
         elif self.coordinator and self.coordinator.failover.fixed_heater_parallel:
-            if not self.coordinator.machine.armed:
+            if not self.coordinator.machine.armed and not self.emergency.restored_session:
                 self.emergency.stop("primary_control_disarmed")
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status

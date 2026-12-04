@@ -34,6 +34,10 @@ class EmergencyIR:
         self.heat_state_seen=False
         self.fixed_failover=FixedHeaterFailover()
         self.fixed_sent_at=None
+        self.resume_authorized=False
+        self.resume_requested=False
+        self.restored_session=False
+        self.saved_target=None
 
     async def load(self):
         try:
@@ -42,8 +46,12 @@ class EmergencyIR:
             data=await self.store.async_load()
             if data is not None and (not isinstance(data,dict) or type(data.get("attempted")) is not bool):
                 raise ValueError("Invalid emergency attempt state")
+            if data is not None and type(data.get("resume_authorized",False)) is not bool:
+                raise ValueError("Invalid backup authorization")
             # Never resume a partially sent operation after a reload or restart.
             self.attempt=UnverifiedHeatAttempt(attempt_recorded=data["attempted"] if data else False)
+            self.resume_authorized=bool(data and data.get("resume_authorized"))
+            self.saved_target=(data.get("fixed_target") if data and data.get("fixed_entity")==self.o.get("backup_heat_entity") else None)
             self.storage_ok=True
         except Exception:
             self.storage_ok=False
@@ -62,6 +70,7 @@ class EmergencyIR:
         self.watch=UnservedHeatWatch()
         self.fixed_failover=FixedHeaterFailover()
         self.fixed_sent_at=None
+        self.restored_session=False
 
     def eligible(self):
         entity=self.o.get("backup_heat_entity")
@@ -111,11 +120,25 @@ class EmergencyIR:
             return False
         self.armed=True
         self.status="previous_attempt_unconfirmed" if self.attempt.attempt_recorded else "armed"
+        if self.o.get("emergency_fixed_heater") and self.attempt.attempt_recorded and self.saved_target is not None:
+            state=self.hass.states.get(self.o["backup_heat_entity"])
+            try:
+                matches=state is not None and state.state=="heat" and abs(float(state.attributes.get("temperature"))-float(self.saved_target))<1e-6
+            except (TypeError,ValueError):
+                matches=False
+            if matches:
+                self.heat_target=float(self.saved_target)
+                self.fixed_failover.owned=True
+                self.status="heat_attempt_unconfirmed"
         return True
 
     async def persist(self):
         try:
-            await self.store.async_save({"attempted":self.attempt.attempt_recorded})
+            data={"attempted":self.attempt.attempt_recorded}
+            if self.o.get("emergency_fixed_heater"):
+                data.update(resume_authorized=self.resume_authorized,
+                    fixed_target=self.heat_target,fixed_entity=self.o.get("backup_heat_entity"))
+            await self.store.async_save(data)
             self.storage_ok=True
             return True
         except Exception:
@@ -262,6 +285,7 @@ class EmergencyIR:
                 self.stop("unsupported_backup_target")
                 return
             self.attempt.attempt_recorded=True
+            self.heat_target=choice.target
             if not await self.persist():
                 return
             if not self.permitted(self.z._monitor()):
@@ -276,7 +300,6 @@ class EmergencyIR:
                 return
             self.fixed_failover.start_pending=True
             self.fixed_sent_at=now
-            self.heat_target=choice.target
             self.status="heat_attempt_unconfirmed"
             await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target},cold=False)
         elif action=="stop_backup":

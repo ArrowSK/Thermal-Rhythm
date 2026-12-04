@@ -26,14 +26,29 @@ class HeatingControlSwitch(SwitchEntity):
         return {"control_status": self.controller.active_guard.status}
 
     async def async_turn_on(self, **kwargs):
+        emergency=self.controller.emergency
+        fixed=self.controller.options.get("emergency_fixed_heater") is True
+        if fixed:
+            emergency.resume_authorized=True
+            if not await emergency.persist():
+                emergency.resume_authorized=False
+                raise HomeAssistantError("Backup authorization could not be saved; control remains paused.")
         if not self.controller.arm():
+            if fixed:
+                emergency.resume_authorized=False
+                await emergency.persist()
             if self.controller.options["control_mode"]=="emergency_only":
                 raise HomeAssistantError("Emergency backup cannot be armed. Check the room sensor, fixed heat-pump and electrical confirmations, and other automations or scripts that can control the backup device.")
             raise HomeAssistantError("Climate control cannot be armed. Review device capabilities, ownership, activity confirmation, safety inputs and current operating mode.")
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
+        emergency=self.controller.emergency
+        emergency.resume_authorized=False
+        emergency.resume_requested=False
         self.controller.disarm()
+        if self.controller.options.get("emergency_fixed_heater") is True and not await emergency.persist():
+            raise HomeAssistantError("Backup was disarmed but its saved authorization could not be updated.")
         self.async_write_ha_state()
 
     async def async_added_to_hass(self):

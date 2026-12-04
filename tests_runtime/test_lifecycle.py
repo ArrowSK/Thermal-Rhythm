@@ -83,6 +83,38 @@ async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass
     assert not e.runtime_data.emergency.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_fixed_backup_authorization_restores_only_after_new_ha_session(hass:HomeAssistant):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    source(hass)
+    hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat"],
+        "temperature":20,"min_temp":10,"max_temp":45,"target_temp_step":1,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("sensor.room","21",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"control_mode":"emergency_only",
+        "backup_heat_entity":"climate.backup","backup_heat_approved":True,
+        "parallel_load_verified":True,"emergency_fixed_heater":True,"failover_policy":"automatic",
+        "pet_guard":True,"room_temperature_entity":"sensor.room","resilience_notifications":False})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    assert e.runtime_data.emergency.armed
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert not e.runtime_data.emergency.armed
+    # A new manager session represents a Home Assistant restart, not an integration reload.
+    hass.data["thermal_rhythm_master"].started_entries.clear()
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.emergency.armed
+    await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    hass.data["thermal_rhythm_master"].started_entries.clear()
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert not e.runtime_data.emergency.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_emergency_mode_is_selectable_with_shared_heat_pump(hass:HomeAssistant):
     source(hass)
     hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat","cool"],

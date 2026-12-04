@@ -141,6 +141,21 @@ async def test_fixed_heater_profile_rejects_assumed_or_reversible_state(hass,zon
         hass.states.async_set("climate.ac","off",attrs)
         assert not emergency.arm()
 
+async def test_restored_fixed_attempt_is_only_owned_if_mode_and_target_match(hass,zone):
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    attrs={"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
+    hass.states.async_set("climate.ac","heat",attrs)
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value={"attempted":True,
+        "resume_authorized":True,"fixed_entity":"climate.ac","fixed_target":20}),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm() and emergency.fixed_failover.owned
+    assert emergency.status=="heat_attempt_unconfirmed"
+    emergency.stop()
+    hass.states.async_set("climate.ac","heat",{**attrs,"temperature":21})
+    assert emergency.arm() and not emergency.fixed_failover.owned
+    assert emergency.status=="previous_attempt_unconfirmed"
+
 async def test_fixed_heater_does_not_override_an_already_running_device(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])

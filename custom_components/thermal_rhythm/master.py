@@ -22,6 +22,7 @@ class Master:
         self.store=Store(hass,1,"thermal_rhythm.master")
         self.storage_ok=False
         self.entity=None
+        self.started_entries=set()
 
     async def load(self):
         try:
@@ -45,6 +46,12 @@ class Master:
                 self.enabled=False
                 for zone in tuple(self.zones):
                     zone.pause_master()
+                    emergency=getattr(zone,"emergency",None)
+                    if emergency is not None:
+                        emergency.resume_authorized=False
+                        emergency.resume_requested=False
+                        if zone.options.get("emergency_fixed_heater") and emergency.store is not None:
+                            await emergency.persist()
             try:
                 await self.store.async_save({"enabled":value})
                 self.storage_ok=True

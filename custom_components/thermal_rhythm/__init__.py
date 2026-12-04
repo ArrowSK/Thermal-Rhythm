@@ -30,13 +30,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     controller = ZoneController(hass, entry)
     entry.runtime_data = controller
+    from .master import KEY
+    manager=hass.data[KEY]
+    first_setup=entry.entry_id not in manager.started_entries
+    manager.started_entries.add(entry.entry_id)
     await controller.trv.async_load()
     await controller.manual.load()
     await controller.incidents.load()
     if (controller.options["control_mode"]=="emergency_only" or
             controller.options["control_mode"]==MODE_STANDALONE and controller.options["emergency_fixed_heater"]):
         await controller.emergency.load()
-    from .master import KEY
+        if first_setup and controller.options["emergency_fixed_heater"]:
+            controller.emergency.resume_requested=controller.emergency.resume_authorized
     entry.async_on_unload(hass.data[KEY].add(controller))
     entry.async_on_unload(controller.stop)
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
