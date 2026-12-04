@@ -20,6 +20,16 @@ from custom_components.thermal_rhythm.incidents import Incident,assess
 from custom_components.thermal_rhythm.const import DEFAULTS
 
 class IncidentTests(unittest.TestCase):
+    def test_out_of_season_backup_lockout_does_not_hide_primary_lockout(self):
+        opts={**DEFAULTS,"pet_guard":True}
+        monitor=SimpleNamespace(status="normal",temperature_c=22)
+        attrs={"equipment_health":{"backup_heat":{"reason":"lockout"}},"incident_inactive_backup":"backup_heat"}
+        self.assertEqual(assess(attrs,monitor,opts),("normal","normal",0))
+        attrs["equipment_health"]["primary_heat"]={"reason":"lockout"}
+        self.assertEqual(assess(attrs,monitor,opts),("warning","equipment_lockout",0))
+        attrs["equipment_health"].pop("primary_heat")
+        self.assertEqual(assess(attrs,SimpleNamespace(status="too_cold",temperature_c=17),opts),("critical","too_cold",0))
+
     def test_backup_sensor_warns_but_does_not_hide_low_temperature(self):
         attrs={"using_fallback_temperature":True}
         opts={**DEFAULTS,"pet_guard":True}

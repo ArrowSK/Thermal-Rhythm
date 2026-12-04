@@ -605,7 +605,10 @@ class ZoneController:
             await self.emergency.evaluate(self.monitor)
             self.attrs.update(armed=self.emergency.armed,control_status=self.emergency.status,
                 emergency_backup_status=self.emergency.status)
-        severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status)
+        season=self.coordinator._season()[0] if self.coordinator else "unknown"
+        backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
+        severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
+            season=season,backup_selected=backup_selected)
         if self.options["control_mode"]=="emergency_only" and self.emergency.status in ("off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
@@ -620,7 +623,8 @@ class ZoneController:
                 and outlet_evidence=="warm_air_suggested"):
             severity,reason="critical","heat_attempt_warm_air_suggested"
         self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
-            "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence})
+            "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence,
+            "incident_inactive_backup":"backup_heat" if season=="summer" and not backup_selected else None})
         self.attrs["master_enabled"]=self.master_enabled
         self.incidents.submit(self.attrs,self.monitor)
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:

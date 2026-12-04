@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.5 — Seasonal backup alerts
+
+- Suppress routine warnings for an inactive heating backup in summer. Equipment health remains visible; unknown or transitional seasons, primary faults, active backup operation and protected-temperature breaches retain their alerts.
+- Monitoring prerelease; hardware operation and emergency changeover remain subject to physical-device acceptance.
+
 ## 1.1.4 — Conflicting dated alarms
 
 - Keep the usual schedule available when a one-off alarm creates an overlapping transition, and explain the fallback in the schedule preview. A conflicting dated alarm is not applied until the schedule is adjusted.

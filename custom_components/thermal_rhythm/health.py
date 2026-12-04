@@ -96,7 +96,7 @@ class EquipmentHealth:
     def details(self):
         return {key:{"state":value.state,"reason":value.reason} for key,value in self.status.items()}
 
-    def severity(self,monitor,phase,armed,guard_status=""):
+    def severity(self,monitor,phase,armed,guard_status="",*,season="unknown",backup_selected=False):
         bad=[k for k,v in self.status.items() if v.state=="failed"]
         suspect=[k for k,v in self.status.items() if v.state=="suspect" and v.reason!="startup_grace"]
         # A distinct physical conflict must not be hidden by a temperature alert.
@@ -110,6 +110,17 @@ class EquipmentHealth:
             return "critical","protected_temperature_breached"
         if self.o["pet_guard"] and monitor.temperature_c is not None and (monitor.temperature_c<=self.o["protected_min_c"]+0.5 or monitor.temperature_c>=self.o["protected_max_c"]-0.5) and (bad or suspect or not self.power_ready):
             return "critical","protected_temperature_approaching"
+        # Keep all health details visible, but do not page about an unused
+        # opposite-season backup. Unknown and transition seasons stay conservative.
+        inactive_backup = "backup_heat" if season=="summer" else None
+        if inactive_backup and not backup_selected:
+            bad=[key for key in bad if key!=inactive_backup]
+            suspect=[key for key in suspect if key!=inactive_backup]
+            backup_roles=set().union(*self.backups.values()) if self.backups else set()
+            inactive_role=inactive_backup.removeprefix("backup_")
+            if (not armed and phase=="waiting_for_confirmation" and guard_status=="transfer_not_primary_safe"
+                    and backup_roles=={inactive_role} and not bad and not suspect and self.power_ready):
+                phase="normal"
         if phase in ("waiting_for_confirmation","waiting_for_cooling_confirmation","backup_ineligible","backup_failed","transfer_lost","manual_intervention","recovery_ready","approval_required","notify_only","failed_no_demand"):
             return "warning",phase
         if not self.power_ready:
