@@ -18,7 +18,7 @@ def zone(hass):
         "protected_min_c":19.5,"protected_max_c":27}
     hass.states.async_set("climate.ac","off",{"min_temp":16,"max_temp":30,"target_temp_step":1})
     monitor=SimpleNamespace(temperature_c=18.0,status="too_cold")
-    scope=SimpleNamespace(capable=lambda roles:True,ownership_conflict=lambda:False,
+    scope=SimpleNamespace(capable=lambda roles:True,ownership_conflict=lambda:False,primary_roles={},
         failover=SimpleNamespace(competing_writer=lambda:False))
     return SimpleNamespace(options=options,hass=hass,entry=SimpleNamespace(entry_id="test"),
         source="climate.boiler",coordinator=scope,health=SimpleNamespace(power_ready=True),

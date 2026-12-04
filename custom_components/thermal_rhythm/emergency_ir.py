@@ -86,7 +86,7 @@ class EmergencyIR:
         mains_safe=not mains_key or self.z.health.value("mains_power_entity",monotonic()) is True
         backup_profile_ok=fixed if self.o.get("emergency_fixed_heater") else self.o.get("emergency_ir_unverified")
         cooling_safe=True
-        if fixed and scope and any("cool" in roles for roles in getattr(scope,"primary_roles",{}).values()):
+        if fixed and scope and any("cool" in roles for roles in scope.primary_roles.values()):
             cooling_safe=self.z.health.value("cool_activity_entity",monotonic()) is False
             cooling_safe=cooling_safe and all(
                 (current:=self.hass.states.get(entity)) is not None and current.state=="off"
@@ -137,7 +137,8 @@ class EmergencyIR:
             data={"attempted":self.attempt.attempt_recorded}
             if self.o.get("emergency_fixed_heater"):
                 data.update(resume_authorized=self.resume_authorized,
-                    fixed_target=self.heat_target,fixed_entity=self.o.get("backup_heat_entity"))
+                    fixed_target=self.heat_target if self.heat_target is not None else self.saved_target,
+                    fixed_entity=self.o.get("backup_heat_entity"))
             await self.store.async_save(data)
             self.storage_ok=True
             return True
