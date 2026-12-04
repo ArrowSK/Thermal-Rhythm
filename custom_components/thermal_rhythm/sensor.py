@@ -162,10 +162,16 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         z=self.controller
         return {"temporary_target_c":z.manual.hold.target,"temporary_role":z.manual.hold.role,"hold_until":z.manual.hold.until,
             "automatic_control":z.active_guard.armed and z.master_enabled and z.options["control_mode"]!="emergency_only",
+            "control_mode":z.options["control_mode"],"control_status":z.attrs.get("control_status"),
+            "control_reason":z.attrs.get("hvac_decision_reason"),"failover_phase":z.attrs.get("failover_phase"),
             "backup_status":z.attrs.get("emergency_backup_status"),"backup_wait_seconds":z.attrs.get("backup_wait_seconds"),
             "backup_requested_target":z.attrs.get("backup_requested_target"),
+            "backup_trigger":"boiler_unavailable" if z.options.get("emergency_fixed_heater") else "sustained_cold",
             "activity_evidence":"reported_unverified" if z.options.get("fixed_backup_reported_activity") else "independent_when_configured",
             "incident":z.incidents.incident.severity,
+            "incident_reason":z.incidents.incident.reason,"incident_opened":z.incidents.incident.opened or None,
+            "incident_acknowledged":z.incidents.details()["acknowledged"],
+            "incident_snooze_until":z.incidents.incident.snooze_until or None,
             "recommendation_reason":z.attrs.get("reason"),
             "recommendation_input_issues":z.attrs.get("input_issues",[]),
             "device_limit_reason":z.attrs.get("device_limit_reason")}

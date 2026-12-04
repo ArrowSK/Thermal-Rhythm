@@ -15,8 +15,8 @@ def dashboard_spec(hass, *, legacy=False):
             "The main switch allows armed zones to make automatic changes. Monitoring zones "
             "do not control equipment. Pausing automatic control does not turn appliances off."
             if legacy else
-            "In monitoring mode, Thermal Rhythm shows recommendations while your existing "
-            "thermostats remain in control.\n\n"
+            "The switch grants permission for automatic changes. The zone card shows "
+            "whether control is active and why it may be paused.\n\n"
             f"[Climate settings](/{DASHBOARD_PATH}/configuration) · "
             f"[Appliance controls](/{DASHBOARD_PATH}/equipment)"
         )},
@@ -87,21 +87,27 @@ def dashboard_spec(hass, *, legacy=False):
             overview.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":rows})
         incident=entity("sensor","incident")
         eq=entity("sensor","equipment_health")
-        ids=[row(e,n) for e,n in ((incident,"Active incident"),(eq,"Equipment health"),(entity("button","incident_ack"),"Acknowledge"),
+        ids=[row(e,n) for e,n in ((incident,"Active incident"),(eq,"Equipment health"),(entity("button","incident_ack"),"Acknowledge" if legacy else "Acknowledge warning"),
             (entity("button","incident_snooze"),"Snooze reminders"),(entity("binary_sensor","temperature_low"),"Temperature too low"),
             (entity("binary_sensor","temperature_high"),"Temperature too high"),(entity("binary_sensor","temperature_fault"),"Sensor problem")) if available(e)]
         if ids:
             if legacy:
                 health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
             else:
+                if available(incident):
+                    ids.extend([
+                        {"type":"attribute","entity":incident,"attribute":"reason","name":"Incident reason"},
+                        {"type":"attribute","entity":incident,"attribute":"acknowledged","name":"Acknowledged"},
+                    ])
                 for title, names in (
-                    ("Equipment and alerts", {"Active incident", "Equipment health", "Acknowledge", "Snooze reminders"}),
+                    ("Equipment and alerts", {"Active incident", "Incident reason", "Acknowledged", "Equipment health", "Acknowledge warning", "Snooze reminders"}),
                     ("Temperature protection", {"Temperature too low", "Temperature too high", "Sensor problem"}),
                 ):
                     group = [item for item in ids if item["name"] in names]
                     if group:
                         health.append({"type": "entities", "title": f"{entry.title} — {title}" if len(entries) > 1 else title,
                                        "show_header_toggle": False, "entities": group})
+                health.append({"type":"markdown","content":"Acknowledging an alert records that it was seen; it does not resolve the condition. Snooze reminders lasts one hour and does not silence critical alerts."})
         series = [(e, label) for e, label in ((indoor, "Room temperature"),
                   (target, "Heating recommendation"), (cool, "Cooling recommendation")) if available(e)]
         if series:
@@ -110,8 +116,11 @@ def dashboard_spec(hass, *, legacy=False):
             if not legacy:
                 chart.update(expand_legend=True, grid_options={"columns": "full", "rows": 6})
             history.append(chart)
-    overview_view = {"title": "Overview", "path": "overview", "icon": "mdi:thermometer-auto"}
+    if not legacy and history:
+        history.insert(0, {"type":"markdown", "content":"Last 24 hours. Gaps mean history is unavailable; they do not mean the temperature was zero."})
+    overview_view = {"title": "Overview", "path": "overview"}
     if legacy:
+        overview_view["icon"] = "mdi:thermometer-auto"
         overview_view["cards"] = overview
     else:
         overview_view.update(type="sections", max_columns=2, sections=[
@@ -122,14 +131,14 @@ def dashboard_spec(hass, *, legacy=False):
         overview_view,
         _detail_view("History", "mdi:chart-line", history, "No temperature history yet.", legacy),
         _detail_view("Health", "mdi:shield-check", health, "No loaded zone health entities.", legacy),
-        {"title":"Equipment","path":"equipment","icon":"mdi:devices","cards":equipment},
-        {"title":"Configuration","path":"configuration","icon":"mdi:cog","type":"panel",
+        {"title":"Equipment","path":"equipment",**({"icon":"mdi:devices"} if legacy else {}),"cards":equipment},
+        {"title":"Configuration","path":"configuration",**({"icon":"mdi:cog"} if legacy else {}),"type":"panel",
          "cards":[{"type":"custom:thermal-rhythm-admin-card"}]}]}
 
 
 def _detail_view(title, icon, cards, empty, legacy):
     cards = cards or [{"type": "markdown", "content": empty}]
-    view = {"title": title, "path": title.lower(), "icon": icon}
+    view = {"title": title, "path": title.lower(), **({"icon": icon} if legacy else {})}
     if legacy:
         return {**view, "cards": cards}
     width = 2 if title == "History" else 1

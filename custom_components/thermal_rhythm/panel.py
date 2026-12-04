@@ -97,6 +97,8 @@ def curve(hass,connection,msg):
                     result["alarm_description"]+=". Nearby schedule points move with the alarm: "+", ".join(p["from"][:5]+" → "+p["to"][:5] for p in adjusted["alarm_shifted_points"])+"."
             except (TypeError,ValueError,OverflowError):
                 result["alarm_description"]="Alarm unavailable or invalid; usual schedule shown."
+        elif result["settings"]["rhythm_enabled"]:
+            result["alarm_description"]="No alarm linked to this zone; the usual schedule is shown."
 
     except (ValueError,TypeError,KeyError) as err:
         connection.send_error(msg["id"],"invalid_curve",str(err))
