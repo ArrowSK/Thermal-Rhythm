@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.6 — Alarm-relative schedule points
+
+- Move schedule points within one hour of the usual wake time by the wake-alarm adjustment, and show their adjusted times on the preview. Points outside that window remain unchanged.
+- Preserve the ordinary schedule fallback when adjusted transitions still conflict. Monitoring prerelease; physical-device acceptance is outstanding.
+
 ## 1.1.5 — Seasonal backup alerts
 
 - Suppress routine warnings for an inactive heating backup in summer. Equipment health remains visible; unknown or transitional seasons, primary faults, active backup operation and protected-temperature breaches retain their alerts.
