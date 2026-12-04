@@ -364,7 +364,8 @@ async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
-async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant):
+@pytest.mark.parametrize("iteration", range(12))
+async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant,iteration):
     from custom_components.thermal_rhythm.advanced import DelayedState
     source(hass)
     for entity,state,attrs in (("person.first","home",{}),("binary_sensor.room","off",{}),
