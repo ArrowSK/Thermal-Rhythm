@@ -276,7 +276,14 @@ class EmergencyIR:
             room_c=monitor.temperature_c,target_c=recovery_target,
             boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
             recovery_delay=self.o["recovery_observation_minutes"]*60,permitted=self.permitted(monitor))
-        self.status=("heat_attempt_unconfirmed" if action in ("backup_active_unconfirmed","waiting_for_recovery") else action)
+        if action in ("awaiting_start","backup_active_unconfirmed","waiting_for_recovery"):
+            self.status="heat_attempt_unconfirmed"
+        elif action=="awaiting_stop":
+            self.status="stop_attempt_unconfirmed"
+        elif action=="heater_unknown":
+            self.status="emergency_conditions_unavailable"
+        else:
+            self.status=action
         if action=="backup_stopped":
             self.attempt.attempt_recorded=False
             self.fixed_sent_at=None

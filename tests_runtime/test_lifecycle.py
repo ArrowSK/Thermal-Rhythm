@@ -115,6 +115,32 @@ async def test_fixed_backup_authorization_restores_only_after_new_ha_session(has
     assert not e.runtime_data.emergency.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_fixed_backup_and_primary_rearm_after_simulated_restart(hass:HomeAssistant):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)}
+    hass.states.async_set("climate.test","off",attrs)
+    hass.states.async_set("climate.backup","off",{**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("binary_sensor.heat","off")
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"backup_heat_entity":"climate.backup",
+        "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
+        "failover_policy":"automatic","pet_guard":True,"room_temperature_entity":"sensor.room",
+        "heat_activity_entity":"binary_sensor.heat","space_heating_off_safe":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    assert e.runtime_data.coordinator.machine.armed and e.runtime_data.emergency.armed
+    hass.data["thermal_rhythm_master"].started_entries.clear()
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.emergency.armed
+    assert e.runtime_data.coordinator.machine.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_emergency_mode_is_selectable_with_shared_heat_pump(hass:HomeAssistant):
     source(hass)
     hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat","cool"],

@@ -514,6 +514,16 @@ class ZoneController:
         self.unit = self.hass.config.units.temperature_unit
         base_plan=plan
         now = monotonic()
+        if (self.coordinator and self.coordinator.failover.fixed_heater_parallel
+                and self.emergency.restored_session and self.emergency.armed
+                and self.emergency.resume_authorized and not self.coordinator.machine.armed
+                and self.dispatch_permitted
+                and (not self.options.get("migration_review") or self.options["migration_review_confirmed"])):
+            dependencies=live_dependencies(self.hass,_claims(self.options))
+            if not dependencies.get("unavailable_indexes") and (not dependencies["references"] or self.options["dependency_review_confirmed"]):
+                if self.coordinator.arm(plan,self.monitor):
+                    self.manual.reconcile_arm(state)
+                    self.emergency.restored_session=False
         if not self.coordinator:
             self.health.update(plan,self.monitor,now=now)
         self.manual.update(plan,self.monitor)
@@ -635,7 +645,7 @@ class ZoneController:
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
             season=season,backup_selected=backup_selected)
-        if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
+        if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):
