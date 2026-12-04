@@ -88,7 +88,7 @@ class FixedHeaterFailover:
         room_c, target_c = map(finite_number, (room_c, target_c))
         if (now is None or delay is None or delay < 0 or recovery_delay is None
                 or recovery_delay < 0 or type(available) is not bool
-                or room_c is None or target_c is None):
+                or room_c is None):
             self.unavailable_since = self.recovery_since = None
             return "inputs_unknown"
         if permitted is not True:
@@ -119,7 +119,7 @@ class FixedHeaterFailover:
                 self.recovery_since = None
                 return "normal"
             self.recovery_since = now if self.recovery_since is None or now < self.recovery_since else self.recovery_since
-            if boiler_action == "heating" or (room_c >= target_c and now - self.recovery_since >= recovery_delay):
+            if boiler_action == "heating" or (target_c is not None and room_c >= target_c and now - self.recovery_since >= recovery_delay):
                 return "stop_backup"
             return "waiting_for_recovery"
         self.recovery_since = None

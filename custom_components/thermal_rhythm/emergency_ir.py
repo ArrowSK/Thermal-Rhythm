@@ -224,6 +224,9 @@ class EmergencyIR:
         available=boiler is not None and boiler.state not in ("unknown","unavailable")
         heater_state=heater.state if heater is not None else "unavailable"
         target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
+        plan=self.z._policy()
+        recovery_target=(max(self.o["protected_min_c"],plan.target_c)
+            if plan.permits_write and plan.target_c is not None else None)
         if self.attempt.attempt_recorded and not (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending):
             self.status="previous_attempt_unconfirmed"
             return
@@ -240,7 +243,7 @@ class EmergencyIR:
                 return
         action=self.fixed_failover.update(now,available=available,
             delay=self.o["failed_start_minutes"]*60,heater_state=heater_state,
-            room_c=monitor.temperature_c,target_c=target,
+            room_c=monitor.temperature_c,target_c=recovery_target,
             boiler_action=boiler.attributes.get("hvac_action") if available else None,
             recovery_delay=self.o["recovery_observation_minutes"]*60,permitted=self.permitted(monitor))
         self.status=("heat_attempt_unconfirmed" if action in ("backup_active_unconfirmed","waiting_for_recovery") else action)

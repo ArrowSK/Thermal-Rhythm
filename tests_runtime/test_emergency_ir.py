@@ -23,6 +23,7 @@ def zone(hass):
     return SimpleNamespace(options=options,hass=hass,entry=SimpleNamespace(entry_id="test"),
         source="climate.boiler",coordinator=scope,health=SimpleNamespace(power_ready=True),
         dispatch_permitted=True,_monitor=lambda:monitor,monitor_source="sensor.room",
+        _policy=lambda:SimpleNamespace(permits_write=True,target_c=22),
         monitor_report=1000,unit=UnitOfTemperature.CELSIUS)
 
 async def test_fixed_heater_attempt_persists_then_starts_without_compressor_off(hass,zone,monkeypatch):
