@@ -725,6 +725,32 @@ async def test_seasonal_schedules_can_overlap_in_monitoring_without_arming(hass:
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_seasonal_monitoring_curve_allows_clearing_comfort_helper(hass:HomeAssistant):
+    source(hass)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","cool"],"temperature":24,"min_temp":16,"max_temp":30,"target_temp_step":1,"supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("sensor.outdoor","2",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    points=[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}]
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.ac"],"room_temperature_entity":"sensor.room",
+        "outdoor_temperature_entity":"sensor.outdoor","reference_temperature_c":23,"sleep_temperature_c":21,
+        "cool_comfort_c":24,"rhythm_enabled":True,"wake_time":"07:35:00","curve_points":points,
+        "comfort_temperature_entity":"input_number.comfort","eco_temperature_c":17})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"advanced"})
+    fields=flow["data_schema"]({})
+    assert "comfort_temperature_entity" not in fields
+    result=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert result["type"]=="create_entry",result
+    await hass.async_block_till_done()
+    assert not e.options.get("comfort_temperature_entity")
+    assert e.options["curve_points"]==points and e.options["reference_temperature_c"]==23
+    assert e.options["control_mode"]=="observe" and not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_curve_and_other_settings_survive_options_update_and_reload(hass:HomeAssistant):
     source(hass)
     e=entry(hass)

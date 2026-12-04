@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.7 — Preserve seasonal schedules when editing settings
+
+- Allow configuration edits in monitoring and emergency-only modes when saved seasonal heating and cooling targets overlap. Active combined control retains its existing safety checks.
+
 ## 1.1.6 — Alarm-relative schedule points
 
 - Move schedule points within one hour of the usual wake time by the wake-alarm adjustment, and show their adjusted times on the preview. Points outside that window remain unchanged.

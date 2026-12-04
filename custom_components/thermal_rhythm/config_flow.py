@@ -721,7 +721,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if candidate["curve_points"] and user_input["rhythm_enabled"]:
                 from .curve_editor import validate_curve
                 try:
-                    validate_curve(candidate,{})
+                    # Monitoring and emergency-only backup do not run the
+                    # combined heating/cooling schedule. Keep the saved
+                    # seasonal curve editable; active combined control retains
+                    # the stricter validation below and at dispatch.
+                    warnings=[] if user_input["control_mode"] in ("observe","emergency_only") else None
+                    validate_curve(candidate,{},preview_warnings=warnings)
                 except (ValueError,TypeError,KeyError):
                     errors["base"]="invalid_rhythm"
             if user_input["cool_eco_c"] < user_input["cool_comfort_c"]:
