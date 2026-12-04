@@ -383,7 +383,15 @@ class ZoneController:
 
     @property
     def dispatch_permitted(self):
-        return self.master_enabled and not self.closed and self.configuration_current
+        return self.master_enabled and not self.closed and self.configuration_current and self.external_controller_clear()
+
+    def external_controller_clear(self):
+        """An explicitly named legacy automation must be off in standalone mode."""
+        entity=self.options.get("compatibility_automation_entity")
+        if self.options["control_mode"]!=MODE_STANDALONE or not entity:
+            return True
+        state=self.hass.states.get(entity)
+        return state is not None and state.state=="off"
 
     @callback
     def arm(self):
@@ -500,6 +508,9 @@ class ZoneController:
             self.circulation.stop()
             if self.coordinator:
                 self.coordinator.failover.authorization.clear()
+        if not self.external_controller_clear():
+            self.active_guard.stop("external_controller_active")
+            self.emergency.stop("external_controller_active")
         if (self.emergency.resume_requested and self.dispatch_permitted
                 and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
             if self.emergency.arm():

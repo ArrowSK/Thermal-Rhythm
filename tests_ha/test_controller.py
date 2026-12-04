@@ -41,6 +41,19 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.value,22)
         call.assert_not_awaited()
 
+    async def test_household_status_reports_backup_without_claiming_heat(self):
+        from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
+        c,states,call=self.make("emergency_only")
+        c.entry.runtime_data=c
+        sensor=HouseholdStatusSensor(c.entry)
+        for status,expected in (("waiting_for_boiler","Boiler unavailable — waiting for backup"),
+                ("heat_attempt_unconfirmed","Backup requested — heating unconfirmed"),
+                ("stop_attempt_unconfirmed","Backup shutdown requested — awaiting confirmation"),
+                ("inputs_unknown","Backup needs attention")):
+            c.attrs["emergency_backup_status"]=status
+            self.assertEqual(sensor.native_value,expected)
+        call.assert_not_awaited()
+
     async def test_always_frost_ignores_presence_but_observe_never_writes(self):
         c,states,call=self.make(frost_always_enabled=True,frost_temperature_c=7,
             room_temperature_entity="sensor.room",presence_entities=["person.away"],season_entity="input_boolean.season")
@@ -1367,6 +1380,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(c.active_guard.armed)
             self.assertFalse(c.arm())
             call.assert_not_awaited()
+
+    async def test_named_legacy_controller_must_be_off_before_standalone_writes(self):
+        c,states,call=self.make("standalone",compatibility_automation_entity="automation.ahc")
+        states["automation.ahc"]=SimpleNamespace(state="on")
+        self.assertFalse(c.arm())
+        await c._evaluate()
+        call.assert_not_awaited()
+        states["automation.ahc"].state="off"
+        self.assertTrue(c.arm())
+        states["automation.ahc"].state="on"
+        await c._evaluate()
+        self.assertFalse(c.active_guard.armed)
+        self.assertEqual(c.active_guard.status,"external_controller_active")
+        call.assert_not_awaited()
 
     async def test_changed_config_blocks_coordinated_dispatch(self):
         c,states,call,_=self.coordinated_scope()

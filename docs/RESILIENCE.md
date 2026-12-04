@@ -10,6 +10,8 @@ The failed-start / fixed backup delay defaults to 15 minutes. A continuously una
 
 Arming a fixed heater saves permission to restore backup monitoring after a Home Assistant restart. A normal integration reload does not silently rearm it. Global pause and the zone switch revoke the saved permission. After a restart a previously requested heater is treated as owned only if its reported mode and target match the persisted request; otherwise the previous attempt remains unconfirmed and is not repeated. The ordinary climate controller is rearmed only when its existing capability, dependency, sensor and ownership checks pass. Room temperature is not a pipe-temperature measurement. This feature remains subject to simulated integration and installation acceptance.
 
+When replacing Advanced Heating Control, select its automation in the legacy AHC automation setting. Standalone control requires the selected automation to be off and disarms if it becomes on or unavailable. The reference index is incomplete, so other controllers and safety automations still require an explicit ownership review.
+
 ## Proposed heat-pump emergency backup without a transfer interlock
 
 An opt-in same-mode heat-pump backup is under development; it is not available in the current release. The existing interlocked policy remains unchanged. This option is intended for separately installed equipment where the owner explicitly accepts that the primary heater may recover and operate at the same time; it does not claim isolation. The owner must establish that simultaneous operation and electrical load are acceptable for the actual installation. It must not bypass native protections or start a portable space heater.

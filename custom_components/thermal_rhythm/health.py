@@ -127,7 +127,7 @@ class EquipmentHealth:
             return "warning",self.power_status
         if bad:
             return "warning","equipment_failed"
-        if guard_status in ("command_failed","ack_timeout","physical_shutdown_timeout","equipment_state_unknown_or_conflicting","external_hvac_conflict","physical_activity_conflict","fault_during_pending_command","external_change_during_fault","backup_safety_evidence_lost","health_evidence_unknown","power_interrupted_command","manual_band_conflict","manual_protection_conflict","external_change","new_external_dependency","evaluation_failed","equipment_ownership_conflict","configuration_changed"):
+        if guard_status in ("command_failed","ack_timeout","physical_shutdown_timeout","equipment_state_unknown_or_conflicting","external_hvac_conflict","physical_activity_conflict","fault_during_pending_command","external_change_during_fault","backup_safety_evidence_lost","health_evidence_unknown","power_interrupted_command","manual_band_conflict","manual_protection_conflict","external_change","new_external_dependency","external_controller_active","evaluation_failed","equipment_ownership_conflict","configuration_changed"):
             return "warning",guard_status
         if suspect:
             return "information","equipment_suspect"

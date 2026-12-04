@@ -160,6 +160,7 @@ def describe_incident(reason):
         "waiting_for_confirmation":"Backup equipment cannot start until its required checks are complete",
         "waiting_for_cooling_confirmation":"Backup heating is waiting for cooling shutdown confirmation",
         "configuration_changed":"Integration settings changed; automatic control requires rearming if it is in use",
+        "external_controller_active":"The configured legacy controller is active or unavailable; standalone control is paused",
         "failed_no_demand":"Primary equipment is reported unavailable or faulty; there is currently no demand for backup",
         "temperature_monitor_unavailable":"The configured room temperature is unavailable or stale",
         "frost_room_temperature_low":"The monitored room is below the frost-protection threshold; the sensor does not measure pipe temperature",

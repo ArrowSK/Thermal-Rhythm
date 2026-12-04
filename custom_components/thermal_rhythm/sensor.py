@@ -138,6 +138,17 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return "Automatic control paused"
         if z.options["control_mode"]=="observe":
             return "Monitoring only"
+        backup=z.attrs.get("emergency_backup_status")
+        if backup=="heat_attempt_unconfirmed":
+            return "Backup requested — heating unconfirmed"
+        if backup=="stop_attempt_unconfirmed":
+            return "Backup shutdown requested — awaiting confirmation"
+        if backup in ("inputs_unknown","emergency_external_change","emergency_conditions_unavailable",
+                      "emergency_command_failed","storage_unavailable","unsupported_backup_target",
+                      "previous_attempt_unconfirmed"):
+            return "Backup needs attention"
+        if backup=="waiting_for_boiler":
+            return "Boiler unavailable — waiting for backup"
         if z.options["control_mode"]=="emergency_only":
             return "Emergency backup armed" if z.emergency.armed else "Emergency backup not armed"
         if not z.active_guard.armed:

@@ -269,6 +269,9 @@ class EmergencyIR:
             except (TypeError,ValueError):
                 matches=False
             if not matches:
+                if self.resume_authorized:
+                    self.resume_authorized=False
+                    await self.persist()
                 self.stop("emergency_external_change")
                 return
         action=self.fixed_failover.update(now,available=available,
@@ -289,6 +292,9 @@ class EmergencyIR:
             self.fixed_sent_at=None
             await self.persist()
         elif action in ("manual_or_external_change","heater_not_available_for_control"):
+            if self.resume_authorized:
+                self.resume_authorized=False
+                await self.persist()
             self.stop("emergency_external_change")
         elif action=="start_backup":
             attrs=heater.attributes if heater else {}

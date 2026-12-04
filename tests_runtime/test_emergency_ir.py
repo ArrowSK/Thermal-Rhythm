@@ -186,6 +186,18 @@ async def test_fixed_heater_does_not_override_an_already_running_device(hass,zon
     assert not emergency.armed and emergency.status=="emergency_external_change"
     emergency.store.async_save.assert_not_awaited()
 
+async def test_fixed_manual_takeover_revokes_restart_authorization(hass,zone):
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","heat",{"hvac_modes":["off","heat"],"temperature":24,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=AsyncMock())
+    await emergency.load()
+    emergency.resume_authorized=True
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.armed and not emergency.resume_authorized
+    assert emergency.store.async_save.await_args.args[0]["resume_authorized"] is False
+
 async def test_fixed_heater_storage_failure_never_dispatches(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
