@@ -310,7 +310,7 @@ class EmergencyIR:
                 return
         action=self.fixed_failover.update(now,available=available,
             delay=self.o["fixed_backup_delay_minutes"]*60,heater_state=heater_state,
-            room_c=monitor.temperature_c,target_c=recovery_target,
+            room_c=monitor.temperature_c,target_c=recovery_target,start_below_c=target,
             boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
             recovery_delay=self.o["recovery_observation_minutes"]*60,
             permitted=self.permitted(monitor,require_cooling=not (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending)))
@@ -344,8 +344,17 @@ class EmergencyIR:
             self.heat_target=choice.target
             if not await self.persist():
                 return
-            if not self.permitted(self.z._monitor()):
-                self.stop("emergency_conditions_unavailable")
+            latest_monitor=self.z._monitor()
+            if not self.permitted(latest_monitor,cold=True):
+                if self.permitted(latest_monitor):
+                    # The room warmed while recording the intent; no command
+                    # was sent, so preserve the outage timer and allow a later attempt.
+                    self.attempt.attempt_recorded=False
+                    self.heat_target=None
+                    if await self.persist():
+                        self.status="waiting_for_cold"
+                else:
+                    self.stop("emergency_conditions_unavailable")
                 return
             current_boiler=self.hass.states.get(self.z.source)
             if current_boiler is not None and current_boiler.state not in ("unknown","unavailable"):
@@ -357,7 +366,7 @@ class EmergencyIR:
             self.fixed_failover.start_pending=True
             self.fixed_sent_at=now
             self.status="heat_attempt_unconfirmed"
-            await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target},cold=False)
+            await self.command("set_temperature",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"heat","temperature":choice.target},cold=True)
         elif action=="stop_backup":
             self.stop_attempted=True
             if not await self.persist():

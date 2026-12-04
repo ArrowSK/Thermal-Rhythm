@@ -76,20 +76,45 @@ async def test_fixed_backup_follows_boiler_outage_and_heating_recovery(hass,zone
     assert not sent
     clock[0]=900
     await emergency.evaluate(zone._monitor())
+    assert not sent and emergency.status=="waiting_for_cold"
+    zone._monitor().temperature_c=19.4
+    clock[0]=901
+    await emergency.evaluate(zone._monitor())
     assert sent[0][0]=="set_temperature" and sent[0][1]["temperature"]==20
     hass.states.async_set("climate.ac","heat",{**heater,"temperature":20})
-    clock[0]=901
+    clock[0]=902
     await emergency.evaluate(zone._monitor())
     assert emergency.status=="heat_attempt_unconfirmed"
     hass.states.async_set("climate.boiler","heat",{"hvac_action":"heating"})
-    clock[0]=902
+    clock[0]=903
     await emergency.evaluate(zone._monitor())
     assert sent[-1][0]=="set_hvac_mode" and sent[-1][1]["hvac_mode"]=="off"
     hass.states.async_set("climate.ac","off",heater)
-    clock[0]=903
+    clock[0]=904
     await emergency.evaluate(zone._monitor())
     assert emergency.status=="backup_stopped"
     assert emergency.attempt.attempt_recorded is False
+
+async def test_fixed_backup_room_warms_during_persistence_without_losing_authorization(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    hass.states.async_set("climate.ac","off",{"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("climate.boiler","unavailable")
+    sent=[]
+    hass.services.async_register("climate","set_temperature",lambda call:sent.append(call))
+    async def warm_during_save(data):
+        if data.get("attempted"):
+            zone._monitor().temperature_c=20
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=warm_during_save)
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not sent and emergency.armed and not emergency.attempt.attempt_recorded
+    assert emergency.status=="waiting_for_cold"
 
 async def test_fixed_backup_outage_timer_resets_when_boiler_returns(hass,zone,monkeypatch):
     clock=[0]

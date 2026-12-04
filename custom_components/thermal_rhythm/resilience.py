@@ -82,13 +82,13 @@ class FixedHeaterFailover:
     start_pending: bool = False
     stop_pending: bool = False
 
-    def update(self, now, *, available, delay, heater_state, room_c, target_c,
+    def update(self, now, *, available, delay, heater_state, room_c, target_c, start_below_c,
                boiler_action, recovery_delay, permitted):
         now, delay, recovery_delay = map(finite_number, (now, delay, recovery_delay))
-        room_c, target_c = map(finite_number, (room_c, target_c))
+        room_c, target_c, start_below_c = map(finite_number, (room_c, target_c, start_below_c))
         if (now is None or delay is None or delay < 0 or recovery_delay is None
                 or recovery_delay < 0 or type(available) is not bool
-                or room_c is None):
+                or room_c is None or start_below_c is None):
             self.unavailable_since = self.recovery_since = None
             return "inputs_unknown"
         if permitted is not True:
@@ -129,7 +129,9 @@ class FixedHeaterFailover:
             return "heater_not_available_for_control"
         if self.unavailable_since is None or now < self.unavailable_since:
             self.unavailable_since = now
-        return "start_backup" if now - self.unavailable_since >= delay else "waiting_for_boiler"
+        if now - self.unavailable_since < delay:
+            return "waiting_for_boiler"
+        return "start_backup" if room_c < start_below_c else "waiting_for_cold"
 
 @dataclass
 class UnservedHeatWatch:

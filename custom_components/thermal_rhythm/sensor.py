@@ -149,6 +149,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return "Backup needs attention"
         if backup=="waiting_for_boiler":
             return "Boiler unavailable — waiting for backup"
+        if backup=="waiting_for_cold":
+            return "Boiler unavailable — room above backup threshold"
         if z.options["control_mode"]=="emergency_only":
             return "Emergency backup armed" if z.emergency.armed else "Emergency backup not armed"
         if not z.active_guard.armed:

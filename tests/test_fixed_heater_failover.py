@@ -7,8 +7,8 @@ from custom_components.thermal_rhythm.resilience import FixedHeaterFailover
 class FixedHeaterFailoverTests(unittest.TestCase):
     def setUp(self):
         self.policy = FixedHeaterFailover()
-        self.args = dict(available=False, delay=900, heater_state="off", room_c=22,
-                         target_c=19.5, boiler_action=None, recovery_delay=300,
+        self.args = dict(available=False, delay=900, heater_state="off", room_c=19,
+                         target_c=19.5, start_below_c=19.5, boiler_action=None, recovery_delay=300,
                          permitted=True)
 
     def update(self, now, **changes):
@@ -36,10 +36,20 @@ class FixedHeaterFailoverTests(unittest.TestCase):
 
     def test_recovery_idle_requires_warm_room_and_stable_availability(self):
         self.policy.owned = True
-        self.assertEqual(self.update(0, available=True, heater_state="heat"), "waiting_for_recovery")
-        self.assertEqual(self.update(299, available=True, heater_state="heat"), "waiting_for_recovery")
+        self.assertEqual(self.update(0, available=True, heater_state="heat", room_c=22), "waiting_for_recovery")
+        self.assertEqual(self.update(299, available=True, heater_state="heat", room_c=22), "waiting_for_recovery")
         self.assertEqual(self.update(300, available=True, heater_state="heat", room_c=18), "waiting_for_recovery")
-        self.assertEqual(self.update(301, available=True, heater_state="heat"), "stop_backup")
+        self.assertEqual(self.update(301, available=True, heater_state="heat", room_c=22), "stop_backup")
+
+    def test_outage_timer_continues_while_room_is_warm(self):
+        self.assertEqual(self.update(0, room_c=22), "waiting_for_boiler")
+        self.assertEqual(self.update(900, room_c=19.5), "waiting_for_cold")
+        self.assertEqual(self.update(901, room_c=19.4), "start_backup")
+
+    def test_cold_does_not_bypass_the_outage_delay(self):
+        self.assertEqual(self.update(0, room_c=18), "waiting_for_boiler")
+        self.assertEqual(self.update(899, room_c=18), "waiting_for_boiler")
+        self.assertEqual(self.update(900, room_c=18), "start_backup")
 
     def test_no_blind_takeover_and_missing_sensor(self):
         self.assertEqual(self.update(0, heater_state="heat"), "heater_not_available_for_control")
