@@ -534,7 +534,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             monitor=SimpleNamespace(temperature_c=temperature)
             advice,heat,cool,valid=c.coordinator.calculate(plan,monitor)
             self.assertTrue(valid)
-            self.assertEqual((heat,cool),(23,24))
+            self.assertEqual((heat,cool),({"climate.test":23},{"climate.ac":24}))
             self.assertEqual(advice.mode,expected)
         call.assert_not_awaited()
 
