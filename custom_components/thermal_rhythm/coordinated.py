@@ -222,6 +222,9 @@ class CoordinatedScope:
         upper=o["protected_max_c"] if o["pet_guard"] else 40
         heat_enabled,cool_enabled=seasonal_roles(season,monitor.temperature_c,lower,upper,
             heat_enabled=heat_enabled,cool_enabled=cool_enabled,protection=o["pet_guard"])
+        if plan.reason=="frost_protection" and "heat" in roles:
+            season="winter"
+            heat_enabled,cool_enabled=True,False
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
         manual=self.zone.manual
@@ -278,8 +281,13 @@ class CoordinatedScope:
                 valid=False
                 if any(r["status"]!="normal" for r in self.shared_rooms.values()):
                     advice=shared_advice
-        restricted,activation_valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,
-            essential=plan.reason=="frost_after_absence" and advice.mode=="heat")
+        if plan.reason=="frost_protection" and advice.mode=="heat":
+            # Optional comfort activation thresholds must not block frost
+            # heating; ownership, capability and changeover checks still apply.
+            restricted,activation_valid=advice,True
+        else:
+            restricted,activation_valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,
+                essential=plan.reason=="frost_after_absence" and advice.mode=="heat")
         if valid or not activation_valid:
             advice=restricted
         valid=valid and activation_valid

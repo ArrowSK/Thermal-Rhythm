@@ -138,7 +138,7 @@ class IncidentAdapter:
         nid="thermal_rhythm_incident_"+self.z.entry.entry_id
         if i.severity=="normal":
             persistent_notification.async_dismiss(self.hass,nid)
-        elif RANK[i.severity]>=2 and (self.o["resilience_notifications"] or self.o["temperature_notifications"] or self.o["pet_guard"]):
+        elif RANK[i.severity]>=2 and (self.o["resilience_notifications"] or self.o["temperature_notifications"] or self.o["pet_guard"] or self.o.get("frost_always_enabled")):
             persistent_notification.async_create(self.hass,
                 f"{self.z.entry.title}: {describe_incident(i.reason)}. Check the Climate Control dashboard.",
                 title="Thermal Rhythm — "+i.severity,notification_id=nid)

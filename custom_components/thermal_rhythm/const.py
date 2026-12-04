@@ -164,6 +164,7 @@ DEFAULTS = {
     "proximity_distance_km": 2.0,
     "away_offset_c": 0.0,
     "frost_temperature_c": 5.0,
+    "frost_always_enabled": False,
     "frost_after_hours": 0,
     "responsive_offset_c": 0.0,
     "responsive_threshold_c": 1.0,
