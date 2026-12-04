@@ -77,7 +77,7 @@ class EmergencyIR:
         self.fixed_sent_at=None
         self.restored_session=False
 
-    def eligible(self):
+    def eligible(self, *, require_cooling=True):
         entity=self.o.get("backup_heat_entity")
         scope=self.z.coordinator
         state=self.hass.states.get(entity) if entity else None
@@ -118,7 +118,7 @@ class EmergencyIR:
             and self.o.get("failover_policy")=="automatic" and entity and scope
             and entity!=self.z.source and scope.capable({entity:frozenset(("heat",))})
             and self.z.health.power_ready and mains_safe
-            and backup_fault_clear and cooling_safe
+            and backup_fault_clear and (cooling_safe or not require_cooling)
             and not scope.ownership_conflict() and not scope.failover.competing_writer())
 
     def arm(self):
@@ -166,10 +166,10 @@ class EmergencyIR:
             _LOGGER.exception("Emergency heating attempt could not be recorded")
             return False
 
-    def permitted(self,monitor,*,cold=False):
+    def permitted(self,monitor,*,cold=False,require_cooling=True):
         target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
         return bool(self.armed and self.storage_ok and self.z.dispatch_permitted
-            and monitor.temperature_c is not None and (not cold or monitor.temperature_c<target) and self.eligible())
+            and monitor.temperature_c is not None and (not cold or monitor.temperature_c<target) and self.eligible(require_cooling=require_cooling))
 
     @property
     def fixed_wait_seconds(self):
@@ -181,7 +181,8 @@ class EmergencyIR:
     async def evaluate(self,monitor):
         if not self.armed:
             return
-        if not self.permitted(monitor):
+        heater_managed=(self.o.get("emergency_fixed_heater") and (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending))
+        if not self.permitted(monitor,require_cooling=not heater_managed):
             self.stop("emergency_conditions_unavailable")
             return
         if self.o.get("emergency_fixed_heater"):
@@ -311,7 +312,8 @@ class EmergencyIR:
             delay=self.o["fixed_backup_delay_minutes"]*60,heater_state=heater_state,
             room_c=monitor.temperature_c,target_c=recovery_target,
             boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
-            recovery_delay=self.o["recovery_observation_minutes"]*60,permitted=self.permitted(monitor))
+            recovery_delay=self.o["recovery_observation_minutes"]*60,
+            permitted=self.permitted(monitor,require_cooling=not (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending)))
         if action in ("awaiting_start","backup_active_unconfirmed","waiting_for_recovery"):
             self.status="heat_attempt_unconfirmed"
         elif action=="awaiting_stop":
@@ -365,7 +367,7 @@ class EmergencyIR:
                 unchanged=current is not None and current.state=="heat" and abs(float(current.attributes.get("temperature"))-self.heat_target)<1e-6
             except (TypeError,ValueError):
                 unchanged=False
-            if not self.permitted(self.z._monitor()) or not unchanged:
+            if not self.permitted(self.z._monitor(),require_cooling=False) or not unchanged:
                 self.stop("emergency_external_change")
                 return
             current_boiler=self.hass.states.get(self.z.source)
@@ -389,10 +391,10 @@ class EmergencyIR:
             self.fixed_failover.stop_pending=True
             self.fixed_sent_at=now
             self.status="stop_attempt_unconfirmed"
-            await self.command("set_hvac_mode",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"off"},cold=False)
+            await self.command("set_hvac_mode",{"entity_id":self.o["backup_heat_entity"],"hvac_mode":"off"},cold=False,require_cooling=False)
 
-    async def command(self,service,data,*,cold=True):
-        if not self.permitted(self.z._monitor(),cold=cold):
+    async def command(self,service,data,*,cold=True,require_cooling=True):
+        if not self.permitted(self.z._monitor(),cold=cold,require_cooling=require_cooling):
             self.stop("emergency_conditions_unavailable")
             return
         try:
