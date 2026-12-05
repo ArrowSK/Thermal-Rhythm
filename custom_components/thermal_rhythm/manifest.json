@@ -23,5 +23,5 @@
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/ArrowSK/Thermal-Rhythm/issues",
-  "version": "1.2.1"
+  "version": "1.2.2"
 }
