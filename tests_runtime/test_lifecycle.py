@@ -494,7 +494,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v111.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v121.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -1204,7 +1204,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v111.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v121.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)

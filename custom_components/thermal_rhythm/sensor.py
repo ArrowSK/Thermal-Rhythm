@@ -189,6 +189,29 @@ _BLOCKED_PHASES={
     "recovery_ready":"Backup handover ready for review",
 }
 
+def household_context(z):
+    """Describe existing permissions and configured controller, never grant authority."""
+    mode=z.options["control_mode"]
+    legacy=z.options.get("compatibility_automation_entity")
+    state=z.hass.states.get(legacy) if legacy else None
+    legacy_state=state.state if state is not None and state.state in ("on","off") else "unknown"
+    source=z.attrs.get("independent_temperature_source") or z.options.get("room_temperature_entity")
+    reading=z.hass.states.get(source) if source else None
+    sensor_name=getattr(reading,"attributes",{}).get("friendly_name") or source
+    backup_permission=None
+    if mode=="emergency_only":
+        backup_permission=("disabled" if not z.emergency.armed else
+                           "permitted" if z.dispatch_permitted else "blocked")
+    return {"legacy_controller_name":(getattr(state,"attributes",{}).get("friendly_name") or legacy),
+            "legacy_controller_state":legacy_state,
+            "room_sensor_name":sensor_name,
+            "backup_permission_state":backup_permission,
+            "schedule_authorized":mode in ("standalone","compatibility") and z.active_guard.armed and z.dispatch_permitted,
+            "manual_override_policy":z.options["manual_override_policy"] if z.manual.enabled else None,
+            "manual_override_minutes":z.options["manual_override_minutes"] if z.manual.enabled else None,
+            "manual_override_return_minutes":z.options["manual_override_return_minutes"] if z.manual.enabled else None}
+
+
 class HouseholdStatusSensor(EquipmentHealthSensor):
     """Plain-language status; no actuator or raw configuration exposed."""
     def __init__(self,entry):
@@ -278,7 +301,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         z=self.controller
         a=z.attrs
         hold=z.manual.hold
-        return {"temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,
+        return {**household_context(z),"temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,
             "hold_status":z.manual.details()["manual_override_status"],
             "hold_return_until":hold.until+hold.release_minutes*60 if hold.until is not None else None,
             "automatic_control":z.active_guard.armed and z.master_enabled and z.options["control_mode"]!="emergency_only",

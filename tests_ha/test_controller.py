@@ -76,6 +76,27 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("did not acknowledge",sensor.extra_state_attributes["control_explanation"])
         call.assert_not_awaited()
 
+    async def test_household_context_does_not_confuse_permission_and_controller(self):
+        from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
+        c,states,call=self.make("emergency_only",compatibility_automation_entity="automation.ahc",
+            room_temperature_entity="sensor.room")
+        c.entry.runtime_data=c
+        states["automation.ahc"]=SimpleNamespace(state="on",attributes={"friendly_name":"Advanced Heating Control"})
+        states["sensor.room"]=self.room("21")
+        sensor=HouseholdStatusSensor(c.entry)
+        a=sensor.extra_state_attributes
+        self.assertEqual(a["legacy_controller_state"],"on")
+        self.assertEqual(a["legacy_controller_name"],"Advanced Heating Control")
+        self.assertEqual(a["backup_permission_state"],"disabled")
+        self.assertFalse(a["schedule_authorized"])
+        c.emergency.armed=True
+        self.assertEqual(sensor.extra_state_attributes["backup_permission_state"],"permitted")
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        self.assertEqual(sensor.extra_state_attributes["backup_permission_state"],"blocked")
+        states.pop("automation.ahc")
+        self.assertEqual(sensor.extra_state_attributes["legacy_controller_state"],"unknown")
+        call.assert_not_awaited()
+
     async def test_household_next_schedule_point_is_informational(self):
         from zoneinfo import ZoneInfo
         c,states,call=self.make(rhythm_enabled=True,wake_time="07:35:00",
