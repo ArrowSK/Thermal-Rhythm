@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 — Reliability, seasonal protection and household diagnostics
+
+- Enforce explicit permission and pause gates for frost protection and equipment dispatch. Reject stale, future-dated and implausible room readings; retain valid fallback sensor selection.
+- Make opposite-season Pet Guard an explicit checkbox. It is off by default; enable **Ignore seasonal restrictions for Pet Guard** to retain previously implicit opposite-season protection in automatic seasonal coordination. Alerts remain available when a protective request is blocked. Frost and separately authorized emergency heating retain their distinct policies.
+- Add opt-in clean-shutdown restoration for supported standalone zones, with a one-use, time-limited checkpoint and fresh matching equipment evidence. Ordinary unclean restarts, unsupported topologies and uncertain commands do not grant new authority.
+- Strengthen fixed-heater recovery and infrared emergency attempts with fresh same-source measurement evidence, configuration-bound authorization and no blind repeat. Existing fixed-heater restart records without the configuration fingerprint require explicit rearming once.
+- Include additional and alarm-shifted schedule points in next-period temporary hold expiry; reset room trend and ventilation evidence on source changes.
+- Clarify requested versus reported or assumed equipment state, waiting reasons, active versus saved temperature adjustments, Pet Guard policy, next configured schedule point and notification submission uncertainty. Preserve existing entity IDs, resource aliases and customized dashboards.
+- Add the [28-scenario production acceptance protocol](docs/PRODUCTION_VALIDATION.md), with independent AHC comparison, supervised trials and rollback.
+
+Controlled-testing prerelease. The implementation and merged baseline passed CI on Home Assistant 2026.11 and 2026.12, but physical equipment, domestic hot water, complete scenario replay and household acceptance remain outstanding. Install in Observe initially; automatic operation requires separate installation-specific review and explicit authorization.
+
 ## 1.1.9 — Backup recovery and clearer control status
 
 - Add fixed-panel backup following prolonged boiler unavailability and low room temperature, with configurable delay, restart reconciliation and explicit uncertainty about physical heating.
