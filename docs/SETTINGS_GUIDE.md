@@ -36,6 +36,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 |---|---|
 | Use verified heating demand to switch heat on and off | Off |
 | Minimum startup grace before arming (seconds) | 0 |
+| Resume previously armed climate after a clean HA restart | Off |
 | Control mode | Observe |
 | Equipment configuration (heating / cooling / combined / reversible) | heating |
 | Primary thermostat temperature step (°C) | Not set; enter a verified value only when the device does not report it. |

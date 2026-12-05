@@ -46,6 +46,7 @@ DEFAULTS = {
     "window_open_action": "default",
     "window_setback_c": 0.0,
     "startup_delay_seconds": 0,
+    "resume_after_restart": False,
     "additional_cooling_entities": [],
     "cool_comfort_c": 25.0,
     "cool_sleep_c": 23.0,

@@ -21,7 +21,7 @@ The Overview displays the operating mode separately from its permission and equi
 
 ## Updates and saved settings
 
-The saved schedule, curve points, selected sensors and other zone settings belong to the Home Assistant configuration entry. Installing another integration version does not intentionally reset them. After an update or restart, check the zone, its schedule and equipment. An explicitly authorized fixed-backup session may restore after a full Home Assistant restart when its safety checks pass; an integration reload disarms it. Other automatic control requires explicit rearming. Back up Home Assistant before updating. A future release that changes the configuration format must preserve existing settings through a tested migration; keeping a backup remains important because no update or rollback can be guaranteed under every failure condition.
+The saved schedule, curve points, selected sensors and other zone settings belong to the Home Assistant configuration entry. Installing another integration version does not intentionally reset them. After an update or restart, check the zone, its schedule and equipment. An explicitly authorized fixed-backup session may restore after a full Home Assistant restart when its safety checks pass; an integration reload disarms it. Other automatic control requires explicit rearming unless the optional clean-restart checkpoint is enabled for a supported standalone zone and all revalidation checks pass. Back up Home Assistant before updating. A future release that changes the configuration format must preserve existing settings through a tested migration; keeping a backup remains important because no update or rollback can be guaranteed under every failure condition.
 
 ## Add temperatures during the day
 
@@ -43,7 +43,7 @@ Use **Resume schedule** to cancel a configured hold. It does not turn automatic 
 
 Turn off **Automatic climate control** on Overview. This pauses Thermal Rhythm in all rooms. Your thermostat and appliances may continue at their current settings. Monitoring and configured alerts remain active.
 
-To resume, turn the master switch on, then explicitly enable the relevant room's automatic-control switch after checking the equipment. Turning the master on alone never starts a zone. A Home Assistant restart or settings change also requires explicit rearming. If you need physical shutdown, use the appliance's verified native controls instead.
+To resume, turn the master switch on, then explicitly enable the relevant room's automatic-control switch after checking the equipment. Turning the master on alone never starts a zone. A settings change requires explicit rearming. A restart normally does too; the separately enabled clean-restart or fixed-backup recovery policies are limited exceptions. If you need physical shutdown, use the appliance's verified native controls instead.
 
 ## What the status means
 

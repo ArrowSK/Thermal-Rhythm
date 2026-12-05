@@ -40,4 +40,4 @@ Compare recommendations against a full representative day and relevant away/slee
 
 Compatibility mode keeps the existing controller and requires its verified target interface instead. Do not turn off a controller that you intend to retain in Compatibility. See [compatibility](COMPATIBILITY.md).
 
-Settings changes reload the zone disarmed. Do not assume settings, master ON or restart will resume automatic control. Stop owned fans and confirm they are off before reload or upgrade.
+Settings changes reload the zone disarmed. Do not assume settings, master ON or restart will resume automatic control. The optional clean-restart and stationary fixed-backup recovery policies require separate authorization and revalidation. Stop owned fans and confirm they are off before reload or upgrade.

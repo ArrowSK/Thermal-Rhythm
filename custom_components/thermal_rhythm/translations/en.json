@@ -88,7 +88,7 @@
       },
       "settings": {
         "title": "Heating settings",
-        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Restart, reload, external changes and safety failures disarm it. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold and season still suspend writes. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation. Backup control requires verified independent hardware transfer evidence, not an assumed or software-only off state. Default is notify-only.",
+        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Reload, external changes and safety failures disarm it. Restart requires rearming unless a separately authorized recovery policy passes its checks. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold still suspends ordinary writes, and seasonal restrictions apply unless explicitly authorized protection takes precedence. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation. Backup control requires verified independent hardware transfer evidence, not an assumed or software-only off state. Default is notify-only.",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -304,7 +304,8 @@
           "emergency_fixed_heater": "Use a fixed heat-only backup with reported state",
           "fixed_backup_reported_activity": "Use reported equipment states without independent activity sensors",
           "frost_always_enabled": "Always protect against a cold room (frost)",
-          "pet_guard_cross_season": "Allow Pet Guard to use equipment outside its normal season"
+          "pet_guard_cross_season": "Allow Pet Guard to use equipment outside its normal season",
+          "resume_after_restart": "Resume previously armed climate after a clean HA restart"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -521,7 +522,8 @@
           "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load.",
           "fixed_backup_reported_activity": "Allow fixed-backup coordination using fresh Home Assistant climate states when activity sensors are not configured. IR states can be assumed and do not confirm physical equipment operation or shutdown.",
           "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
-          "pet_guard_cross_season": "Off by default. In a coordinated zone, a valid measured breach may request the protected boundary despite comfort season, schedule, presence or missing outdoor comfort data. Explicit pause, unknown safety inputs, ownership and equipment interlocks still apply."
+          "pet_guard_cross_season": "Off by default. In a coordinated zone, a valid measured breach may request the protected boundary despite comfort season, schedule, presence or missing outdoor comfort data. Explicit pause, unknown safety inputs, ownership and equipment interlocks still apply.",
+          "resume_after_restart": "Off by default. Supported standalone zones without backup or auxiliary equipment may resume after a clean shutdown only if configuration, fresh equipment evidence and reviewed dependencies match. Reloads and unclean shutdowns do not resume. The fixed-heater backup has separate recovery rules."
         }
       },
       "import_ahc": {
@@ -577,7 +579,8 @@
           "shared_heat_verified": "I verified independent local room regulation, safe boiler heat requests and hydraulic protection",
           "heating_demand_control": "Use verified heating demand to switch heat on and off",
           "startup_delay_seconds": "Minimum startup grace before arming (seconds)",
-          "primary_step_c": "Primary thermostat temperature step (°C)"
+          "primary_step_c": "Primary thermostat temperature step (°C)",
+          "resume_after_restart": "Resume previously armed climate after a clean HA restart"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -603,7 +606,8 @@
           "compatibility_underlying_entities": "Physical climate devices controlled by the verified virtual thermostat. These are reserved to prevent competing writers.",
           "shared_heat_room_entities": "Additional room thermostats used to assess demand for one shared boiler. Their reported values are read; this does not change their settings.",
           "heating_demand_control": "Optional coordinated heating demand control. It needs compatible equipment and the independent feedback and safeguards required by this integration.",
-          "startup_delay_seconds": "Wait this long after startup before the zone can be armed. This does not automatically arm it."
+          "startup_delay_seconds": "Wait this long after startup before the zone can be armed. This does not automatically arm it.",
+          "resume_after_restart": "Off by default. Supported standalone zones without backup or auxiliary equipment may resume after a clean shutdown only if configuration, fresh equipment evidence and reviewed dependencies match. Reloads and unclean shutdowns do not resume. The fixed-heater backup has separate recovery rules."
         }
       },
       "comfort": {

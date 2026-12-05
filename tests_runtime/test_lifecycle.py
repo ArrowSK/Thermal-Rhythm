@@ -54,6 +54,43 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+@pytest.mark.parametrize("outcome",["restore","reload","changed_target","paused","unclean"])
+async def test_clean_restart_authorization_is_one_use_and_revalidated(hass:HomeAssistant,outcome):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    source(hass)
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"resume_after_restart":True})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    z=e.runtime_data
+    assert z.active_guard.armed
+    if outcome!="unclean":
+        await z.restart.capture()
+        assert z.restart.status=="checkpoint_saved"
+    if outcome=="paused":
+        await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    if outcome=="changed_target":
+        attrs=dict(hass.states.get("climate.test").attributes)
+        hass.states.async_set("climate.test","heat",{**attrs,"temperature":23})
+    else:
+        source(hass)
+    if outcome!="reload":
+        hass.data["thermal_rhythm_master"].started_entries.clear()
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.active_guard.armed is (outcome=="restore")
+    if outcome=="restore":
+        assert e.runtime_data.restart.status=="restored"
+        # A consumed checkpoint cannot be replayed by a subsequent crash.
+        hass.data["thermal_rhythm_master"].started_entries.clear()
+        assert await hass.config_entries.async_reload(e.entry_id)
+        await hass.async_block_till_done()
+        assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass:HomeAssistant):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})

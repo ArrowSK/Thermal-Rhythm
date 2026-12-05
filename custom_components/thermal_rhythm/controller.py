@@ -76,6 +76,8 @@ class ZoneController:
         self.incidents = IncidentAdapter(self)
         from .emergency_ir import EmergencyIR
         self.emergency = EmergencyIR(self)
+        from .restart import RestartRestore
+        self.restart = RestartRestore(self)
 
     @callback
     def start(self):
@@ -117,7 +119,7 @@ class ZoneController:
 
     @callback
     def request(self, *_):
-        if self.closed:
+        if self.closed or self.restart.stopping:
             return
         self.dirty = True
         if self.task is None or self.task.done():
@@ -381,6 +383,7 @@ class ZoneController:
 
     @callback
     def pause_master(self):
+        self.restart.cancel()
         self.active_guard.stop("master_paused")
         self.emergency.stop("master_paused")
         self.trv.stop()
@@ -403,8 +406,8 @@ class ZoneController:
 
     @property
     def dispatch_permitted(self):
-        return (self.master_enabled and not self.closed and self.configuration_current
-                and self.external_controller_clear() and self.custom_condition_clear)
+        return (self.master_enabled and not self.closed and not self.restart.stopping
+                and self.configuration_current and self.external_controller_clear() and self.custom_condition_clear)
 
     def external_controller_clear(self):
         """An explicitly named legacy automation must be off in standalone mode."""
@@ -415,7 +418,9 @@ class ZoneController:
         return state is not None and state.state=="off"
 
     @callback
-    def arm(self):
+    def arm(self, *, restoring=False):
+        if not restoring:
+            self.restart.cancel()
         if not self.dispatch_permitted or monotonic()-self.loaded_at<self.options["startup_delay_seconds"]:
             return False
         if self.options["control_mode"]=="emergency_only":
@@ -446,7 +451,7 @@ class ZoneController:
             self.request()
             return result
         if self.coordinator:
-            if self.closed or self.options["control_mode"]!=MODE_STANDALONE or self.task is not None and not self.task.done():
+            if self.closed or self.options["control_mode"]!=MODE_STANDALONE or not restoring and self.task is not None and not self.task.done():
                 return False
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
@@ -461,7 +466,7 @@ class ZoneController:
                 or conflicts(self.hass,self.entry,self.options)
                 or not self._monitor_allows_write(self._monitor())
                 or self._recommendation(state, plan).target is None
-                or self.task is not None and not self.task.done()):
+                or not restoring and self.task is not None and not self.task.done()):
             return False
         self.health.update(plan,self._monitor())
         if not self.health.power_ready or self.health.failed("heat"):
@@ -477,7 +482,9 @@ class ZoneController:
         return result
 
     @callback
-    def disarm(self):
+    def disarm(self, *, preserve_restart=False):
+        if not preserve_restart:
+            self.restart.cancel()
         self.active_guard.stop()
         self.emergency.stop()
         self.trv.stop()
@@ -517,6 +524,9 @@ class ZoneController:
                             _LOGGER.exception("Thermal Rhythm listener failed")
 
     async def _evaluate(self):
+        if self.restart.stopping:
+            return
+        self.restart.try_restore()
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
             self.emergency.stop("master_paused")
@@ -617,6 +627,7 @@ class ZoneController:
             "control_mode": self.options["control_mode"],
             "armed": self.active_guard.armed,
             "control_status": self.active_guard.status,
+            "restart_resume_status": self.restart.status,
             "reason": plan.reason,
             "input_issues": self.input_issues if plan.reason == "advanced_input_unknown" else [],
             "adaptive_reference_c": base_plan.target_c,
