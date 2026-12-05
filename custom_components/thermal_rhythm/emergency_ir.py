@@ -187,6 +187,7 @@ class EmergencyIR:
                 and self.storage_ok and self.z.dispatch_permitted):
             # Loss of communication is not evidence that the heater was
             # manually changed or switched off. Reconcile when it returns.
+            self.fixed_failover.reset_recovery()
             self.status="emergency_conditions_unavailable"
             return
         if (self.o.get("emergency_fixed_heater") and monitor.temperature_c is None
@@ -196,6 +197,7 @@ class EmergencyIR:
             # Do not let an unobserved outage count towards a later start.
             if not heater_managed:
                 self.fixed_failover.unavailable_since=None
+            self.fixed_failover.reset_recovery()
             self.status="emergency_conditions_unavailable"
             return
         if not self.permitted(monitor,require_cooling=not heater_managed):
@@ -329,6 +331,7 @@ class EmergencyIR:
             room_c=monitor.temperature_c,target_c=recovery_target,start_below_c=target,
             boiler_action=boiler.attributes.get("hvac_action") if available is True else None,
             recovery_delay=self.o["recovery_observation_minutes"]*60,
+            room_report=self.z.monitor_report,room_source=self.z.monitor_source,
             permitted=self.permitted(monitor,require_cooling=not (self.fixed_failover.owned or self.fixed_failover.start_pending or self.fixed_failover.stop_pending)))
         if action in ("awaiting_start","backup_active_unconfirmed","waiting_for_recovery"):
             self.status="heat_attempt_unconfirmed"
@@ -400,16 +403,18 @@ class EmergencyIR:
             age=(dt_util.utcnow()-report).total_seconds() if report else None
             current_plan=self.z._policy()
             current_room=self.z._monitor().temperature_c
+            current_target=(max(self.o["protected_min_c"],current_plan.target_c)
+                if current_plan.permits_write and current_plan.target_c is not None else None)
             recovery_confirmed=(current_boiler is not None and current_boiler.state not in ("unknown","unavailable")
                 and age is not None and 0<=age<=self.o.get("activity_max_age_minutes",10)*60
-                and (current_boiler.attributes.get("hvac_action")=="heating" or
-                     current_plan.permits_write and current_plan.target_c is not None and current_room is not None
-                     and current_room>=max(self.o["protected_min_c"],current_plan.target_c)
-                     and self.fixed_failover.recovery_since is not None
-                     and monotonic()-self.fixed_failover.recovery_since>=self.o["recovery_observation_minutes"]*60))
+                and self.fixed_failover.recovery_confirmed(monotonic(),room_c=current_room,
+                    target_c=current_target,start_below_c=target,
+                    boiler_action=current_boiler.attributes.get("hvac_action"),
+                    recovery_delay=self.o["recovery_observation_minutes"]*60,
+                    room_report=self.z.monitor_report,room_source=self.z.monitor_source))
             if not recovery_confirmed:
                 self.stop_attempted=False
-                self.fixed_failover.recovery_since=None
+                self.fixed_failover.reset_recovery()
                 await self.persist()
                 self.status="heat_attempt_unconfirmed"
                 return
