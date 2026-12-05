@@ -106,9 +106,21 @@ class IncidentAdapter:
         except (ValueError,TypeError):
             return True
 
+    def delivery_summary(self):
+        """Do not disclose destination identifiers in the household summary."""
+        if not self.storage_ok:
+            return "storage_unavailable"
+        values=set(self.delivery_status.values())
+        if values & {"failed_or_uncertain","destination_unavailable","invalid_preferences","destination_changed"}:
+            return "attention"
+        if "submitted" in values:
+            return "submitted_unconfirmed"
+        return "not_attempted"
+
     def details(self):
         i=self.incident
         return {"incident_id":i.id or None,"severity":i.severity,"reason":i.reason,
+            "summary":describe_incident(i.reason),"notification_status":self.delivery_summary(),
             "opened":i.opened or None,"acknowledged":i.severity!="normal" and i.acknowledged>=RANK[i.severity],
             "snooze_until":i.snooze_until,"storage_ok":self.storage_ok,"delivery_status":dict(self.delivery_status),"recent_resolved":list(self.history)}
 
@@ -163,6 +175,8 @@ class IncidentAdapter:
             if phase not in (None,"normal"):
                 if phase!=i.reason:
                     msg+=" Backup: "+describe_incident(phase)+"."
+            if attrs.get("hvac_decision_reason") in ("protection_unserved_low","protection_unserved_high"):
+                msg+=" The required heating or cooling role is unavailable or restricted by the current policy. Check season and equipment settings."
             if i.severity=="critical":
                 msg+=" Verify equipment and arrange local assistance if remote recovery is unavailable."
         if kind=="test":

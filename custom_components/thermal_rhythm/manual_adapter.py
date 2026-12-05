@@ -6,7 +6,7 @@ from datetime import time, timedelta
 from homeassistant.const import UnitOfTemperature
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
-from .manual import ManualOverride, ORDINARY, expiry
+from .manual import ManualOverride, ORDINARY, expiry, next_boundary
 from .rhythm import parse_anchor, Anchor, shifted_wake_point
 from .heating import same
 from .engine import finite_number
@@ -99,25 +99,44 @@ class ManualControl:
             self.entity=entity or self.z.source
         return accepted
 
+    def _schedule_periods(self,local):
+        """Share configured calendar points with the manual hold expiry."""
+        bed=self._anchors("bed_entity","bed_time",local)
+        wake=self._anchors("wake_entity","wake_time",local)
+        periods=[*bed,*wake] if self.o["rhythm_enabled"] else [time.fromisoformat(self.o["comfort_start"]),time.fromisoformat(self.o["comfort_end"])] if self.o["daily_schedule"] else []
+        if self.o["rhythm_enabled"]:
+            usual=time.fromisoformat(self.o["wake_time"])
+            for anchor in wake:
+                for point in self.o["curve_points"]:
+                    shifted=shifted_wake_point(anchor.day,time.fromisoformat(point["time"]),usual,anchor)
+                    periods.append(Anchor(shifted.time(),shifted.date()))
+        # Compare actual timestamps in expiry(), not wall-clock order:
+        # a missing DST hour can move a scheduled point into a later hour.
+        for rule in self.o["weekly_adjustments"]:
+            for offset in range(8):
+                day=local.date()+timedelta(days=offset)
+                if day.weekday() in rule["days"]:
+                    periods.append(Anchor(time.fromisoformat(rule["time"]),day))
+        return bed,periods
+
+    def next_schedule_point(self,local):
+        """Informational configured point, never a forecast of an actuator change."""
+        if self.o["schedule_entities"] or self.o.get("schedule_entity"):
+            return None
+        try:
+            # Unknown helper values cannot establish the next adjusted point.
+            for key in ("wake_entity","bed_entity"):
+                if self.o["rhythm_enabled"] and self.o.get(key):
+                    parse_anchor(self.z._state(self.o[key]))
+            _,periods=self._schedule_periods(local)
+            return next_boundary(local,periods)
+        except (ValueError,TypeError,KeyError,OverflowError):
+            return None
+
     def _begin(self,hold,role,value):
         local=dt_util.now()
         try:
-            bed=self._anchors("bed_entity","bed_time",local)
-            wake=self._anchors("wake_entity","wake_time",local)
-            periods=[*bed,*wake] if self.o["rhythm_enabled"] else [time.fromisoformat(self.o["comfort_start"]),time.fromisoformat(self.o["comfort_end"])] if self.o["daily_schedule"] else []
-            if self.o["rhythm_enabled"]:
-                usual=time.fromisoformat(self.o["wake_time"])
-                for anchor in wake:
-                    for point in self.o["curve_points"]:
-                        shifted=shifted_wake_point(anchor.day,time.fromisoformat(point["time"]),usual,anchor)
-                        periods.append(Anchor(shifted.time(),shifted.date()))
-            # Compare actual timestamps in expiry(), not wall-clock order:
-            # a missing DST hour can move a scheduled point into a later hour.
-            for rule in self.o["weekly_adjustments"]:
-                for offset in range(8):
-                    day=local.date()+timedelta(days=offset)
-                    if day.weekday() in rule["days"]:
-                        periods.append(Anchor(time.fromisoformat(rule["time"]),day))
+            bed,periods=self._schedule_periods(local)
             end=expiry(local,self.o["manual_override_policy"],self.o["manual_override_minutes"],bed,periods,time.fromisoformat(self.o["manual_override_reset_time"]))
             return hold.begin(role,value,local.timestamp(),end,self.o["manual_override_return_minutes"])
         except (ValueError,TypeError,OverflowError):

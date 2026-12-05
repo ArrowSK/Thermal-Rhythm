@@ -1,6 +1,7 @@
 """Recommendation sensor preserving the v0.1 identity."""
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
+from .incidents import describe_incident
 
 async def async_setup_entry(hass, entry, async_add_entities):
     entities=[ReferenceTemperatureSensor(entry), EquipmentHealthSensor(entry), IncidentSensor(entry), HouseholdStatusSensor(entry)]
@@ -124,6 +125,70 @@ class IncidentSensor(EquipmentHealthSensor):
     def extra_state_attributes(self):
         return self.controller.incidents.details()
 
+# These are explanations of existing guard results, not a second climate policy.
+_CONTROL_EXPLANATIONS={
+    "external_change":"A device setting changed outside Thermal Rhythm. Review the equipment and re-enable automatic control if appropriate.",
+    "external_hvac_conflict":"Conflicting equipment modes were reported. Check equipment before re-enabling control.",
+    "physical_activity_conflict":"Equipment activity conflicts with the reported modes. Check equipment before re-enabling control.",
+    "physical_shutdown_timeout":"Physical shutdown was not confirmed. Check equipment before re-enabling control.",
+    "ack_timeout":"The equipment did not acknowledge the last request. Check its actual state; the command will not be blindly repeated.",
+    "command_failed":"The equipment request failed or its outcome is uncertain. Check the equipment before re-enabling control.",
+    "scope_suspended":"Required climate inputs or safety checks are unavailable. Review Health before re-enabling control.",
+    "sensor_unavailable":"The room sensor is unavailable. Check the sensors before re-enabling control.",
+    "sensor_stale":"Room temperature is too old to use. Check the sensors before re-enabling control.",
+    "external_controller_active":"The existing controller is active or unavailable. Check ownership before re-enabling control.",
+    "new_external_dependency":"A new possible equipment controller was detected. Review dependencies before re-enabling control.",
+    "configuration_changed":"Settings changed. Review the configuration before re-enabling control.",
+    "manual_hold":"An external pause switch is on or unavailable.",
+    "custom_condition_blocked":"An external control permission is off or unavailable.",
+    "primary_recovered_rearm_required":"Primary equipment reports recovery. Review its state before re-enabling control.",
+    "primary_recovery_ready_rearm_required":"The backup handover is ready for review. Re-enable control only after checking equipment.",
+    "equipment_health_suspended":"Equipment or power checks prevent automatic control.",
+    "health_evidence_unknown":"Required equipment feedback is unavailable.",
+    "not_in_heat_mode":"The heating equipment is no longer in its expected mode. Check the equipment before re-enabling control.",
+    "compatibility_suspended":"The existing controller or its required inputs are unavailable.",
+    "changeover_wait":"Waiting for the configured safe changeover and compressor delay.",
+    "waiting_physical_shutdown":"Waiting for equipment shutdown evidence; no opposite mode is being started.",
+    "minimum_run":"Waiting for the configured minimum cooling run time.",
+    "rate_limited":"Waiting for the minimum interval between equipment requests.",
+    "awaiting_ack":"Waiting for reported acknowledgement of the last equipment request.",
+    "starting_heat":"Heating requested; awaiting equipment acknowledgement.",
+    "starting_cool":"Cooling requested; awaiting equipment acknowledgement.",
+    "updating_heat":"Heating target requested; awaiting equipment acknowledgement.",
+    "updating_cool":"Cooling target requested; awaiting equipment acknowledgement.",
+    "stopping_heat":"Heating shutdown requested; awaiting equipment acknowledgement.",
+    "stopping_cool":"Cooling shutdown requested; awaiting equipment acknowledgement.",
+}
+_WAITING_STATUS={
+    "changeover_wait":"Waiting for safe changeover",
+    "waiting_physical_shutdown":"Waiting for shutdown confirmation",
+    "minimum_run":"Waiting for minimum cooling run time",
+    "rate_limited":"Waiting between equipment requests",
+    "awaiting_ack":"Waiting for equipment acknowledgement",
+    "starting_heat":"Heating requested — awaiting acknowledgement",
+    "starting_cool":"Cooling requested — awaiting acknowledgement",
+    "updating_heat":"Heating target requested — awaiting acknowledgement",
+    "updating_cool":"Cooling target requested — awaiting acknowledgement",
+    "stopping_heat":"Heating shutdown requested",
+    "stopping_cool":"Cooling shutdown requested",
+}
+_BLOCKED_PHASES={
+    "suspect":"Waiting for equipment recovery or fault confirmation",
+    "power_off":"Waiting for mains power",
+    "power_unknown":"Power availability unknown",
+    "startup_grace":"Waiting after power restoration",
+    "waiting_for_confirmation":"Waiting for backup safety checks",
+    "waiting_for_cooling_confirmation":"Waiting for cooling shutdown confirmation",
+    "backup_ineligible":"Backup cannot be started safely",
+    "backup_failed":"Backup needs attention",
+    "transfer_lost":"Backup transfer needs attention",
+    "manual_intervention":"Equipment needs attention",
+    "approval_required":"Backup approval required",
+    "notify_only":"Equipment needs attention — notify only",
+    "failed_no_demand":"Equipment fault — no backup demand",
+    "recovery_ready":"Backup handover ready for review",
+}
+
 class HouseholdStatusSensor(EquipmentHealthSensor):
     """Plain-language status; no actuator or raw configuration exposed."""
     def __init__(self,entry):
@@ -154,22 +219,76 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         if z.options["control_mode"]=="emergency_only":
             return "Emergency backup armed" if z.emergency.armed else "Emergency backup not armed"
         if not z.active_guard.armed:
-            if z.attrs.get("restart_resume_status")=="waiting_for_fresh_evidence":
+            if z.restart.status=="waiting_for_fresh_evidence":
                 return "Waiting for safe restart checks"
             return "Automatic control not active"
+        if not z.dispatch_permitted:
+            return "Automatic control paused"
+        phase=z.attrs.get("failover_phase")
+        if phase in _BLOCKED_PHASES:
+            return _BLOCKED_PHASES[phase]
+        status=z.active_guard.status
+        if status in _WAITING_STATUS:
+            return _WAITING_STATUS[status]
+        if z.attrs.get("hvac_decision_reason") in ("protection_unserved_low","protection_unserved_high"):
+            return "Pet Guard — protection demand blocked"
+        if z.attrs.get("scope_valid") is False:
+            return "Climate inputs or safety checks unavailable"
         if z.attrs.get("reason") in ("frost_protection","pet_protection_low","pet_protection_high"):
             return {"frost_protection":"Frost protection requested",
                     "pet_protection_low":"Pet Guard — heating requested",
                     "pet_protection_high":"Pet Guard — cooling requested"}[z.attrs["reason"]]
         if z.manual.hold.role:
-            return {"holding":"Temporary temperature hold","returning":"Returning to schedule","paused":"Hold paused by protection"}.get(z.manual.hold.status,"Temporary temperature hold")
-        return {"away":"Away — saving energy","eco_schedule":"Eco","window_open":"Window open","suspected_ventilation":"Possible open window","manual_override":"Temporary temperature hold","manual_return":"Returning to schedule"}.get(z.attrs.get("reason"),"Following climate schedule")
+            return {"holding":"Temporary temperature hold","returning":"Returning to schedule","paused":"Temperature hold paused"}.get(z.manual.hold.status,"Temporary temperature hold")
+        if phase in ("backup_active","recovery_verification"):
+            return "Backup selected — checking recovery" if phase=="recovery_verification" else "Backup selected"
+        if z.attrs.get("hvac_decision_reason") in ("protected_low","protected_high"):
+            return "Pet Guard — heating requested" if z.attrs["hvac_decision_reason"]=="protected_low" else "Pet Guard — cooling requested"
+        return {"away":"Away — saving energy","eco_schedule":"Eco","window_open":"Window open","suspected_ventilation":"Possible open window","manual_override":"Temporary temperature hold","manual_return":"Returning to schedule","forced_comfort":"Comfort override","party":"Party mode"}.get(z.attrs.get("reason"),"Following climate schedule")
+
+    def control_explanation(self):
+        z=self.controller
+        a=z.attrs
+        if not z.master_enabled:
+            return "Automatic requests are paused. This does not turn equipment off."
+        if z.options["control_mode"]=="observe":
+            return "Recommendations only; Thermal Rhythm does not send equipment commands."
+        if z.options["control_mode"]=="emergency_only":
+            return "Only the separately configured emergency backup is managed."
+        if z.restart.status=="waiting_for_fresh_evidence" and not z.active_guard.armed:
+            return "Checking fresh equipment reports and saved restart permission."
+        if a.get("hvac_decision_reason") in ("protection_unserved_low","protection_unserved_high"):
+            return "The protected temperature is breached, but the necessary role is unavailable or restricted. Check season and equipment settings."
+        if z.active_guard.status in _CONTROL_EXPLANATIONS:
+            return _CONTROL_EXPLANATIONS[z.active_guard.status]
+        if a.get("failover_phase") in _BLOCKED_PHASES:
+            return describe_incident(a["failover_phase"]) if a["failover_phase"] in ("waiting_for_confirmation","waiting_for_cooling_confirmation","notify_only","failed_no_demand") else _BLOCKED_PHASES[a["failover_phase"]]+". Check Health."
+        if not z.active_guard.armed:
+            return "Automatic requests are not authorised for this zone. Review Health and re-enable control if appropriate."
+        if not z.dispatch_permitted:
+            return "A current permission or safety gate prevents automatic requests."
+        if a.get("scope_valid") is False:
+            return "Required inputs or the configured equipment scope are invalid. Review Health."
+        return None
 
     @property
     def extra_state_attributes(self):
         z=self.controller
-        return {"temporary_target_c":z.manual.hold.target,"temporary_role":z.manual.hold.role,"hold_until":z.manual.hold.until,
+        a=z.attrs
+        hold=z.manual.hold
+        return {"temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,
+            "hold_status":z.manual.details()["manual_override_status"],
+            "hold_return_until":hold.until+hold.release_minutes*60 if hold.until is not None else None,
             "automatic_control":z.active_guard.armed and z.master_enabled and z.options["control_mode"]!="emergency_only",
+            "dispatch_permission":z.dispatch_permitted and z.active_guard.armed and z.options["control_mode"]!="observe",
+            "control_explanation":self.control_explanation(),
+            "requested_hvac_mode":a.get("requested_hvac_mode"),
+            "next_schedule_point":a.get("next_schedule_point"),
+            "independent_temperature_c":a.get("independent_temperature_c"),
+            "monitor_status":a.get("monitor_status"),
+            "using_fallback_temperature":a.get("using_fallback_temperature"),
+            "pet_guard":z.options["pet_guard"],"pet_guard_cross_season":z.options["pet_guard_cross_season"],
+            "protected_min_c":z.options["protected_min_c"],"protected_max_c":z.options["protected_max_c"],
             "control_mode":z.options["control_mode"],"control_status":z.attrs.get("control_status"),
             "control_reason":z.attrs.get("hvac_decision_reason"),"failover_phase":z.attrs.get("failover_phase"),
             "backup_status":z.attrs.get("emergency_backup_status"),"backup_wait_seconds":z.attrs.get("backup_wait_seconds"),
@@ -177,7 +296,9 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "backup_trigger":"boiler_unavailable" if z.options.get("emergency_fixed_heater") else "sustained_cold",
             "activity_evidence":"reported_unverified" if z.options.get("fixed_backup_reported_activity") else "independent_when_configured",
             "incident":z.incidents.incident.severity,
-            "incident_reason":z.incidents.incident.reason,"incident_opened":z.incidents.incident.opened or None,
+            "incident_reason":z.incidents.incident.reason,"incident_summary":describe_incident(z.incidents.incident.reason),
+            "notification_status":z.incidents.delivery_summary(),
+            "incident_opened":z.incidents.incident.opened or None,
             "incident_acknowledged":z.incidents.details()["acknowledged"],
             "incident_snooze_until":z.incidents.incident.snooze_until or None,
             "recommendation_reason":z.attrs.get("reason"),

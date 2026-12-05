@@ -54,6 +54,40 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sensor.native_value,expected)
         call.assert_not_awaited()
 
+    async def test_household_status_distinguishes_permission_wait_and_blocked_demand(self):
+        from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
+        c,states,call=self.coordinated_scope()
+        c.entry.runtime_data=c
+        sensor=HouseholdStatusSensor(c.entry)
+        c.coordinator.machine.armed=True
+        for guard,expected in (("changeover_wait","Waiting for safe changeover"),
+                               ("waiting_physical_shutdown","Waiting for shutdown confirmation"),
+                               ("starting_cool","Cooling requested — awaiting acknowledgement")):
+            c.coordinator.machine.status=guard
+            c.attrs.update(reason="comfort_schedule",requested_hvac_mode="cool",failover_phase="normal")
+            self.assertEqual(sensor.native_value,expected)
+            self.assertTrue(sensor.extra_state_attributes["control_explanation"])
+        c.coordinator.machine.status="idle"
+        c.attrs["hvac_decision_reason"]="protection_unserved_high"
+        self.assertEqual(sensor.native_value,"Pet Guard — protection demand blocked")
+        c.coordinator.machine.stop("ack_timeout")
+        self.assertEqual(sensor.native_value,"Automatic control not active")
+        self.assertFalse(sensor.extra_state_attributes["dispatch_permission"])
+        c.attrs.pop("hvac_decision_reason")
+        self.assertIn("did not acknowledge",sensor.extra_state_attributes["control_explanation"])
+        call.assert_not_awaited()
+
+    async def test_household_next_schedule_point_is_informational(self):
+        from zoneinfo import ZoneInfo
+        c,states,call=self.make(rhythm_enabled=True,wake_time="07:35:00",
+            wake_entity="input_datetime.wake",curve_points=[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}])
+        states["input_datetime.wake"]=SimpleNamespace(state="2026-12-05 08:35:00")
+        now=datetime(2026,12,5,8,45,tzinfo=ZoneInfo("Europe/Budapest"))
+        self.assertEqual(c.manual.next_schedule_point(now),datetime(2026,12,5,9,30,tzinfo=now.tzinfo).timestamp())
+        states["input_datetime.wake"].state="unknown"
+        self.assertIsNone(c.manual.next_schedule_point(now))
+        call.assert_not_awaited()
+
     async def test_always_frost_ignores_presence_but_observe_never_writes(self):
         c,states,call=self.make(frost_always_enabled=True,frost_temperature_c=7,
             room_temperature_entity="sensor.room",presence_entities=["person.away"],season_entity="input_boolean.season")
@@ -1455,6 +1489,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c.incidents.run()
             self.assertTrue(c.guard.armed)
             self.assertEqual(c.incidents.delivery_status["mobile:mobile_app_test"],"failed_or_uncertain")
+            self.assertEqual(c.incidents.delivery_summary(),"attention")
             c.incidents.latest=(dict(c.attrs),c.monitor)
             await c.incidents.run()
             call.assert_awaited_once()

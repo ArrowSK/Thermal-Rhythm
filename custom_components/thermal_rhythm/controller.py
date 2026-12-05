@@ -755,6 +755,7 @@ class ZoneController:
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:
             self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())
+        self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
         await self.manual.save()
         for listener in tuple(self.listeners):
             try:
