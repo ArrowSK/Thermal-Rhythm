@@ -78,7 +78,8 @@ class EquipmentHealth:
                     activity_required=bool(self.o.get(key)),demand=demand,commanded=commanded,
                     indoor=None if shared else indoor,report=None if shared else report,grace=self.o["fault_grace_minutes"]*60,
                     start_timeout=self.o["failed_start_minutes"]*60,
-                    trend_timeout=self.o["recovery_observation_minutes"]*60,suppress=suppressed)
+                    trend_timeout=self.o["recovery_observation_minutes"]*60,suppress=suppressed,
+                    source=self.zone.monitor_source)
                 self.status[group+"_"+role]=result
                 self.evidence[group+"_"+role]={
                     "reported_equipment":{entity:{"mode":state.state if state else "unknown",
@@ -140,6 +141,8 @@ class EquipmentHealth:
             return "warning","equipment_failed"
         if guard_status in ("command_failed","ack_timeout","physical_shutdown_timeout","equipment_state_unknown_or_conflicting","external_hvac_conflict","physical_activity_conflict","fault_during_pending_command","external_change_during_fault","backup_safety_evidence_lost","health_evidence_unknown","power_interrupted_command","manual_band_conflict","manual_protection_conflict","external_change","new_external_dependency","external_controller_active","evaluation_failed","equipment_ownership_conflict","configuration_changed"):
             return "warning",guard_status
+        if any(self.status[key].reason=="insufficient_recovery" for key in suspect):
+            return "warning","insufficient_recovery"
         if suspect:
             return "information","equipment_suspect"
         if phase=="backup_active":

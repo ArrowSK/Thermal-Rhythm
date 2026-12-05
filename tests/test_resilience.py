@@ -88,6 +88,19 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(h.update("heat",1800,indoor=17.9,report=1800,**kw).reason,"insufficient_recovery")
         self.assertEqual(h.update("heat",1801,indoor=17.9,report=1800,**kw).state,"suspect")
         self.assertEqual(h.update("heat",1860,indoor=18.3,report=1860,**kw).state,"normal")
+    def test_room_effect_requires_elapsed_reports_from_same_sensor(self):
+        h=HealthTracker()
+        kw=dict(available=True,activity=None,demand=True,commanded=True)
+        self.assertEqual(h.update("heat",0,indoor=18,report=100,source="primary",**kw).reason,
+            "reported_demand_unverified")
+        self.assertEqual(h.update("heat",1800,indoor=18,report=101,source="primary",**kw).state,"normal")
+        self.assertEqual(h.update("heat",1801,indoor=18,report=1901,source="primary",**kw).reason,
+            "insufficient_recovery")
+        self.assertEqual(h.update("heat",1802,indoor=16,report=1902,source="fallback",**kw).state,"normal")
+        self.assertEqual(h.update("heat",3602,indoor=16,report=3702,source="fallback",**kw).reason,
+            "insufficient_recovery")
+        self.assertEqual(h.update("heat",3603,indoor=16,report=3703,source="fallback",
+            **{**kw,"activity_required":True}).reason,"activity_evidence_unknown")
     def test_scoped_health_trend_direction(self):
         for role,sign in (("primary_heat",1),("backup_heat",1),("primary_cool",-1),("backup_cool",-1)):
             with self.subTest(role=role):

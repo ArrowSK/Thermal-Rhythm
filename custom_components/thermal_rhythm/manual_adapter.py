@@ -7,7 +7,7 @@ from homeassistant.const import UnitOfTemperature
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 from .manual import ManualOverride, ORDINARY, expiry
-from .rhythm import parse_anchor, Anchor
+from .rhythm import parse_anchor, Anchor, shifted_wake_point
 from .heating import same
 from .engine import finite_number
 
@@ -73,7 +73,7 @@ class ManualControl:
             except (TypeError,ValueError):
                 pass
         result=[]
-        for offset in range(8):
+        for offset in range(-1,8):
             day=now.date()+timedelta(days=offset)
             result.append(Anchor(a.clock if a and a.day in (None,day) else base,day))
         return result
@@ -101,18 +101,23 @@ class ManualControl:
 
     def _begin(self,hold,role,value):
         local=dt_util.now()
-        bed=self._anchors("bed_entity","bed_time",local)
-        wake=self._anchors("wake_entity","wake_time",local)
-        periods=[*bed,*wake] if self.o["rhythm_enabled"] else [time.fromisoformat(self.o["comfort_start"]),time.fromisoformat(self.o["comfort_end"])] if self.o["daily_schedule"] else []
-        # For weekly rules, include the next local occurrence of a matching rule.
-        for rule in self.o["weekly_adjustments"]:
-            for offset in range(8):
-                day=local.date()+timedelta(days=offset)
-                clock=time.fromisoformat(rule["time"])
-                if day.weekday() in rule["days"] and (offset or clock>local.time()):
-                    periods.append(Anchor(clock,day))
-                    break
         try:
+            bed=self._anchors("bed_entity","bed_time",local)
+            wake=self._anchors("wake_entity","wake_time",local)
+            periods=[*bed,*wake] if self.o["rhythm_enabled"] else [time.fromisoformat(self.o["comfort_start"]),time.fromisoformat(self.o["comfort_end"])] if self.o["daily_schedule"] else []
+            if self.o["rhythm_enabled"]:
+                usual=time.fromisoformat(self.o["wake_time"])
+                for anchor in wake:
+                    for point in self.o["curve_points"]:
+                        shifted=shifted_wake_point(anchor.day,time.fromisoformat(point["time"]),usual,anchor)
+                        periods.append(Anchor(shifted.time(),shifted.date()))
+            # Compare actual timestamps in expiry(), not wall-clock order:
+            # a missing DST hour can move a scheduled point into a later hour.
+            for rule in self.o["weekly_adjustments"]:
+                for offset in range(8):
+                    day=local.date()+timedelta(days=offset)
+                    if day.weekday() in rule["days"]:
+                        periods.append(Anchor(time.fromisoformat(rule["time"]),day))
             end=expiry(local,self.o["manual_override_policy"],self.o["manual_override_minutes"],bed,periods,time.fromisoformat(self.o["manual_override_reset_time"]))
             return hold.begin(role,value,local.timestamp(),end,self.o["manual_override_return_minutes"])
         except (ValueError,TypeError,OverflowError):

@@ -59,6 +59,7 @@ class ZoneController:
         self.monitor = Monitor(None, "not_configured")
         self.monitor_source = None
         self.monitor_report = None
+        self._evaluated_monitor_source = None
         self.ventilation_detector = VentilationDetector()
         self.ventilation = Ventilation(False, "disabled")
         self.outdoor_season = OutdoorSeason()
@@ -143,27 +144,6 @@ class ZoneController:
 
     def _policy(self, *, apply_rhythm=True):
         o = self.options
-        # Frost protection is independent of presence and the daily schedule,
-        # but never bypasses the master pause or equipment dispatch guards.
-        if o["frost_always_enabled"] and self.custom_condition_clear and self.explicit_hold_clear:
-            frost_monitor=self._monitor()
-            if frost_monitor.temperature_c is not None and frost_monitor.temperature_c<o["frost_temperature_c"]:
-                if o["equipment_mode"]=="cooling":
-                    return Policy(None,"frost_heating_unavailable",False)
-                return Policy(o["frost_temperature_c"],"frost_protection",True)
-        # Explicit cross-season authorization makes a verified room breach
-        # independent of comfort inputs. Never bypass a manual pause, an
-        # unknown window/legacy gate, or an explicitly suspended season.
-        if (o["pet_guard"] and o["pet_guard_cross_season"] and self.coordinator
-                and o["season_strategy"]!="suspended" and self.custom_condition_clear
-                and self.explicit_hold_clear
-                and all(self._state(entity) in ("on","off") for entity in o["window_entities"])
-                and (o["season_gate_mode"]!="legacy" or self._state(o.get("season_entity"),"on") in ("on","off"))):
-            protected=self._monitor().temperature_c
-            if protected is not None and protected<o["protected_min_c"]:
-                return Policy(o["protected_min_c"],"pet_protection_low",True)
-            if protected is not None and protected>o["protected_max_c"]:
-                return Policy(o["protected_max_c"],"pet_protection_high",True)
         heat_policy=self.coordinator is None or (o["equipment_mode"]=="heating" and (o["heating_demand_control"] or o["shared_heat_room_entities"]))
         # Combined scopes may apply the heating away target while keeping
         # cooling on its independently calculated Eco target.
@@ -186,6 +166,27 @@ class ZoneController:
             windows += ("on",)
         now=monotonic()
         home,windows,party,force_eco=self.inputs.evaluate(now,windows)
+        # Frost protection is independent of presence and the daily schedule,
+        # but never bypasses the master pause or equipment dispatch guards.
+        if o["frost_always_enabled"] and self.custom_condition_clear and self.explicit_hold_clear:
+            frost_monitor=self._monitor()
+            if frost_monitor.temperature_c is not None and frost_monitor.temperature_c<o["frost_temperature_c"]:
+                if o["equipment_mode"]=="cooling":
+                    return Policy(None,"frost_heating_unavailable",False)
+                return Policy(o["frost_temperature_c"],"frost_protection",True)
+        # Explicit cross-season authorization makes a verified room breach
+        # independent of comfort inputs. Never bypass a manual pause, an
+        # unknown window/legacy gate, or an explicitly suspended season.
+        if (o["pet_guard"] and o["pet_guard_cross_season"] and self.coordinator
+                and o["season_strategy"]!="suspended" and self.custom_condition_clear
+                and self.explicit_hold_clear
+                and all(self._state(entity) in ("on","off") for entity in o["window_entities"])
+                and (o["season_gate_mode"]!="legacy" or self._state(o.get("season_entity"),"on") in ("on","off"))):
+            protected=self._monitor().temperature_c
+            if protected is not None and protected<o["protected_min_c"]:
+                return Policy(o["protected_min_c"],"pet_protection_low",True)
+            if protected is not None and protected>o["protected_max_c"]:
+                return Policy(o["protected_max_c"],"pet_protection_high",True)
         comfort,eco=self.inputs.comfort_eco()
         input_comfort,input_eco=comfort,eco
         if o["rhythm_enabled"] and o["continuous_curve"] and o["curve_points"]:
@@ -301,6 +302,9 @@ class ZoneController:
         o = self.options
         now = dt_util.utcnow().timestamp()
         self.outdoor_c, _ = self._temperature_report(o.get("outdoor_temperature_entity"),o["outdoor_max_age_minutes"]*60)
+        # Reject common failed-sensor sentinels before seasonal inference.
+        if self.outdoor_c is not None and not -90<=self.outdoor_c<=65:
+            self.outdoor_c=None
         self.weather_preference = self.outdoor_season.update(monotonic(),self.outdoor_c, heat_below=o["heat_below_c"],cool_above=o["cool_above_c"])
         if not o["thermal_window_detection"]:
             return
@@ -355,8 +359,11 @@ class ZoneController:
                 or monitor.status in ("normal", "too_cold", "too_hot"))
 
     def _refresh_monitor(self):
-        previous_source=self.monitor_source
         self.monitor=self._monitor()
+        # Other safety checks also read _monitor(); compare against the last
+        # evaluated source, not a transient read during command preparation.
+        previous_source=self._evaluated_monitor_source
+        self._evaluated_monitor_source=self.monitor_source
         if previous_source!=self.monitor_source:
             self.ventilation_detector=VentilationDetector()
             self.health.tracker.trend.clear()
