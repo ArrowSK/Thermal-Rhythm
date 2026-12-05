@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 — Household usability
+
+- Make the configured controller, backup permission and actual schedule authorization explicit; an enabled controller or global permission does not prove physical heating.
+- Label inactive schedules and configured room sensors, consolidate unavailable recommendations, explain hold duration, and provide readable schedule anchors alongside the existing editor.
+- Present actionable alerts, temperature monitoring and presence availability separately. Use existing incident buttons for acknowledgement and noncritical snooze, including buttons not yet pressed.
+- Distinguish appliance target, measured temperature, reported activity and assumed infrared state. Open native appliance controls without introducing new equipment commands.
+- Group maintenance actions separately and preserve customized dashboard views and entity identities. Use a fresh frontend resource URL while retaining previous aliases.
+
+Controlled-testing prerelease. The merged implementation passed 583 automated test executions, HACS, Hassfest and security checks. Live browser, mobile, household and physical equipment acceptance remain outstanding. Back up the Lovelace dashboard and resources before updating; when rolling back to 1.2.0, restore the previous dashboard/resource configuration as well as the integration version because older bundles do not define the new cards. See [user guide](docs/USER_GUIDE.md) and [production validation](docs/PRODUCTION_VALIDATION.md).
+
 ## 1.2.0 — Reliability, seasonal protection and household diagnostics
 
 - Enforce explicit permission and pause gates for frost protection and equipment dispatch. Reject stale, future-dated and implausible room readings; retain valid fallback sensor selection.
