@@ -76,6 +76,27 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("did not acknowledge",sensor.extra_state_attributes["control_explanation"])
         call.assert_not_awaited()
 
+    async def test_household_context_does_not_confuse_permission_and_controller(self):
+        from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
+        c,states,call=self.make("emergency_only",compatibility_automation_entity="automation.ahc",
+            room_temperature_entity="sensor.room")
+        c.entry.runtime_data=c
+        states["automation.ahc"]=SimpleNamespace(state="on",attributes={"friendly_name":"Advanced Heating Control"})
+        states["sensor.room"]=self.room("21")
+        sensor=HouseholdStatusSensor(c.entry)
+        a=sensor.extra_state_attributes
+        self.assertEqual(a["legacy_controller_state"],"on")
+        self.assertEqual(a["legacy_controller_name"],"Advanced Heating Control")
+        self.assertEqual(a["backup_permission_state"],"disabled")
+        self.assertFalse(a["schedule_authorized"])
+        c.emergency.armed=True
+        self.assertEqual(sensor.extra_state_attributes["backup_permission_state"],"permitted")
+        c.hass.data["thermal_rhythm_master"].enabled=False
+        self.assertEqual(sensor.extra_state_attributes["backup_permission_state"],"blocked")
+        states.pop("automation.ahc")
+        self.assertEqual(sensor.extra_state_attributes["legacy_controller_state"],"unknown")
+        call.assert_not_awaited()
+
     async def test_household_next_schedule_point_is_informational(self):
         from zoneinfo import ZoneInfo
         c,states,call=self.make(rhythm_enabled=True,wake_time="07:35:00",
@@ -1435,7 +1456,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         c.hass.data["thermal_rhythm_master"].entity=SimpleNamespace(entity_id="switch.master_renamed")
         ids={("switch","test_entry_heating_control"):"switch.zone_renamed",
             ("sensor","test_entry_recommended_temperature"):"sensor.target_renamed",
-            ("sensor","test_entry_incident"):"sensor.incident_renamed"}
+            ("sensor","test_entry_incident"):"sensor.incident_renamed",
+            ("button","test_entry_incident_ack"):"button.ack_renamed",
+            ("button","test_entry_incident_snooze"):"button.snooze_renamed",
+            ("sensor","test_entry_household_status"):"sensor.status_renamed"}
         for entity in ids.values():
             states[entity]=SimpleNamespace(state="on")
         states["sensor.room"]=self.room("21")
@@ -1451,9 +1475,12 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
         self.assertIn("switch.zone_renamed", rows)
         self.assertNotIn("sensor.target_renamed", rows)
-        health=[row for section in spec["views"][2]["sections"] for card in section["cards"] if card["type"]=="entities" for row in card["entities"]]
-        self.assertIn({"type":"attribute","entity":"sensor.incident_renamed","attribute":"summary","name":"Incident reason"},health)
-        self.assertIn({"type":"attribute","entity":"sensor.incident_renamed","attribute":"notification_summary","name":"Notification status"},health)
+        health=[card for section in spec["views"][2]["sections"] for card in section["cards"]]
+        incident_card=next(card for card in health if card["type"]=="custom:thermal-rhythm-health-card")
+        self.assertEqual(incident_card["incident"],"sensor.incident_renamed")
+        self.assertEqual(incident_card["status"],"sensor.status_renamed")
+        self.assertEqual(incident_card["ack"],"button.ack_renamed")
+        self.assertEqual(incident_card["snooze"],"button.snooze_renamed")
         call.assert_not_awaited()
 
     async def test_dashboard_includes_only_configured_equipment_once(self):
@@ -1470,7 +1497,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
         cards=spec["views"][3]["cards"]
-        equipment=[card["entity"] for card in cards if card["type"]=="tile"]
+        equipment=[card["entity"] for card in cards if card["type"]=="custom:thermal-rhythm-equipment-card"]
         self.assertEqual(equipment,["climate.test","climate.ac"])
         call.assert_not_awaited()
 
