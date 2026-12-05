@@ -46,6 +46,9 @@ class Master:
                 self.enabled=False
                 for zone in tuple(self.zones):
                     zone.pause_master()
+                    restart=getattr(zone,"restart",None)
+                    if restart is not None:
+                        await restart.revoke()
                     emergency=getattr(zone,"emergency",None)
                     if emergency is not None:
                         emergency.resume_authorized=False

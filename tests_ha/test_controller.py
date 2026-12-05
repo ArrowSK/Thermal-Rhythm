@@ -70,6 +70,41 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.active_guard.armed)
         call.assert_not_awaited()
 
+    async def test_frost_respects_explicit_external_permission(self):
+        c,states,call=self.make("standalone",frost_always_enabled=True,frost_temperature_c=7,
+            room_temperature_entity="sensor.room",custom_enable_entity="input_boolean.enable")
+        states["sensor.room"]=self.room("6")
+        for value in ("off","unknown","unavailable"):
+            with self.subTest(value=value):
+                states["input_boolean.enable"]=SimpleNamespace(state=value)
+                self.assertFalse(c.dispatch_permitted)
+                self.assertFalse(c._policy().permits_write)
+                self.assertEqual(c._policy().reason,"custom_condition_blocked")
+                self.assertFalse(c.arm())
+                await c._evaluate()
+        states["input_boolean.enable"]=SimpleNamespace(state="on")
+        self.assertTrue(c.dispatch_permitted)
+        self.assertEqual(c._policy().reason,"frost_protection")
+        # Revocation must also be visible at the final dispatch gate.
+        states["input_boolean.enable"].state="off"
+        self.assertFalse(c.dispatch_permitted)
+        call.assert_not_awaited()
+
+    async def test_always_frost_respects_explicit_suspend_switch(self):
+        c,states,call=self.make("standalone",frost_always_enabled=True,frost_temperature_c=7,
+            room_temperature_entity="sensor.room",hold_entity="input_boolean.pause")
+        states["sensor.room"]=self.room("6")
+        for value in ("on","unknown","unavailable"):
+            states["input_boolean.pause"]=SimpleNamespace(state=value)
+            self.assertFalse(c.dispatch_permitted)
+            self.assertFalse(c._policy().permits_write)
+            self.assertFalse(c.arm())
+            await c._evaluate()
+        states["input_boolean.pause"].state="off"
+        self.assertTrue(c.dispatch_permitted)
+        self.assertEqual(c._policy().reason,"frost_protection")
+        call.assert_not_awaited()
+
     async def test_frost_requests_heat_in_summer_without_bypassing_equipment_guards(self):
         c,states,call=self.make(equipment_mode="combined",season_strategy="cooling",
             frost_always_enabled=True,frost_temperature_c=7,room_temperature_entity="sensor.room",
@@ -290,6 +325,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.attrs["using_fallback_temperature"])
         states["sensor.room"]=self.room("unavailable")
         states["sensor.backup"]=self.room("20",age=120)
+        await c._evaluate()
+        self.assertIsNone(c.monitor_source)
+        self.assertIsNone(c.monitor.temperature_c)
+        self.assertFalse(c._monitor_allows_write(c.monitor))
+        call.assert_not_awaited()
+
+    async def test_implausible_room_temperature_uses_valid_fallback(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup")
+        states["sensor.room"]=self.room("85")
+        states["sensor.backup"]=self.room("22")
+        await c._evaluate()
+        self.assertEqual(c.monitor_source,"sensor.backup")
+        self.assertEqual(c.monitor.temperature_c,22)
+        states["sensor.backup"]=self.room("-127")
         await c._evaluate()
         self.assertIsNone(c.monitor_source)
         self.assertIsNone(c.monitor.temperature_c)
@@ -566,6 +616,42 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
         self.assertEqual(c.attrs["hvac_decision_reason"],"protected_low")
+        call.assert_not_awaited()
+
+    async def test_explicit_cross_season_pet_guard_only_on_breach(self):
+        c,states,call,_=self.coordinated_scope("observe",pet_guard=True,pet_guard_cross_season=True)
+        c.options.update(season_strategy="cooling",cool_comfort_c=24)
+        for temp,reason,mode in ((18.5,"pet_protection_low","heat"),(22,"comfort_schedule","idle")):
+            states["sensor.room"]=self.room(str(temp))
+            await c._evaluate()
+            if temp<19.5:
+                self.assertEqual(c.attrs["reason"],reason)
+            else:
+                self.assertNotIn(c.attrs["reason"],("pet_protection_low","pet_protection_high"))
+            self.assertEqual(c.attrs["requested_hvac_mode"],mode)
+        c.options["season_strategy"]="heating"
+        states["sensor.room"]=self.room("28")
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"],"pet_protection_high")
+        self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
+        self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],27)
+        c.options["pet_guard_cross_season"]=False
+        await c._evaluate()
+        self.assertNotEqual(c.attrs["requested_hvac_mode"],"cool")
+        call.assert_not_awaited()
+
+    async def test_cross_season_pet_guard_does_not_override_explicit_pause(self):
+        c,states,call,_=self.coordinated_scope("observe",pet_guard=True,pet_guard_cross_season=True,
+            hold_entity="input_boolean.pause",presence_entities=["person.test"])
+        c.options["season_strategy"]="cooling"
+        states["sensor.room"]=self.room("18.5")
+        states["person.test"]=SimpleNamespace(state="unknown")
+        states["input_boolean.pause"]=SimpleNamespace(state="on")
+        self.assertFalse(c._policy().permits_write)
+        states["input_boolean.pause"].state="off"
+        self.assertEqual(c._policy().reason,"pet_protection_low")
+        c.options["season_strategy"]="suspended"
+        self.assertFalse(c._policy().permits_write)
         call.assert_not_awaited()
 
     async def test_coordinated_start_and_manual_conflict(self):

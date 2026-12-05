@@ -36,6 +36,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 |---|---|
 | Use verified heating demand to switch heat on and off | Off |
 | Minimum startup grace before arming (seconds) | 0 |
+| Resume previously armed climate after a clean HA restart | Off |
 | Control mode | Observe |
 | Equipment configuration (heating / cooling / combined / reversible) | heating |
 | Primary thermostat temperature step (°C) | Not set; enter a verified value only when the device does not report it. |
@@ -134,6 +135,7 @@ Use a reliable independent temperature sensor. Bounds constrain automatic target
 | Open-window behaviour (default / reduced target / verified shutdown) | default |
 | Fixed open-window heating target (0 = use Eco) | 0 |
 | Pet Guard — enforce protected setpoint range | Off |
+| Allow Pet Guard to use equipment outside its normal season | Off |
 | Protected minimum (°C) | 19.5 |
 | Protected maximum (°C) | 27.0 |
 | Maximum sensor age (minutes) | 120 |

@@ -115,7 +115,12 @@ class Failover:
         if not plan.permits_write or monitor.temperature_c is None:
             return None
         season,heat,cool=self.scope._season()
-        if season=="unknown" or (role=="heat" and not heat) or (role=="cool" and not cool):
+        protective_role={"frost_protection":"heat","pet_protection_low":"heat",
+                         "pet_protection_high":"cool"}.get(plan.reason)
+        if protective_role is not None:
+            if role!=protective_role:
+                return None
+        elif season=="unknown" or (role=="heat" and not heat) or (role=="cool" and not cool):
             return None
         lo=self.o["protected_min_c"] if self.o["pet_guard"] else 5
         hi=self.o["protected_max_c"] if self.o["pet_guard"] else 40
