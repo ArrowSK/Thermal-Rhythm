@@ -599,8 +599,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(c.attrs["requested_hvac_mode"],"cool")
         states["sensor.room"]=self.room("28")
         await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"idle")
+        self.assertEqual(c.attrs["hvac_decision_reason"],"protection_unserved_high")
+        c.options["pet_guard_cross_season"]=True
+        await c._evaluate()
         self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
         self.assertEqual(c.attrs["hvac_decision_reason"],"protected_high")
+        self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],27)
         call.assert_not_awaited()
 
     async def test_summer_cools_normally_and_heats_only_for_low_protection(self):
@@ -614,8 +619,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
         states["sensor.room"]=self.room("19")
         await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"idle")
+        self.assertEqual(c.attrs["hvac_decision_reason"],"protection_unserved_low")
+        c.options["pet_guard_cross_season"]=True
+        await c._evaluate()
         self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
         self.assertEqual(c.attrs["hvac_decision_reason"],"protected_low")
+        self.assertEqual(c.attrs["heating_targets"]["climate.test"],19.5)
         call.assert_not_awaited()
 
     async def test_explicit_cross_season_pet_guard_only_on_breach(self):

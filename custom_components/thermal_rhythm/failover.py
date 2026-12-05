@@ -1,5 +1,5 @@
 """Guarded equipment selection inside the existing climate coordinator."""
-from .coordination import Changeover
+from .coordination import Changeover, configured_season_roles
 from .resilience import (BackupAuthorization, UnservedHeatWatch, essential_target,
                          select_backup, select_parallel_heat_pump)
 from .dependency_audit import live_dependencies
@@ -117,13 +117,18 @@ class Failover:
         season,heat,cool=self.scope._season()
         protective_role={"frost_protection":"heat","pet_protection_low":"heat",
                          "pet_protection_high":"cool"}.get(plan.reason)
+        lo=self.o["protected_min_c"] if self.o["pet_guard"] else 5
+        hi=self.o["protected_max_c"] if self.o["pet_guard"] else 40
         if protective_role is not None:
             if role!=protective_role:
                 return None
-        elif season=="unknown" or (role=="heat" and not heat) or (role=="cool" and not cool):
-            return None
-        lo=self.o["protected_min_c"] if self.o["pet_guard"] else 5
-        hi=self.o["protected_max_c"] if self.o["pet_guard"] else 40
+        else:
+            primary_roles=set().union(*self.health.primary.values())
+            heat,cool=configured_season_roles(season,monitor.temperature_c,lo,hi,
+                heat_enabled=heat and "heat" in primary_roles,
+                cool_enabled=cool and "cool" in primary_roles,pet_guard=self.o["pet_guard"])
+            if season=="unknown" or not (heat if role=="heat" else cool):
+                return None
         requested=plan.target_c if role=="heat" else self.scope._cool_target(plan)
         target=essential_target(role,requested,self.o["backup_"+role+"_target_c"],lo,hi)
         if target is None:

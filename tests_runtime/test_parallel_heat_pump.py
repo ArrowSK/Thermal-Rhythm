@@ -96,3 +96,14 @@ def test_fixed_heater_has_a_separate_explicitly_authorized_path(parallel_scope):
     fail.o["parallel_load_verified"]=False
     assert not fail.fixed_heater_parallel
     assert fail.configured
+
+
+def test_backup_demand_respects_automatic_season_unless_protection_plan_authorized(parallel_scope):
+    fail=parallel_scope
+    fail.scope._season=lambda:("summer",True,True)
+    monitor=SimpleNamespace(temperature_c=18.5)
+    plan=SimpleNamespace(permits_write=True,target_c=22,reason="comfort_schedule")
+    assert fail.requested("heat",plan,monitor) is None
+    plan.reason="pet_protection_low"
+    plan.target_c=19.5
+    assert fail.requested("heat",plan,monitor)==19.5

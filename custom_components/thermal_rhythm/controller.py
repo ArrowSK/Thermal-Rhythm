@@ -661,6 +661,7 @@ class ZoneController:
             "reference_temperature_c": self.options[CONF_REFERENCE_C],
             "requested_temperature_c": plan.target_c,
             "pet_guard": self.options["pet_guard"],
+            "pet_guard_cross_season": self.options["pet_guard_cross_season"],
             "protected_min_c": self.options["protected_min_c"],
             "protected_max_c": self.options["protected_max_c"],
             "independent_temperature_c": self.monitor.temperature_c,
