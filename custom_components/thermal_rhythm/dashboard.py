@@ -96,11 +96,12 @@ def dashboard_spec(hass, *, legacy=False):
             else:
                 if available(incident):
                     ids.extend([
-                        {"type":"attribute","entity":incident,"attribute":"reason","name":"Incident reason"},
+                        {"type":"attribute","entity":incident,"attribute":"summary","name":"Incident reason"},
+                        {"type":"attribute","entity":incident,"attribute":"notification_summary","name":"Notification status"},
                         {"type":"attribute","entity":incident,"attribute":"acknowledged","name":"Acknowledged"},
                     ])
                 for title, names in (
-                    ("Equipment and alerts", {"Active incident", "Incident reason", "Acknowledged", "Equipment health", "Acknowledge warning", "Snooze reminders"}),
+                    ("Equipment and alerts", {"Active incident", "Incident reason", "Notification status", "Acknowledged", "Equipment health", "Acknowledge warning", "Snooze reminders"}),
                     ("Temperature protection", {"Temperature too low", "Temperature too high", "Sensor problem"}),
                 ):
                     group = [item for item in ids if item["name"] in names]

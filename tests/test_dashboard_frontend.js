@@ -230,3 +230,12 @@ test("an in-flight adjustment blocks duplicate clicks and reports failure after 
  reject(Error("Request rejected"));await first;
  assert.ok(all(view.shadowRoot).some(e=>e.textContent==="Request rejected"));
 });
+
+
+test("a stale card click cannot submit a guarded adjustment after global pause",async()=>{
+ let calls=0;
+ const view=card({"sensor.status":{state:"Following schedule",attributes:{dispatch_permission:true}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++});
+ const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");
+ view.hass={...view._hass,states:{...view._hass.states,"sensor.status":{state:"Automatic control paused",attributes:{dispatch_permission:false}}}};
+ await plus.onclick();assert.equal(calls,0);
+});

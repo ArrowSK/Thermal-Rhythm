@@ -386,11 +386,11 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const validated=temperatureInfo.independent_temperature_c!=null&&Number.isFinite(fallbackTemperature);
   const indoorDisplay=monitorUnavailable?"—":validated?`${displayTemperature(fallbackTemperature,temperatureUnit(h))} ${temperatureUnit(h)}`:format(c.indoor);
   wrap.append(E("div",indoorDisplay,"temperature"),E("p",status&&!["unknown","unavailable"].includes(status.state)?status.state:"Climate status unavailable","status"));
-  const modes={observe:["Monitoring only","Thermal Rhythm makes recommendations and sends no equipment commands."],emergency_only:["Emergency backup only","Thermal Rhythm monitors for backup conditions; it does not run the normal heating schedule."],standalone:["Direct control",hold.dispatch_permission===false&&hold.automatic_control?"Zone authorised; equipment requests are currently blocked.":hold.automatic_control?"Automatic equipment control is active.":"Automatic equipment control is not active."],compatibility:["Existing controller","Equipment is assigned to an existing controller; check its availability."]};
+  const modes={observe:["Monitoring only","Thermal Rhythm makes recommendations and sends no equipment commands."],emergency_only:["Emergency backup only","Thermal Rhythm monitors for backup conditions; it does not run the normal heating schedule."],standalone:["Direct control",hold.dispatch_permission===false&&hold.automatic_control?"Zone authorised; equipment requests are currently blocked.":hold.dispatch_permission===true&&hold.automatic_control?"Zone authorised for automatic requests; equipment activity is separate.":hold.automatic_control?"Automatic equipment control is active.":"Automatic equipment control is not active."],compatibility:["Existing controller","Equipment is assigned to an existing controller; check its availability."]};
   const selectedMode=modes[hold.control_mode];
   wrap.append(E("p",selectedMode?"Mode: "+selectedMode[0]:"Mode: unavailable","mode"));
   if(selectedMode)wrap.append(E("p",selectedMode[1],"muted"));
-  if(hold.control_explanation)wrap.append(E("p",hold.control_explanation,"muted"));
+  if(hold.control_explanation&&hold.control_mode!=="observe")wrap.append(E("p",hold.control_explanation,"muted"));
   const desired={heat:"Heating",cool:"Cooling",idle:"No heating or cooling"}[hold.requested_hvac_mode];
   if(desired)wrap.append(E("p","Requested mode: "+desired+" (not confirmed equipment activity).","muted"));
   const localStamp=value=>new Date(Number(value)*1000).toLocaleString(undefined,h.config?.time_zone?{timeZone:h.config.time_zone}:undefined);
@@ -413,7 +413,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
    alert.append(E("strong",readable(hold.incident)+" · "+(hold.incident_summary||describe(hold.incident_reason))),
     E("p",hold.incident_acknowledged?"Acknowledged; the condition may still be active.":"Active alert. Open Health for details and actions.","muted"));
    if(hold.incident_opened)alert.append(E("p","Since "+localStamp(hold.incident_opened),"muted"));
-   if(hold.notification_status==="submitted_unconfirmed")alert.append(E("p","Notification submitted; receipt is not confirmed.","muted"));
+   if(hold.notification_summary)alert.append(E("p",hold.notification_summary,"muted"));
+   else if(hold.notification_status==="submitted_unconfirmed")alert.append(E("p","Last notification submission recorded; receipt is not confirmed.","muted"));
    else if(hold.notification_status==="attention")alert.append(E("p","Notification delivery failed or is uncertain. Check Health.","muted"));
    else if(hold.notification_status==="storage_unavailable")alert.append(E("p","Notification storage is unavailable; remote alerts may be paused.","muted"));
    const link=E("a","Open Health");link.href="/thermal-rhythm-climate/health";alert.append(link);wrap.append(alert)
@@ -449,7 +450,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
     button.disabled=!valid||this.pendingControls.size>0;button.onclick=async()=>{
      if(!valid||this.pendingControls.size>0)return;
      const live=this._hass,state=live.states[control],value=Number(state?.state),step=Number(state?.attributes?.step),min=Number(state?.attributes?.min),max=Number(state?.attributes?.max);
-     if(!Number.isFinite(value)||!Number.isFinite(step)||step<=0||!Number.isFinite(min)||!Number.isFinite(max))return;
+     if(live.states[c.status]?.attributes?.dispatch_permission===false||c.master&&live.states[c.master]?.state!=="on")return;
+     if(!state||["unknown","unavailable"].includes(state.state)||!Number.isFinite(value)||!Number.isFinite(step)||step<=0||!Number.isFinite(min)||!Number.isFinite(max))return;
      const next=Math.min(max,Math.max(min,value+sign*step));if(next===value)return;
      this.pendingControls.add(control);this.render();
      try{await live.callService("number","set_value",{entity_id:control,value:next});this.adjustmentMessage="Temperature request submitted. Check the displayed target for acceptance."}catch(err){this.adjustmentMessage=err.message||"Temperature request could not be accepted."}finally{this.pendingControls.delete(control);this.signature=null;this.render()}

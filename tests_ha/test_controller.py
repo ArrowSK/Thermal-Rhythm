@@ -73,7 +73,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         c.coordinator.machine.stop("ack_timeout")
         self.assertEqual(sensor.native_value,"Automatic control not active")
         self.assertFalse(sensor.extra_state_attributes["dispatch_permission"])
-        c.attrs.pop("hvac_decision_reason")
         self.assertIn("did not acknowledge",sensor.extra_state_attributes["control_explanation"])
         call.assert_not_awaited()
 
@@ -1452,6 +1451,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
         self.assertIn("switch.zone_renamed", rows)
         self.assertNotIn("sensor.target_renamed", rows)
+        health=[row for section in spec["views"][2]["sections"] for card in section["cards"] if card["type"]=="entities" for row in card["entities"]]
+        self.assertIn({"type":"attribute","entity":"sensor.incident_renamed","attribute":"summary","name":"Incident reason"},health)
+        self.assertIn({"type":"attribute","entity":"sensor.incident_renamed","attribute":"notification_summary","name":"Notification status"},health)
         call.assert_not_awaited()
 
     async def test_dashboard_includes_only_configured_equipment_once(self):

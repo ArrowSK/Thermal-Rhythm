@@ -257,6 +257,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return "Only the separately configured emergency backup is managed."
         if z.restart.status=="waiting_for_fresh_evidence" and not z.active_guard.armed:
             return "Checking fresh equipment reports and saved restart permission."
+        if not z.active_guard.armed and z.active_guard.status in _CONTROL_EXPLANATIONS:
+            return _CONTROL_EXPLANATIONS[z.active_guard.status]
         if a.get("hvac_decision_reason") in ("protection_unserved_low","protection_unserved_high"):
             return "The protected temperature is breached, but the necessary role is unavailable or restricted. Check season and equipment settings."
         if z.active_guard.status in _CONTROL_EXPLANATIONS:
@@ -298,6 +300,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "incident":z.incidents.incident.severity,
             "incident_reason":z.incidents.incident.reason,"incident_summary":describe_incident(z.incidents.incident.reason),
             "notification_status":z.incidents.delivery_summary(),
+            "notification_summary":z.incidents.delivery_explanation(),
             "incident_opened":z.incidents.incident.opened or None,
             "incident_acknowledged":z.incidents.details()["acknowledged"],
             "incident_snooze_until":z.incidents.incident.snooze_until or None,
