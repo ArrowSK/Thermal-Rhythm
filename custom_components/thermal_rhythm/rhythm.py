@@ -170,7 +170,9 @@ def monitor_temperature(value, age_seconds, max_age_seconds, lower, upper) -> Mo
     t, age, limit, lo, hi = map(finite_number,(value,age_seconds,max_age_seconds,lower,upper))
     if lo is None or hi is None or lo >= hi or limit is None or limit <= 0:
         return Monitor(None,"invalid_monitor_limits")
-    if t is None or age is None or age < 0:
+    # Use the same indoor plausibility bounds as shared-room demand.
+    # An out-of-range value is unusable control evidence, not proof of a breach.
+    if t is None or not -30<=t<=60 or age is None or age < 0:
         return Monitor(None,"sensor_unavailable")
     if age > limit:
         return Monitor(None,"sensor_stale")

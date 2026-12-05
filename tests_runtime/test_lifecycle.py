@@ -54,6 +54,43 @@ async def test_real_setup_reload_unload_and_stable_ids(hass:HomeAssistant):
     await hass.async_block_till_done()
     assert hass.states.get(target) is None or hass.states.get(target).state=="unavailable"
 
+@pytest.mark.parametrize("outcome",["restore","reload","changed_target","paused","unclean"])
+async def test_clean_restart_authorization_is_one_use_and_revalidated(hass:HomeAssistant,outcome):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    source(hass)
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"resume_after_restart":True})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    z=e.runtime_data
+    assert z.active_guard.armed
+    if outcome!="unclean":
+        await z.restart.capture()
+        assert z.restart.status=="checkpoint_saved"
+    if outcome=="paused":
+        await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    if outcome=="changed_target":
+        attrs=dict(hass.states.get("climate.test").attributes)
+        hass.states.async_set("climate.test","heat",{**attrs,"temperature":23})
+    else:
+        source(hass)
+    if outcome!="reload":
+        hass.data["thermal_rhythm_master"].started_entries.clear()
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.active_guard.armed is (outcome=="restore")
+    if outcome=="restore":
+        assert e.runtime_data.restart.status=="restored"
+        # A consumed checkpoint cannot be replayed by a subsequent crash.
+        hass.data["thermal_rhythm_master"].started_entries.clear()
+        assert await hass.config_entries.async_reload(e.entry_id)
+        await hass.async_block_till_done()
+        assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
 async def test_emergency_mode_has_separate_arm_and_survives_reload_disarmed(hass:HomeAssistant):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -365,7 +402,7 @@ async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
     assert await hass.config_entries.async_unload(e.entry_id)
 
 @pytest.mark.parametrize("iteration", range(12))
-async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant,iteration):
+async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant,iteration,monkeypatch):
     from custom_components.thermal_rhythm.advanced import DelayedState
     source(hass)
     for entity,state,attrs in (("person.first","home",{}),("binary_sensor.room","off",{}),
@@ -381,11 +418,18 @@ async def test_two_person_proximity_remains_independent_in_home_assistant(hass:H
     await setup_zone(hass,e)
     inputs=e.runtime_data.inputs
     inputs.presence=DelayedState();inputs.room=DelayedState();inputs.proximity=DelayedState();inputs.towards=DelayedState()
+    # HA may eagerly run the state-change listener while this test drives
+    # the policy with synthetic timestamps. Both paths must share that clock.
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.controller.monotonic",lambda:clock[0])
     assert inputs.evaluate(0,())[0] is False
     assert inputs.evaluate(599,())[0] is False
     assert inputs.evaluate(600,())[0] is True
+    clock[0]=601
     hass.states.async_set("sensor.second_direction","away_from")
+    await hass.async_block_till_done()
     assert inputs.evaluate(601,())[0] is True
+    clock[0]=1201
     result=inputs.evaluate(1201,())[0]
     assert result is False, (inputs.towards, inputs.room, inputs.proximity, inputs.presence,
                              inputs.o["proximity_off_seconds"],

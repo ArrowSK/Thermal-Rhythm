@@ -37,6 +37,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await controller.trv.async_load()
     await controller.manual.load()
     await controller.incidents.load()
+    await controller.restart.load(first_setup)
+    if controller.restart.store is not None:
+        from homeassistant.core import HassJob
+        entry.async_on_unload(hass.async_add_shutdown_job(HassJob(controller.restart.capture)))
     if (controller.options["control_mode"]=="emergency_only" or
             controller.options["control_mode"]==MODE_STANDALONE and controller.options["emergency_fixed_heater"]):
         await controller.emergency.load()
@@ -69,7 +73,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from homeassistant.const import Platform
     from .const import MODE_STANDALONE
     controller = entry.runtime_data
-    controller.disarm()
+    controller.disarm(preserve_restart=controller.restart.stopping)
     platforms = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
     if controller.manual.request_entity("heat") or controller.manual.request_entity("cool"):
         platforms.append(Platform.NUMBER)
@@ -81,5 +85,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove only this deleted zone's integration-owned private state."""
     from homeassistant.helpers.storage import Store
-    for kind in ("manual","maintenance","incidents","emergency_ir"):
+    for kind in ("manual","maintenance","incidents","emergency_ir","restart"):
         await Store(hass,1,f"thermal_rhythm.{kind}.{entry.entry_id}").async_remove()

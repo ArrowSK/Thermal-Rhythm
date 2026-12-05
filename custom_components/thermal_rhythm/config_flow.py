@@ -139,6 +139,7 @@ def _options_schema(values,hass=None):
     fields[vol.Required("window_open_action",default=values["window_open_action"])]=vol.In(["default","setback","off"])
     fields[vol.Required("window_setback_c",default=values["window_setback_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0,max=40))
     fields[vol.Required("startup_delay_seconds",default=values["startup_delay_seconds"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=7200))
+    fields[vol.Required("resume_after_restart",default=values["resume_after_restart"])]=selector.BooleanSelector()
     key="calibration_enable_entity"
     fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["binary_sensor","input_boolean","switch"])
     for key in ("additional_heating_entities","additional_cooling_entities"):
@@ -147,7 +148,7 @@ def _options_schema(values,hass=None):
         fields[vol.Optional(key,default=values[key])] = str
     for key in ("space_heating_off_safe","profile_reapply_script","profile_script_verified"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
-    for key in ("rhythm_enabled", "pet_guard", "temperature_notifications", "thermal_window_detection"):
+    for key in ("rhythm_enabled", "pet_guard", "pet_guard_cross_season", "temperature_notifications", "thermal_window_detection"):
         fields[vol.Required(key, default=values[key])] = selector.BooleanSelector()
     for key in ("sleep_temperature_c", "protected_min_c", "protected_max_c", "cool_comfort_c", "cool_sleep_c", "cool_eco_c", "backup_heat_target_c", "backup_cool_target_c"):
         fields[vol.Required(key, default=values[key])] = _temperature()
@@ -178,6 +179,7 @@ SETTINGS_GROUPS = {
         "shared_heat_verified",
         "heating_demand_control",
         "startup_delay_seconds",
+        "resume_after_restart",
         "additional_cooling_entities",
         "room_temperature_entity",
         "room_temperature_fallback_entity",
@@ -255,6 +257,7 @@ SETTINGS_GROUPS = {
     ],
     "protection": [
         "pet_guard",
+        "pet_guard_cross_season",
         "protected_min_c",
         "protected_max_c",
         "sensor_max_age_minutes",

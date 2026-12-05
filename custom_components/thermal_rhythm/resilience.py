@@ -78,21 +78,43 @@ class FixedHeaterFailover:
     """
     unavailable_since: float | None = None
     recovery_since: float | None = None
+    recovery_report: float | None = None
+    recovery_source: str | None = None
     owned: bool = False
     start_pending: bool = False
     stop_pending: bool = False
 
+    def reset_recovery(self):
+        self.recovery_since=self.recovery_report=self.recovery_source=None
+
+    @staticmethod
+    def recovery_evidence(room_c,target_c,start_below_c,boiler_action):
+        room,target,boundary=map(finite_number,(room_c,target_c,start_below_c))
+        return (room is not None and boundary is not None and room>=boundary
+                and (boiler_action=="heating" or target is not None and room>=target))
+
+    def recovery_confirmed(self,now,*,room_c,target_c,start_below_c,boiler_action,
+                           recovery_delay,room_report,room_source):
+        """Stable recovery evidence is not attribution of room heat to the boiler."""
+        report=finite_number(room_report)
+        return (self.recovery_evidence(room_c,target_c,start_below_c,boiler_action)
+                and self.recovery_since is not None and now-self.recovery_since>=recovery_delay
+                and self.recovery_report is not None and report is not None
+                and report>self.recovery_report and room_source==self.recovery_source)
+
     def update(self, now, *, available, delay, heater_state, room_c, target_c, start_below_c,
-               boiler_action, recovery_delay, permitted):
+               boiler_action, recovery_delay, permitted, room_report, room_source):
         now, delay, recovery_delay = map(finite_number, (now, delay, recovery_delay))
         room_c, target_c, start_below_c = map(finite_number, (room_c, target_c, start_below_c))
         if (now is None or delay is None or delay < 0 or recovery_delay is None
                 or recovery_delay < 0 or type(available) is not bool
                 or room_c is None or start_below_c is None):
-            self.unavailable_since = self.recovery_since = None
+            self.unavailable_since = None
+            self.reset_recovery()
             return "inputs_unknown"
         if permitted is not True:
-            self.unavailable_since = self.recovery_since = None
+            self.unavailable_since = None
+            self.reset_recovery()
             return "not_permitted"
         if self.start_pending:
             if heater_state == "heat":
@@ -105,7 +127,8 @@ class FixedHeaterFailover:
         if self.stop_pending:
             if heater_state == "off":
                 self.stop_pending = self.owned = False
-                self.unavailable_since = self.recovery_since = None
+                self.unavailable_since = None
+                self.reset_recovery()
                 return "backup_stopped"
             if heater_state == "heat":
                 return "awaiting_stop"
@@ -116,13 +139,24 @@ class FixedHeaterFailover:
         if available:
             self.unavailable_since = None
             if not self.owned:
-                self.recovery_since = None
+                self.reset_recovery()
                 return "normal"
-            self.recovery_since = now if self.recovery_since is None or now < self.recovery_since else self.recovery_since
-            if boiler_action == "heating" or (target_c is not None and room_c >= target_c and now - self.recovery_since >= recovery_delay):
+            report=finite_number(room_report)
+            if (not self.recovery_evidence(room_c,target_c,start_below_c,boiler_action)
+                    or report is None or not isinstance(room_source,str) or not room_source):
+                self.reset_recovery()
+                return "waiting_for_recovery"
+            if (self.recovery_since is None or now<self.recovery_since
+                    or room_source!=self.recovery_source or report<self.recovery_report):
+                self.recovery_since=now
+                self.recovery_report=report
+                self.recovery_source=room_source
+            if self.recovery_confirmed(now,room_c=room_c,target_c=target_c,start_below_c=start_below_c,
+                    boiler_action=boiler_action,recovery_delay=recovery_delay,
+                    room_report=report,room_source=room_source):
                 return "stop_backup"
             return "waiting_for_recovery"
-        self.recovery_since = None
+        self.reset_recovery()
         if self.owned:
             return "backup_active_unconfirmed"
         if heater_state != "off":

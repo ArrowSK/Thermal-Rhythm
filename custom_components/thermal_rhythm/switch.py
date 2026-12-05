@@ -1,4 +1,4 @@
-"""Explicit, non-restoring authorization to write heating setpoints."""
+"""Explicit authorization, with an opt-in clean-restart checkpoint."""
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
@@ -23,7 +23,8 @@ class HeatingControlSwitch(SwitchEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"control_status": self.controller.active_guard.status}
+        return {"control_status": self.controller.active_guard.status,
+                "restart_resume_status":self.controller.restart.status}
 
     async def async_turn_on(self, **kwargs):
         emergency=self.controller.emergency
@@ -47,6 +48,8 @@ class HeatingControlSwitch(SwitchEntity):
         emergency.resume_authorized=False
         emergency.resume_requested=False
         self.controller.disarm()
+        if not await self.controller.restart.revoke():
+            raise HomeAssistantError("Control is disarmed but its restart checkpoint could not be revoked.")
         if self.controller.options.get("emergency_fixed_heater") is True and not await emergency.persist():
             raise HomeAssistantError("Backup was disarmed but its saved authorization could not be updated.")
         self.async_write_ha_state()

@@ -26,6 +26,14 @@ def zone(hass):
         _policy=lambda:SimpleNamespace(permits_write=True,target_c=22),
         monitor_report=1000,unit=UnitOfTemperature.CELSIUS)
 
+async def observe_fixed_recovery(emergency,zone,monkeypatch):
+    clock=[10000]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    await emergency.evaluate(zone._monitor())
+    clock[0]+=zone.options["recovery_observation_minutes"]*60
+    zone.monitor_report+=1
+    await emergency.evaluate(zone._monitor())
+
 async def test_fixed_heater_attempt_persists_then_starts_without_compressor_off(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
@@ -88,9 +96,17 @@ async def test_fixed_backup_follows_boiler_outage_and_heating_recovery(hass,zone
     hass.states.async_set("climate.boiler","heat",{"hvac_action":"heating"})
     clock[0]=903
     await emergency.evaluate(zone._monitor())
+    assert len(sent)==1  # reported heating alone is insufficient while cold
+    zone._monitor().temperature_c=20
+    clock[0]=904
+    await emergency.evaluate(zone._monitor())
+    assert len(sent)==1
+    clock[0]+=zone.options["recovery_observation_minutes"]*60
+    zone.monitor_report+=1
+    await emergency.evaluate(zone._monitor())
     assert sent[-1][0]=="set_hvac_mode" and sent[-1][1]["hvac_mode"]=="off"
     hass.states.async_set("climate.ac","off",heater)
-    clock[0]=904
+    clock[0]+=1
     await emergency.evaluate(zone._monitor())
     assert emergency.status=="backup_stopped"
     assert emergency.attempt.attempt_recorded is False
@@ -185,7 +201,7 @@ async def test_restored_fixed_attempt_is_only_owned_if_mode_and_target_match(has
     assert emergency.arm() and not emergency.fixed_failover.owned
     assert emergency.status=="previous_attempt_unconfirmed"
 
-async def test_restored_fixed_backup_stops_when_boiler_reports_heating(hass,zone):
+async def test_restored_fixed_backup_stops_when_boiler_reports_heating(hass,zone,monkeypatch):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
     attrs={"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
     hass.states.async_set("climate.ac","heat",attrs)
@@ -197,10 +213,11 @@ async def test_restored_fixed_backup_stops_when_boiler_reports_heating(hass,zone
         "resume_authorized":True,"fixed_entity":"climate.ac","fixed_target":20}),async_save=AsyncMock())
     await emergency.load()
     assert emergency.arm()
-    await emergency.evaluate(zone._monitor())
+    zone._monitor().temperature_c=20
+    await observe_fixed_recovery(emergency,zone,monkeypatch)
     assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
 
-async def test_owned_fixed_heater_can_stop_when_cooling_state_becomes_unknown(hass,zone):
+async def test_owned_fixed_heater_can_stop_when_cooling_state_becomes_unknown(hass,zone,monkeypatch):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False,
                         fixed_backup_reported_activity=True)
     zone.coordinator.primary_roles={"climate.ir":frozenset(("cool",))}
@@ -216,7 +233,8 @@ async def test_owned_fixed_heater_can_stop_when_cooling_state_becomes_unknown(ha
     await emergency.load()
     assert emergency.arm() and emergency.fixed_failover.owned
     hass.states.async_set("climate.ir","unavailable")
-    await emergency.evaluate(zone._monitor())
+    zone._monitor().temperature_c=20
+    await observe_fixed_recovery(emergency,zone,monkeypatch)
     assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
 
 async def test_restart_does_not_repeat_an_unconfirmed_fixed_shutdown(hass,zone):
@@ -237,7 +255,7 @@ async def test_restart_does_not_repeat_an_unconfirmed_fixed_shutdown(hass,zone):
     await emergency.evaluate(zone._monitor())
     assert not emergency.attempt.attempt_recorded and not emergency.stop_attempted
 
-async def test_fixed_shutdown_rechecks_boiler_after_storing_intent(hass,zone):
+async def test_fixed_shutdown_rechecks_boiler_after_storing_intent(hass,zone,monkeypatch):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
     attrs={"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
     hass.states.async_set("climate.ac","heat",attrs)
@@ -252,9 +270,11 @@ async def test_fixed_shutdown_rechecks_boiler_after_storing_intent(hass,zone):
         "resume_authorized":True,"fixed_entity":"climate.ac","fixed_target":20}),async_save=lose_boiler)
     await emergency.load()
     assert emergency.arm()
-    await emergency.evaluate(zone._monitor())
+    zone._monitor().temperature_c=20
+    await observe_fixed_recovery(emergency,zone,monkeypatch)
     assert not sent and not emergency.stop_attempted
     assert emergency.fixed_failover.owned
+    assert hass.states.get("climate.boiler").state=="unavailable"
 
 async def test_fixed_heater_does_not_override_an_already_running_device(hass,zone,monkeypatch):
     clock=[0]
@@ -270,6 +290,18 @@ async def test_fixed_heater_does_not_override_an_already_running_device(hass,zon
     await emergency.evaluate(zone._monitor())
     assert not emergency.armed and emergency.status=="emergency_external_change"
     emergency.store.async_save.assert_not_awaited()
+
+async def test_fixed_restart_permission_is_configuration_bound(hass,zone):
+    from custom_components.thermal_rhythm.restart import configuration_fingerprint
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    record={"attempted":True,"resume_authorized":True,"fixed_entity":"climate.ac","fixed_target":20}
+    for configuration,allowed in ((None,False),(configuration_fingerprint(zone.options),True),("changed",False)):
+        emergency=EmergencyIR(zone)
+        emergency.store=SimpleNamespace(async_load=AsyncMock(return_value={**record,
+            "resume_configuration":configuration}),async_save=AsyncMock())
+        await emergency.load()
+        assert emergency.resume_authorized is allowed
+        assert emergency.attempt.attempt_recorded  # never erase an uncertain command
 
 async def test_fixed_manual_takeover_revokes_restart_authorization(hass,zone):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
@@ -526,7 +558,7 @@ async def test_old_off_attempt_does_not_authorize_late_heat(hass,zone,monkeypatc
     assert not emergency.armed and emergency.status=="emergency_attempt_expired"
     heat.assert_not_awaited()
 
-async def test_owned_fixed_backup_retains_ownership_during_room_sensor_outage(hass,zone):
+async def test_owned_fixed_backup_retains_ownership_during_room_sensor_outage(hass,zone,monkeypatch):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
     attrs={"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
     hass.states.async_set("climate.ac","heat",attrs)
@@ -544,9 +576,12 @@ async def test_owned_fixed_backup_retains_ownership_during_room_sensor_outage(ha
     assert emergency.status=="emergency_conditions_unavailable"
     zone._monitor().temperature_c=18
     await emergency.evaluate(zone._monitor())
+    assert not sent
+    zone._monitor().temperature_c=20
+    await observe_fixed_recovery(emergency,zone,monkeypatch)
     assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
 
-async def test_owned_fixed_backup_reconciles_after_heater_unavailable(hass,zone):
+async def test_owned_fixed_backup_reconciles_after_heater_unavailable(hass,zone,monkeypatch):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
     attrs={"hvac_modes":["off","heat"],"min_temp":10,"max_temp":45,"target_temp_step":1,"temperature":20}
     hass.states.async_set("climate.ac","heat",attrs)
@@ -562,7 +597,8 @@ async def test_owned_fixed_backup_reconciles_after_heater_unavailable(hass,zone)
     await emergency.evaluate(zone._monitor())
     assert emergency.armed and emergency.fixed_failover.owned and not sent
     hass.states.async_set("climate.ac","heat",attrs)
-    await emergency.evaluate(zone._monitor())
+    zone._monitor().temperature_c=20
+    await observe_fixed_recovery(emergency,zone,monkeypatch)
     assert sent==[{"entity_id":"climate.ac","hvac_mode":"off"}]
 
 @pytest.mark.parametrize(("unit","minimum","maximum","step","expected"),[
