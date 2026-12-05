@@ -90,6 +90,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.dispatch_permitted)
         call.assert_not_awaited()
 
+    async def test_always_frost_respects_explicit_suspend_switch(self):
+        c,states,call=self.make("standalone",frost_always_enabled=True,frost_temperature_c=7,
+            room_temperature_entity="sensor.room",hold_entity="input_boolean.pause")
+        states["sensor.room"]=self.room("6")
+        for value in ("on","unknown","unavailable"):
+            states["input_boolean.pause"]=SimpleNamespace(state=value)
+            self.assertFalse(c.dispatch_permitted)
+            self.assertFalse(c._policy().permits_write)
+            self.assertFalse(c.arm())
+            await c._evaluate()
+        states["input_boolean.pause"].state="off"
+        self.assertTrue(c.dispatch_permitted)
+        self.assertEqual(c._policy().reason,"frost_protection")
+        call.assert_not_awaited()
+
     async def test_frost_requests_heat_in_summer_without_bypassing_equipment_guards(self):
         c,states,call=self.make(equipment_mode="combined",season_strategy="cooling",
             frost_always_enabled=True,frost_temperature_c=7,room_temperature_entity="sensor.room",

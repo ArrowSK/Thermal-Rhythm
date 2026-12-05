@@ -100,7 +100,7 @@ class EquipmentHealthSensor(SensorEntity):
     @property
     def extra_state_attributes(self):
         return {key:self.controller.attrs.get(key) for key in
-            ("resilience_reason","equipment_health","power_status","failover_phase","selected_backup","control_status","armed","backup_outlet_heat_evidence")}
+            ("resilience_reason","equipment_health","equipment_evidence","power_status","failover_phase","selected_backup","control_status","armed","restart_resume_status","backup_outlet_heat_evidence")}
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -154,7 +154,13 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         if z.options["control_mode"]=="emergency_only":
             return "Emergency backup armed" if z.emergency.armed else "Emergency backup not armed"
         if not z.active_guard.armed:
+            if z.attrs.get("restart_resume_status")=="waiting_for_fresh_evidence":
+                return "Waiting for safe restart checks"
             return "Automatic control not active"
+        if z.attrs.get("reason") in ("frost_protection","pet_protection_low","pet_protection_high"):
+            return {"frost_protection":"Frost protection requested",
+                    "pet_protection_low":"Pet Guard — heating requested",
+                    "pet_protection_high":"Pet Guard — cooling requested"}[z.attrs["reason"]]
         if z.manual.hold.role:
             return {"holding":"Temporary temperature hold","returning":"Returning to schedule","paused":"Hold paused by protection"}.get(z.manual.hold.status,"Temporary temperature hold")
         return {"away":"Away — saving energy","eco_schedule":"Eco","window_open":"Window open","suspected_ventilation":"Possible open window","manual_override":"Temporary temperature hold","manual_return":"Returning to schedule"}.get(z.attrs.get("reason"),"Following climate schedule")

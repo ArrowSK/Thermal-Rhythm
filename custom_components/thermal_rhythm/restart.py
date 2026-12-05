@@ -149,6 +149,7 @@ class RestartRestore:
             scope=z.coordinator
             if (not permitted or not z.master_enabled or not z.configuration_current
                     or not z.external_controller_clear() or not z.custom_condition_clear
+                    or not z.explicit_hold_clear or not z._policy().permits_write
                     or z.closed or not guard.armed or guard.pending is not None
                     or scope and (scope.profile_pending is not None or scope.machine.stopping_role
                                   or scope.failover.selected or scope.failover.waiting_fault)
@@ -168,7 +169,7 @@ class RestartRestore:
                 await self.store.async_save(record)
                 if (generation!=self.generation or not z.master_enabled
                         or not z.configuration_current or not z.external_controller_clear()
-                        or not z.custom_condition_clear or not guard.armed or z.closed):
+                        or not z.custom_condition_clear or not z.explicit_hold_clear or not guard.armed or z.closed):
                     await self.store.async_save({})
                     self.status="cancelled"
                 else:

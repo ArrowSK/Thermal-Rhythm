@@ -145,7 +145,7 @@ class ZoneController:
         o = self.options
         # Frost protection is independent of presence and the daily schedule,
         # but never bypasses the master pause or equipment dispatch guards.
-        if o["frost_always_enabled"] and self.custom_condition_clear:
+        if o["frost_always_enabled"] and self.custom_condition_clear and self.explicit_hold_clear:
             frost_monitor=self._monitor()
             if frost_monitor.temperature_c is not None and frost_monitor.temperature_c<o["frost_temperature_c"]:
                 if o["equipment_mode"]=="cooling":
@@ -156,7 +156,7 @@ class ZoneController:
         # unknown window/legacy gate, or an explicitly suspended season.
         if (o["pet_guard"] and o["pet_guard_cross_season"] and self.coordinator
                 and o["season_strategy"]!="suspended" and self.custom_condition_clear
-                and self._state(o.get("hold_entity"),"off")=="off"
+                and self.explicit_hold_clear
                 and all(self._state(entity) in ("on","off") for entity in o["window_entities"])
                 and (o["season_gate_mode"]!="legacy" or self._state(o.get("season_entity"),"on") in ("on","off"))):
             protected=self._monitor().temperature_c
@@ -405,9 +405,15 @@ class ZoneController:
         return not entity or self.inputs.boolean(entity) is True
 
     @property
+    def explicit_hold_clear(self):
+        """An external suspend switch is not a temporary temperature override."""
+        return self._state(self.options.get("hold_entity"),"off")=="off"
+
+    @property
     def dispatch_permitted(self):
         return (self.master_enabled and not self.closed and not self.restart.stopping
-                and self.configuration_current and self.external_controller_clear() and self.custom_condition_clear)
+                and self.configuration_current and self.external_controller_clear()
+                and self.custom_condition_clear and self.explicit_hold_clear)
 
     def external_controller_clear(self):
         """An explicitly named legacy automation must be off in standalone mode."""
@@ -511,6 +517,7 @@ class ZoneController:
                 except Exception:
                     self.active_guard.stop("evaluation_failed")
                     self.emergency.stop("evaluation_failed")
+                    await self._revoke_emergency_resume()
                     self.trv.stop()
                     self.circulation.stop()
                     if self.coordinator:
@@ -523,10 +530,18 @@ class ZoneController:
                         except Exception:
                             _LOGGER.exception("Thermal Rhythm listener failed")
 
+    async def _revoke_emergency_resume(self):
+        authorized=self.emergency.resume_authorized
+        self.emergency.resume_authorized=False
+        self.emergency.resume_requested=False
+        if authorized and self.emergency.store is not None:
+            await self.emergency.persist()
+
     async def _evaluate(self):
         if self.restart.stopping:
             return
         self.restart.try_restore()
+        emergency_was_armed=self.emergency.armed
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
             self.emergency.stop("master_paused")
@@ -542,16 +557,20 @@ class ZoneController:
         if not self.external_controller_clear():
             self.active_guard.stop("external_controller_active")
             self.emergency.stop("external_controller_active")
-            self.emergency.resume_requested=False
-            if self.emergency.resume_authorized:
-                self.emergency.resume_authorized=False
-                if self.emergency.store is not None:
-                    await self.emergency.persist()
+        if not self.custom_condition_clear or not self.explicit_hold_clear:
+            reason="custom_condition_blocked" if not self.custom_condition_clear else "manual_hold"
+            self.active_guard.stop(reason)
+            self.emergency.stop(reason)
+            self.trv.stop()
+            self.circulation.stop()
+        if not self.dispatch_permitted:
+            await self._revoke_emergency_resume()
         if (self.emergency.resume_requested and self.dispatch_permitted
                 and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
             if self.emergency.arm():
                 self.emergency.restored_session=True
                 self.emergency.resume_requested=False
+        emergency_was_armed=emergency_was_armed or self.emergency.armed
         state = self.hass.states.get(self.source)
         attrs = state.attributes if state else {}
         observed = finite_number(attrs.get("temperature"))
@@ -697,6 +716,8 @@ class ZoneController:
                     self.emergency.stop("primary_control_disarmed")
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status
+        if emergency_was_armed and not self.emergency.armed:
+            await self._revoke_emergency_resume()
         if self.options.get("emergency_fixed_heater"):
             self.attrs["backup_wait_seconds"]=self.emergency.fixed_wait_seconds
             self.attrs["backup_requested_target"]=self.emergency.heat_target
@@ -717,7 +738,8 @@ class ZoneController:
         if (self.options["control_mode"]=="emergency_only" and self.emergency.status=="heat_attempt_unconfirmed"
                 and outlet_evidence=="warm_air_suggested"):
             severity,reason="critical","heat_attempt_warm_air_suggested"
-        self.attrs.update({"equipment_health":self.health.details(),"power_status":self.health.power_status,
+        self.attrs.update({"equipment_health":self.health.details(),"equipment_evidence":self.health.evidence,
+            "power_status":self.health.power_status,
             "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence,
             "incident_inactive_backup":"backup_heat" if season=="summer" and not backup_selected else None})
         self.attrs["master_enabled"]=self.master_enabled

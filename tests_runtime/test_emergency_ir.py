@@ -291,6 +291,18 @@ async def test_fixed_heater_does_not_override_an_already_running_device(hass,zon
     assert not emergency.armed and emergency.status=="emergency_external_change"
     emergency.store.async_save.assert_not_awaited()
 
+async def test_fixed_restart_permission_is_configuration_bound(hass,zone):
+    from custom_components.thermal_rhythm.restart import configuration_fingerprint
+    zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
+    record={"attempted":True,"resume_authorized":True,"fixed_entity":"climate.ac","fixed_target":20}
+    for configuration,allowed in ((None,False),(configuration_fingerprint(zone.options),True),("changed",False)):
+        emergency=EmergencyIR(zone)
+        emergency.store=SimpleNamespace(async_load=AsyncMock(return_value={**record,
+            "resume_configuration":configuration}),async_save=AsyncMock())
+        await emergency.load()
+        assert emergency.resume_authorized is allowed
+        assert emergency.attempt.attempt_recorded  # never erase an uncertain command
+
 async def test_fixed_manual_takeover_revokes_restart_authorization(hass,zone):
     zone.options.update(emergency_fixed_heater=True,emergency_ir_unverified=False)
     hass.states.async_set("climate.ac","heat",{"hvac_modes":["off","heat"],"temperature":24,"min_temp":10,"max_temp":45,"target_temp_step":1})

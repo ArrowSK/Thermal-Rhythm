@@ -15,6 +15,7 @@ class EquipmentHealth:
         self.tracker=HealthTracker()
         self.power=PowerGuard()
         self.status={}
+        self.evidence={}
         self.power_status="not_configured"
         self.last_notification=None
         self.started_at=None
@@ -77,6 +78,14 @@ class EquipmentHealth:
                     start_timeout=self.o["failed_start_minutes"]*60,
                     trend_timeout=self.o["recovery_observation_minutes"]*60,suppress=suppressed)
                 self.status[group+"_"+role]=result
+                self.evidence[group+"_"+role]={
+                    "reported_equipment":{entity:{"mode":state.state if state else "unknown",
+                        "action":state.attributes.get("hvac_action") if state else None,
+                        "assumed":bool(state and state.attributes.get("assumed_state"))}
+                        for entity,state in zip(ids,states)},
+                    "independent_activity":("not_configured" if not self.o.get(key) else
+                        "unknown" if activity is None else "active" if activity else "inactive"),
+                    "thermal_effect":"insufficient_recovery" if result.reason=="insufficient_recovery" else "not_established"}
         return self.status
 
     def failed(self,role):
