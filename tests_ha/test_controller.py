@@ -56,7 +56,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_household_status_distinguishes_permission_wait_and_blocked_demand(self):
         from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
-        c,states,call=self.coordinated_scope()
+        c,states,call,_=self.coordinated_scope()
         c.entry.runtime_data=c
         sensor=HouseholdStatusSensor(c.entry)
         c.coordinator.machine.armed=True
