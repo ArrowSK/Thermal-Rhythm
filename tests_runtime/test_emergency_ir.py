@@ -347,6 +347,7 @@ async def test_ir_attempt_is_persisted_before_each_command_and_never_blindly_ret
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
     clock[0]=900
+    zone.monitor_report+=900
     await emergency.evaluate(zone._monitor())
     assert [e[0] for e in events]==["save","off"]
     assert emergency.status=="off_attempt_unconfirmed"
@@ -363,6 +364,47 @@ async def test_ir_attempt_is_persisted_before_each_command_and_never_blindly_ret
     assert assess({"resilience_reason":emergency.status,"resilience_severity":"critical"},zone._monitor(),zone.options)[1]=="heat_attempt_unconfirmed"
 
 
+async def test_ir_requires_a_new_room_report_and_revalidates_source_after_storage(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    sent=[]
+    hass.services.async_register("climate","set_hvac_mode",lambda call:sent.append(call))
+    async def switch_sensor(data):
+        zone.monitor_source="sensor.fallback"
+        zone.monitor_report+=1
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value=None),async_save=switch_sensor)
+    await emergency.load()
+    assert emergency.arm()
+    await emergency.evaluate(zone._monitor())
+    clock[0]=900
+    await emergency.evaluate(zone._monitor())
+    assert not sent and not emergency.attempt.attempt_recorded
+    zone.monitor_report+=900
+    await emergency.evaluate(zone._monitor())
+    assert emergency.attempt.attempt_recorded and not emergency.armed and not sent
+
+async def test_ir_recovery_cannot_clear_attempt_from_cached_or_switched_sensor(hass,zone,monkeypatch):
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
+    emergency=EmergencyIR(zone)
+    emergency.store=SimpleNamespace(async_load=AsyncMock(return_value={"attempted":True}),async_save=AsyncMock())
+    await emergency.load()
+    assert emergency.arm()
+    zone._monitor().temperature_c=21
+    await emergency.evaluate(zone._monitor())
+    clock[0]=1800
+    await emergency.evaluate(zone._monitor())
+    assert emergency.attempt.attempt_recorded
+    zone.monitor_source="sensor.fallback"
+    zone.monitor_report+=1800
+    await emergency.evaluate(zone._monitor())
+    assert emergency.attempt.attempt_recorded
+    clock[0]=3600
+    zone.monitor_report+=1800
+    await emergency.evaluate(zone._monitor())
+    assert not emergency.attempt.attempt_recorded
+
 async def test_observed_external_mode_change_after_attempt_stops_control(hass,zone,monkeypatch):
     clock=[0]
     monkeypatch.setattr("custom_components.thermal_rhythm.emergency_ir.monotonic",lambda:clock[0])
@@ -373,7 +415,7 @@ async def test_observed_external_mode_change_after_attempt_stops_control(hass,zo
     await emergency.load()
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
-    clock[0]=900; await emergency.evaluate(zone._monitor())
+    clock[0]=900; zone.monitor_report+=900; await emergency.evaluate(zone._monitor())
     clock[0]=1200; await emergency.evaluate(zone._monitor())
     hass.states.async_set("climate.ac","heat",{"temperature":20,"min_temp":16,"max_temp":30,"target_temp_step":1})
     clock[0]=1210; await emergency.evaluate(zone._monitor())
@@ -441,6 +483,7 @@ async def test_master_pause_after_persistence_prevents_dispatch(hass,zone,monkey
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
     clock[0]=900
+    zone.monitor_report+=900
     await emergency.evaluate(zone._monitor())
     assert not emergency.armed
     assert emergency.status=="emergency_conditions_unavailable"
@@ -457,6 +500,7 @@ async def test_storage_failure_prevents_emergency_command(hass,zone,monkeypatch)
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
     clock[0]=900
+    zone.monitor_report+=900
     await emergency.evaluate(zone._monitor())
     assert not emergency.armed and emergency.status=="storage_unavailable"
 
@@ -473,6 +517,7 @@ async def test_room_sensor_loss_during_dwell_prevents_heat(hass,zone,monkeypatch
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
     clock[0]=900
+    zone.monitor_report+=900
     await emergency.evaluate(zone._monitor())
     zone._monitor().temperature_c=None
     clock[0]=1200
@@ -491,6 +536,7 @@ async def test_external_mode_change_during_dwell_stops_attempt(hass,zone,monkeyp
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
     clock[0]=900
+    zone.monitor_report+=900
     await emergency.evaluate(zone._monitor())
     hass.states.async_set("climate.ac","cool",{"min_temp":16,"max_temp":30,"target_temp_step":1})
     clock[0]=930
@@ -518,6 +564,7 @@ async def test_cold_timer_resets_when_room_recovers(hass,zone,monkeypatch):
     await emergency.evaluate(monitor)
     assert not calls
     clock[0]=1600
+    zone.monitor_report+=900
     await emergency.evaluate(monitor)
     assert len(calls)==1
 
@@ -533,6 +580,7 @@ async def test_off_state_gets_time_to_update_but_missing_ack_stops(hass,zone,mon
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
     clock[0]=900
+    zone.monitor_report+=900
     await emergency.evaluate(zone._monitor())
     clock[0]=930
     await emergency.evaluate(zone._monitor())
@@ -553,7 +601,7 @@ async def test_old_off_attempt_does_not_authorize_late_heat(hass,zone,monkeypatc
     await emergency.load()
     assert emergency.arm()
     await emergency.evaluate(zone._monitor())
-    clock[0]=900; await emergency.evaluate(zone._monitor())
+    clock[0]=900; zone.monitor_report+=900; await emergency.evaluate(zone._monitor())
     clock[0]=2101; await emergency.evaluate(zone._monitor())
     assert not emergency.armed and emergency.status=="emergency_attempt_expired"
     heat.assert_not_awaited()
