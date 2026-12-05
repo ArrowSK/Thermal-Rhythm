@@ -143,7 +143,7 @@ class ZoneController:
         o = self.options
         # Frost protection is independent of presence and the daily schedule,
         # but never bypasses the master pause or equipment dispatch guards.
-        if o["frost_always_enabled"]:
+        if o["frost_always_enabled"] and self.custom_condition_clear:
             frost_monitor=self._monitor()
             if frost_monitor.temperature_c is not None and frost_monitor.temperature_c<o["frost_temperature_c"]:
                 if o["equipment_mode"]=="cooling":
@@ -193,7 +193,7 @@ class ZoneController:
         for value,label,key in ((party,"Comfort override","party_entities"),(force_eco,"Eco override","force_eco_entities")):
             if value is None:
                 self.input_issues.append({"input":label,"entities":[entity for entity in o[key] if self.inputs.boolean(entity) is None]})
-        if o.get("custom_enable_entity") and self.inputs.boolean(o["custom_enable_entity"]) is not True:
+        if not self.custom_condition_clear:
             return Policy(None,"custom_condition_blocked",False)
         if comfort is None or eco is None or party is None or force_eco is None:
             return Policy(None,"advanced_input_unknown",False)
@@ -335,7 +335,8 @@ class ZoneController:
         return result
 
     def _monitor_allows_write(self, monitor):
-        return (not self.options["pet_guard"] and not self.options.get("room_temperature_entity")
+        return (not self.options["pet_guard"] and not self.options["frost_always_enabled"]
+                and not self.options.get("room_temperature_entity")
                 or monitor.status in ("normal", "too_cold", "too_hot"))
 
     def _refresh_monitor(self):
@@ -382,8 +383,15 @@ class ZoneController:
         return self.loaded_configuration == (dict(self.entry.data), dict(self.entry.options))
 
     @property
+    def custom_condition_clear(self):
+        """An explicitly configured permission must be satisfied even for frost."""
+        entity=self.options.get("custom_enable_entity")
+        return not entity or self.inputs.boolean(entity) is True
+
+    @property
     def dispatch_permitted(self):
-        return self.master_enabled and not self.closed and self.configuration_current and self.external_controller_clear()
+        return (self.master_enabled and not self.closed and self.configuration_current
+                and self.external_controller_clear() and self.custom_condition_clear)
 
     def external_controller_clear(self):
         """An explicitly named legacy automation must be off in standalone mode."""

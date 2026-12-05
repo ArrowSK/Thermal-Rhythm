@@ -70,6 +70,26 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.active_guard.armed)
         call.assert_not_awaited()
 
+    async def test_frost_respects_explicit_external_permission(self):
+        c,states,call=self.make("standalone",frost_always_enabled=True,frost_temperature_c=7,
+            room_temperature_entity="sensor.room",custom_enable_entity="input_boolean.enable")
+        states["sensor.room"]=self.room("6")
+        for value in ("off","unknown","unavailable"):
+            with self.subTest(value=value):
+                states["input_boolean.enable"]=SimpleNamespace(state=value)
+                self.assertFalse(c.dispatch_permitted)
+                self.assertFalse(c._policy().permits_write)
+                self.assertEqual(c._policy().reason,"custom_condition_blocked")
+                self.assertFalse(c.arm())
+                await c._evaluate()
+        states["input_boolean.enable"]=SimpleNamespace(state="on")
+        self.assertTrue(c.dispatch_permitted)
+        self.assertEqual(c._policy().reason,"frost_protection")
+        # Revocation must also be visible at the final dispatch gate.
+        states["input_boolean.enable"].state="off"
+        self.assertFalse(c.dispatch_permitted)
+        call.assert_not_awaited()
+
     async def test_frost_requests_heat_in_summer_without_bypassing_equipment_guards(self):
         c,states,call=self.make(equipment_mode="combined",season_strategy="cooling",
             frost_always_enabled=True,frost_temperature_c=7,room_temperature_entity="sensor.room",
@@ -290,6 +310,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c.attrs["using_fallback_temperature"])
         states["sensor.room"]=self.room("unavailable")
         states["sensor.backup"]=self.room("20",age=120)
+        await c._evaluate()
+        self.assertIsNone(c.monitor_source)
+        self.assertIsNone(c.monitor.temperature_c)
+        self.assertFalse(c._monitor_allows_write(c.monitor))
+        call.assert_not_awaited()
+
+    async def test_implausible_room_temperature_uses_valid_fallback(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup")
+        states["sensor.room"]=self.room("85")
+        states["sensor.backup"]=self.room("22")
+        await c._evaluate()
+        self.assertEqual(c.monitor_source,"sensor.backup")
+        self.assertEqual(c.monitor.temperature_c,22)
+        states["sensor.backup"]=self.room("-127")
         await c._evaluate()
         self.assertIsNone(c.monitor_source)
         self.assertIsNone(c.monitor.temperature_c)

@@ -174,6 +174,16 @@ class ProtectionTests(unittest.TestCase):
         self.assertEqual(monitor_temperature(None,0,60,19.5,27).status,"sensor_unavailable")
         self.assertIsNone(monitor_temperature(22,61,60,19.5,27).low)
 
+    def test_monitor_rejects_implausible_and_future_readings(self):
+        for value in (-30.1, 60.1, 85, 65535, float("inf"), float("nan")):
+            with self.subTest(value=value):
+                result=monitor_temperature(value,10,60,19.5,27)
+                self.assertEqual(result.status,"sensor_unavailable")
+                self.assertIsNone(result.temperature_c)
+        self.assertEqual(monitor_temperature(-30,10,60,19.5,27).status,"too_cold")
+        self.assertEqual(monitor_temperature(60,10,60,19.5,27).status,"too_hot")
+        self.assertIsNone(monitor_temperature(22,-1,60,19.5,27).temperature_c)
+
 class ConfiguredStepTests(unittest.TestCase):
     def test_device_step_takes_precedence(self):
         from custom_components.thermal_rhythm.rhythm import resolve_primary_step
