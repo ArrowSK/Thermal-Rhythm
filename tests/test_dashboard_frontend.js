@@ -384,3 +384,12 @@ test("1.2.1 frontend alias migrates in place",async()=>{
  await panel.ensureResource("/thermal_rhythm/frontend-v122.js");
  assert.equal(calls[1].type,"lovelace/resources/update");assert.equal(calls[1].resource_id,"existing");
 });
+
+test("schedule graph cannot change the draft while saving or after editor collapse",()=>{
+ const panel=new (components.get("thermal-rhythm-schedule-card"))();
+ panel.selected="one";panel.zones=[{id:"one",mode:"heating"}];panel.draft={rhythm_enabled:true,reference_temperature_c:22,sleep_temperature_c:19,wake_time:"07:00",bed_time:"23:00"};panel.points=[{minute:0,heat:19},{minute:420,heat:22}];panel.disclosures={scheduleEditor:true};panel.queueCurvePreview=()=>{};
+ const handle=all(panel.scheduleGraph()).find(e=>e.attributes["data-anchor"]==="reference_temperature_c");assert.ok(handle);
+ panel.saving=true;assert.equal(all(panel.scheduleGraph()).some(e=>e.attributes["data-anchor"]),false);
+ handle.handlers.keydown({key:"ArrowUp",preventDefault(){}});assert.equal(panel.draft.reference_temperature_c,22);
+ panel.saving=false;panel.disclosures.scheduleEditor=false;handle.handlers.keydown({key:"ArrowUp",preventDefault(){}});assert.equal(panel.draft.reference_temperature_c,22);
+});
