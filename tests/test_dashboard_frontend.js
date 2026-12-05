@@ -333,3 +333,38 @@ test("unavailable incident action is disabled but never-pressed native button is
  assert.equal(all(view.shadowRoot).find(e=>e.textContent==="Mark as seen").disabled,true);
  assert.equal(all(view.shadowRoot).find(e=>e.textContent==="Snooze reminders for 1 hour").disabled,false);
 });
+
+test("compact schedule keeps saved points and status visible while graph and editor are closed",()=>{
+ const panel=new (components.get("thermal-rhythm-schedule-card"))();
+ const zone={id:"one",mode:"combined",control_mode:"emergency_only",armed:false};
+ panel.selected="one";panel.zones=[zone];panel.original={rhythm_enabled:true,wake_time:"07:35",bed_time:"23:00",reference_temperature_c:23,sleep_temperature_c:21,cool_comfort_c:24,cool_sleep_c:23,curve_points:[{time:"08:30",heat:22,cool:24,transition_minutes:30}]};
+ panel.draft=structuredClone(panel.original);panel.points=[{minute:0,heat:21,cool:23},{minute:455,heat:23,cool:24}];
+ const view=panel.renderRhythm(zone),nodes=all(view);
+ const graph=nodes.find(e=>e.attributes["data-disclosure"]==="scheduleGraph"),editor=nodes.find(e=>e.attributes["data-disclosure"]==="scheduleEditor");
+ assert.equal(graph.open,false);assert.equal(editor.open,false);
+ assert.match(textOf(view),/not currently controlling/);
+ const saved=nodes.find(e=>e.className==="saved-points");assert.ok(saved);assert.match(textOf(saved),/07:35 · Wake · Heating 23 °C/);assert.match(textOf(saved),/08:30 · Additional point/);
+ assert.equal(all(graph).some(e=>e.attributes["data-anchor"]),false);
+ assert.ok(all(editor).some(e=>e.textContent==="Save schedule"));
+ assert.ok(!all(graph).some(e=>e.textContent==="Save schedule"));
+ assert.ok(!all(editor).some(e=>e.className==="schedule-notice"));
+ editor.open=true;editor.ontoggle();panel.draft.reference_temperature_c=24;
+ let changed=panel.renderRhythm(zone);assert.equal(all(changed).find(e=>e.attributes["data-disclosure"]==="scheduleEditor").open,true);assert.match(textOf(changed),/Unsaved changes/);
+ assert.match(textOf(all(changed).find(e=>e.className==="saved-points")),/Heating 23 °C/);
+ const reopened=all(changed).find(e=>e.attributes["data-disclosure"]==="scheduleEditor");reopened.open=false;reopened.ontoggle();
+ changed=panel.renderRhythm(zone);assert.equal(all(changed).find(e=>e.attributes["data-disclosure"]==="scheduleEditor").open,false);assert.equal(panel.draft.reference_temperature_c,24);assert.match(textOf(changed),/Unsaved changes/);
+ assert.equal(all(panel.scheduleGraph()).some(e=>e.attributes["data-anchor"]),false);
+ panel.disclosures.scheduleEditor=true;assert.ok(all(panel.scheduleGraph()).some(e=>e.attributes["data-anchor"]));
+});
+test("explicit cancel restores saved summary without reopening the editor",()=>{
+ const panel=new (components.get("thermal-rhythm-schedule-card"))();
+ panel.original={reference_temperature_c:22};panel.draft={reference_temperature_c:24};panel.disclosures={scheduleEditor:true,scheduleGraph:true};
+ panel.render=()=>{};panel.queueCurvePreview=()=>{};
+ panel.cancelSchedule();assert.equal(panel.draft.reference_temperature_c,22);assert.equal(panel.original.reference_temperature_c,22);assert.equal(panel.disclosures.scheduleEditor,false);assert.equal(panel.disclosures.scheduleGraph,true);
+});
+test("preview failure remains visible when graph and editor are closed",()=>{
+ const panel=new (components.get("thermal-rhythm-schedule-card"))();const zone={id:"one",mode:"heating",control_mode:"observe"};
+ panel.original={rhythm_enabled:false,wake_time:"07:00",bed_time:"23:00"};panel.draft=structuredClone(panel.original);panel.previewError="Cannot draw this schedule: overlapping points";
+ const view=panel.renderRhythm(zone),status=all(view).find(e=>e.className==="muted curve-preview-status");
+ assert.match(status.textContent,/overlapping points/);assert.ok(view.children.includes(status));
+});
