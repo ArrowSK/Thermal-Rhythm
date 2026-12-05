@@ -5,6 +5,7 @@ import probatio as vol
 from homeassistant.components import websocket_api,frontend
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers import entity_registry as er
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.util import dt as dt_util
@@ -26,12 +27,14 @@ def _zone(hass,entry_id):
 @websocket_api.require_admin
 def zones(hass,connection,msg):
     result=[]
+    registry=er.async_get(hass)
     for entry in hass.config_entries.async_entries(DOMAIN):
         z=_zone(hass,entry.entry_id)
         if z is None or z.closed:
             continue
         a=z.attrs
         result.append({**household_context(z),"id":entry.entry_id,"title":entry.title,"source":z.source,
+            "household_status_entity":registry.async_get_entity_id("sensor",DOMAIN,f"{entry.entry_id}_household_status"),
             "additional_heating_entities":z.options.get("additional_heating_entities",[]),
             "additional_cooling_entities":z.options.get("additional_cooling_entities",[]),
             "mode":z.options["equipment_mode"],"control_mode":z.options["control_mode"],

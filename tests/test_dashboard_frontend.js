@@ -1,8 +1,8 @@
 // Behavior tests: household controls must never directly dispatch climate commands.
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
-class Element{constructor(tag=""){this.tag=tag;this.children=[];this.attributes={};this.handlers={};this.style={};this.isConnected=true}attachShadow(){return this.shadowRoot=new Element("shadow")}append(...children){this.children.push(...children)}replaceChildren(...children){this.children=children}setAttribute(key,value){this.attributes[key]=value}addEventListener(key,handler){this.handlers[key]=handler}setPointerCapture(){}createSVGPoint(){return {x:0,y:0,matrixTransform(){return {x:this.x,y:this.y}}}}getScreenCTM(){return {inverse(){return {}}}}querySelector(){return null}querySelectorAll(){return []}}
+class Element{constructor(tag=""){this.tag=tag;this.children=[];this.attributes={};this.handlers={};this.style={};this.isConnected=true}attachShadow(){return this.shadowRoot=new Element("shadow")}append(...children){this.children.push(...children)}replaceChildren(...children){this.children=children}setAttribute(key,value){this.attributes[key]=value}addEventListener(key,handler){this.handlers[key]=handler}dispatchEvent(event){this.lastEvent=event}setPointerCapture(){}createSVGPoint(){return {x:0,y:0,matrixTransform(){return {x:this.x,y:this.y}}}}getScreenCTM(){return {inverse(){return {}}}}querySelector(){return null}querySelectorAll(){return []}}
 const components=new Map();
-const context={HTMLElement:Element,document:{createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)},customElements:{get:key=>components.get(key),define:(key,value)=>components.set(key,value)},setInterval,clearInterval,setTimeout,clearTimeout,structuredClone,console,window:{location:{assign:()=>{}}}};
+const context={HTMLElement:Element,CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options)}},document:{createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)},customElements:{get:key=>components.get(key),define:(key,value)=>components.set(key,value)},setInterval,clearInterval,setTimeout,clearTimeout,structuredClone,console,window:{location:{assign:()=>{}}}};
 vm.runInNewContext(fs.readFileSync("custom_components/thermal_rhythm/frontend.js","utf8"),context);
 function all(node){return [node,...node.children.flatMap(all)]}
 function card(states,service){const instance=new (components.get("thermal-rhythm-household-card"))();instance.setConfig({name:"Home",indoor:"sensor.room",status:"sensor.status",heat:"sensor.heat",cool:"sensor.cool",heat_control:"number.heat"});instance.hass={states,callService:service};return instance}
@@ -277,4 +277,43 @@ test("previous 1.2.0 resource is upgraded in place",async()=>{
  panel._hass={callWS:async m=>{calls.push(m);if(m.type==="lovelace/resources")return [{id:"existing",url:"/thermal_rhythm/frontend-v111.js",type:"module"}];return {}}};
  await panel.ensureResource("/thermal_rhythm/frontend-v121.js");
  assert.equal(calls[1].type,"lovelace/resources/update");assert.equal(calls[1].resource_id,"existing");
+});
+
+test("health distinguishes temperature and presence, and marks an alert as seen via native button",async()=>{
+ const view=new (components.get("thermal-rhythm-health-card"))(),calls=[];
+ view.setConfig({name:"Room",status:"sensor.status",incident:"sensor.incident",equipment:"sensor.equipment",ack:"button.ack",snooze:"button.snooze"});
+ const states={"sensor.status":{state:"Monitoring only",attributes:{monitor_status:"normal",recommendation_reason:"presence_unknown"}},"sensor.incident":{state:"warning",attributes:{incident_id:"1",reason:"configuration_changed",summary:"Settings changed",acknowledged:false,notification_summary:"Receipt not confirmed"}},"sensor.equipment":{state:"normal",attributes:{}},"button.ack":{state:"2026-12-05",attributes:{}},"button.snooze":{state:"2026-12-05",attributes:{}}};
+ view.hass={states,callService:async(...a)=>calls.push(a)};
+ assert.match(textOf(view.shadowRoot),/Room temperature monitoring: Available/);assert.match(textOf(view.shadowRoot),/Presence information unavailable/);assert.match(textOf(view.shadowRoot),/Not acknowledged/);assert.match(textOf(view.shadowRoot),/Receipt not confirmed/);
+ const button=all(view.shadowRoot).find(e=>e.textContent==="Mark as seen");await button.onclick();
+ assert.equal(JSON.stringify(calls),JSON.stringify([["button","press",{entity_id:"button.ack"}]]));
+ view.hass={...view._hass,states:{...states,"sensor.incident":{state:"critical",attributes:{...states["sensor.incident"].attributes,reason:"too_cold"}}}};
+ const snooze=all(view.shadowRoot).find(e=>e.textContent==="Snooze reminders for 1 hour");assert.equal(snooze.disabled,true);await snooze.onclick();assert.equal(calls.length,1);
+ await button.onclick();assert.equal(calls.length,1);
+});
+test("unknown alert and equipment states do not look normal",()=>{
+ const view=new (components.get("thermal-rhythm-health-card"))();view.setConfig({incident:"sensor.incident",equipment:"sensor.health"});
+ view.hass={states:{"sensor.incident":{state:"unavailable"}}};
+ assert.match(textOf(view.shadowRoot),/Alert status unavailable/);assert.doesNotMatch(textOf(view.shadowRoot),/No active climate alert/);
+ assert.match(textOf(view.shadowRoot),/Equipment health: Unknown/);
+});
+test("equipment card separates target from reading and uses native more-info only",()=>{
+ const view=new (components.get("thermal-rhythm-equipment-card"))();view.setConfig({entity:"climate.ac",name:"Bedroom AC"});
+ view.hass={states:{"climate.ac":{state:"off",attributes:{assumed_state:true,temperature:24,current_temperature:21.8,temperature_unit:"°C"}}},callService:()=>{throw Error("unexpected command")}};
+ const content=textOf(view.shadowRoot);assert.match(content,/Mode: Off \(assumed\)/);assert.match(content,/Target temperature: 24 °C/);assert.match(content,/Device temperature: 21.8 °C/);assert.match(content,/physical remote/);
+ all(view.shadowRoot).find(e=>e.textContent==="Open native appliance controls").onclick();
+ assert.equal(view.lastEvent.type,"hass-more-info");assert.equal(view.lastEvent.detail.entityId,"climate.ac");
+ view.hass={states:{"climate.ac":{state:"unavailable",attributes:{temperature:24}}}};
+ assert.match(textOf(view.shadowRoot),/Target temperature: Unavailable/);assert.doesNotMatch(textOf(view.shadowRoot),/24 °C/);
+});
+test("schedule ownership notice uses current household sensor even while editing",()=>{
+ const panel=new (components.get("thermal-rhythm-schedule-card"))();
+ panel.zones=[{id:"one",mode:"combined",control_mode:"standalone",schedule_authorized:true,household_status_entity:"sensor.status"}];panel.selected="one";
+ const notice=new Element("p");panel.shadowRoot.querySelector=selector=>selector===".schedule-notice"?notice:null;
+ panel._hass={states:{"sensor.status":{state:"Following schedule",attributes:{control_mode:"standalone",schedule_authorized:true}}}};
+ panel.draft={wake_time:"07:00"};
+ panel.hass={states:{"sensor.status":{state:"Emergency backup not armed",attributes:{control_mode:"emergency_only",schedule_authorized:false}}}};
+ assert.match(notice.textContent,/not currently controlling/);assert.equal(panel.draft.wake_time,"07:00");
+ panel.hass={states:{"sensor.status":{state:"unavailable"}}};
+ assert.match(notice.textContent,/not currently authorised/);
 });

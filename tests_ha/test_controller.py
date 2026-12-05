@@ -1472,9 +1472,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
         self.assertIn("switch.zone_renamed", rows)
         self.assertNotIn("sensor.target_renamed", rows)
-        health=[row for section in spec["views"][2]["sections"] for card in section["cards"] if card["type"]=="entities" for row in card["entities"]]
-        self.assertIn({"type":"attribute","entity":"sensor.incident_renamed","attribute":"summary","name":"Incident reason"},health)
-        self.assertIn({"type":"attribute","entity":"sensor.incident_renamed","attribute":"notification_summary","name":"Notification status"},health)
+        health=[card for section in spec["views"][2]["sections"] for card in section["cards"]]
+        incident_card=next(card for card in health if card["type"]=="custom:thermal-rhythm-health-card")
+        self.assertEqual(incident_card["incident"],"sensor.incident_renamed")
         call.assert_not_awaited()
 
     async def test_dashboard_includes_only_configured_equipment_once(self):
@@ -1491,7 +1491,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
         cards=spec["views"][3]["cards"]
-        equipment=[card["entity"] for card in cards if card["type"]=="tile"]
+        equipment=[card["entity"] for card in cards if card["type"]=="custom:thermal-rhythm-equipment-card"]
         self.assertEqual(equipment,["climate.test","climate.ac"])
         call.assert_not_awaited()
 

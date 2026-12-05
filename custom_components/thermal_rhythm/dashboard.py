@@ -15,8 +15,8 @@ def dashboard_spec(hass, *, legacy=False):
             "The main switch allows armed zones to make automatic changes. Monitoring zones "
             "do not control equipment. Pausing automatic control does not turn appliances off."
             if legacy else
-            "The switch grants permission for automatic changes. The zone card shows "
-            "whether control is active and why it may be paused.\n\n"
+            "The global switch permits armed zones to make requests; it does not arm them or turn appliances off. "
+            "Check the zone card to see what is actually authorised.\n\n"
             f"[Climate settings](/{DASHBOARD_PATH}/configuration) · "
             f"[Appliance controls](/{DASHBOARD_PATH}/equipment)"
         )},
@@ -25,7 +25,7 @@ def dashboard_spec(hass, *, legacy=False):
     ]
     health=[]
     history=[]
-    equipment=[{"type":"markdown","content":("Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation." if legacy else "## Your equipment\nSelect a device to see its controls. Changing a device directly may pause automatic management.")}]
+    equipment=[{"type":"markdown","content":("Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation." if legacy else "## Your equipment\nMode, target and measured temperature are separate. Native controls are for direct appliance changes, which may be overridden by the existing controller or pause Thermal Rhythm. Check Overview before rearming.")}]
     shown_equipment=set()
     entries = hass.config_entries.async_entries(DOMAIN)
     for entry in entries:
@@ -62,6 +62,8 @@ def dashboard_spec(hass, *, legacy=False):
         scoped=[z.source]
         if z.coordinator:
             scoped.extend(z.coordinator.primary_roles)
+        if not legacy:
+            scoped.extend(z.options.get(key) for key in ("backup_heat_entity","backup_cool_entity") if z.options.get(key))
         for appliance in scoped:
             if appliance in shown_equipment or not available(appliance):
                 continue
@@ -70,13 +72,13 @@ def dashboard_spec(hass, *, legacy=False):
             name=appliance_state.attributes.get("friendly_name") or appliance
             equipment.append({"type":"thermostat","entity":appliance,
                 "name":name+" — appliance control","show_current_as_primary":True} if legacy else
-                {"type":"tile","entity":appliance,"name":name,"tap_action":{"action":"more-info"}})
+                {"type":"custom:thermal-rhythm-equipment-card","entity":appliance,"name":name})
         if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
                 and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating" and not z.coordinator):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
                 {"condition":"state","entity":control,"state":"on"},{"condition":"state","entity":z.source,"state":"heat"}],
                 "card":{"type":"thermostat","entity":z.source,"name":entry.title+" — adjust temperature","show_current_as_primary":True}} if available(control) else {"type":"markdown","content":"Automatic temperature adjustments are not available until this room is configured."})
-        elif z.coordinator and any(entity("number","temporary_target_"+role) for role in ("heat","cool")):
+        elif z.coordinator and (legacy or z.options["control_mode"]=="standalone") and any(entity("number","temporary_target_"+role) for role in ("heat","cool")):
             controls=[row(e,n) for e,n in ((entity("number","temporary_target_heat"),"Temporary heating target"),
                 (entity("number","temporary_target_cool"),"Temporary cooling target")) if available(e)]
             if controls:
@@ -94,21 +96,14 @@ def dashboard_spec(hass, *, legacy=False):
             if legacy:
                 health.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":ids})
             else:
-                if available(incident):
-                    ids.extend([
-                        {"type":"attribute","entity":incident,"attribute":"summary","name":"Incident reason"},
-                        {"type":"attribute","entity":incident,"attribute":"notification_summary","name":"Notification status"},
-                        {"type":"attribute","entity":incident,"attribute":"acknowledged","name":"Acknowledged"},
-                    ])
-                for title, names in (
-                    ("Equipment and alerts", {"Active incident", "Incident reason", "Notification status", "Acknowledged", "Equipment health", "Acknowledge warning", "Snooze reminders"}),
-                    ("Temperature protection", {"Temperature too low", "Temperature too high", "Sensor problem"}),
-                ):
-                    group = [item for item in ids if item["name"] in names]
-                    if group:
-                        health.append({"type": "entities", "title": f"{entry.title} — {title}" if len(entries) > 1 else title,
-                                       "show_header_toggle": False, "entities": group})
-                health.append({"type":"markdown","content":"Acknowledging an alert records that it was seen; it does not resolve the condition. Snooze reminders lasts one hour and does not silence critical alerts."})
+                health.append({"type":"custom:thermal-rhythm-health-card","name":entry.title,
+                               "status":status,"incident":incident,"equipment":eq,
+                               "ack":entity("button","incident_ack"),"snooze":entity("button","incident_snooze")})
+                temperature_rows=[{**item,"name":"Room temperature sensor fault" if item["name"]=="Sensor problem" else item["name"]}
+                                  for item in ids if item["name"] in ("Temperature too low","Temperature too high","Sensor problem")]
+                if temperature_rows:
+                    health.append({"type":"entities","title":f"{entry.title} — Temperature protection" if len(entries)>1 else "Temperature protection",
+                                   "show_header_toggle":False,"entities":temperature_rows})
         series = [(e, label) for e, label in ((indoor, "Room temperature"),
                   (target, "Heating recommendation"), (cool, "Cooling recommendation")) if available(e)]
         if series:
