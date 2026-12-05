@@ -171,6 +171,8 @@ class CoordinatedScope:
 
     def _cool_target(self,plan):
         o=self.o
+        if plan.reason=="pet_protection_high":
+            return o["protected_max_c"]
         if plan.reason in ("away","frost_after_absence","forced_eco","eco_schedule","window_open","suspected_ventilation"):
             return o["cool_eco_c"]
         if plan.reason in ("forced_comfort","party") or not o["rhythm_enabled"]:
@@ -251,6 +253,12 @@ class CoordinatedScope:
         if plan.reason=="frost_protection" and "heat" in roles:
             season="winter"
             heat_enabled,cool_enabled=True,False
+        if plan.reason=="pet_protection_low":
+            season="winter"
+            heat_enabled,cool_enabled="heat" in roles,False
+        elif plan.reason=="pet_protection_high":
+            season="summer"
+            heat_enabled,cool_enabled=False,"cool" in roles
         h=plan.target_c
         c=self._cool_target(plan) if plan.permits_write else None
         manual=self.zone.manual
@@ -311,9 +319,11 @@ class CoordinatedScope:
                 valid=False
                 if any(r["status"]!="normal" for r in self.shared_rooms.values()):
                     advice=shared_advice
-        if plan.reason=="frost_protection" and advice.mode=="heat":
-            # Optional comfort activation thresholds must not block frost
-            # heating; ownership, capability and changeover checks still apply.
+        if (plan.reason=="frost_protection" and advice.mode=="heat"
+                or plan.reason=="pet_protection_low" and advice.mode=="heat"
+                or plan.reason=="pet_protection_high" and advice.mode=="cool"):
+            # Explicit protection requests do not need ordinary comfort
+            # activation thresholds; equipment and ownership checks still apply.
             restricted,activation_valid=advice,True
         else:
             restricted,activation_valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,

@@ -134,6 +134,7 @@ Use a reliable independent temperature sensor. Bounds constrain automatic target
 | Open-window behaviour (default / reduced target / verified shutdown) | default |
 | Fixed open-window heating target (0 = use Eco) | 0 |
 | Pet Guard — enforce protected setpoint range | Off |
+| Allow Pet Guard to use equipment outside its normal season | Off |
 | Protected minimum (°C) | 19.5 |
 | Protected maximum (°C) | 27.0 |
 | Maximum sensor age (minutes) | 120 |

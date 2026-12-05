@@ -25,6 +25,7 @@ DEFAULTS = {
     "rise_minutes": 90,
     "fall_minutes": 120,
     "pet_guard": False,
+    "pet_guard_cross_season": False,
     "protected_min_c": 19.5,
     "protected_max_c": 27.0,
     "sensor_max_age_minutes": 120,

@@ -303,7 +303,8 @@
           "emergency_ir_unverified": "I accept that an infrared backup command may not reach the device or confirm its actual mode",
           "emergency_fixed_heater": "Use a fixed heat-only backup with reported state",
           "fixed_backup_reported_activity": "Use reported equipment states without independent activity sensors",
-          "frost_always_enabled": "Always protect against a cold room (frost)"
+          "frost_always_enabled": "Always protect against a cold room (frost)",
+          "pet_guard_cross_season": "Allow Pet Guard to use equipment outside its normal season"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -519,7 +520,8 @@
           "emergency_ir_unverified": "For emergency-only heating with an IR or assumed-state climate entity. The integration sends one off attempt, waits, then sends one heat attempt; neither command proves physical operation. Check manufacturer protections and provide independent alerts.",
           "emergency_fixed_heater": "For a fixed unattended-rated heater that reports state and supports heat and off only. A single heat command is attempted without a compressor delay; reported state does not prove heat output. Verify the equipment and electrical load.",
           "fixed_backup_reported_activity": "Allow fixed-backup coordination using fresh Home Assistant climate states when activity sensors are not configured. IR states can be assumed and do not confirm physical equipment operation or shutdown.",
-          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts."
+          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
+          "pet_guard_cross_season": "Off by default. In a coordinated zone, a valid measured breach may request the protected boundary despite comfort season, schedule, presence or missing outdoor comfort data. Explicit pause, unknown safety inputs, ownership and equipment interlocks still apply."
         }
       },
       "import_ahc": {
@@ -754,7 +756,8 @@
           "season_invert": "Invert seasonal enable signal",
           "window_open_action": "Open-window behaviour (default / reduced target / verified shutdown)",
           "window_setback_c": "Fixed open-window heating target (0 = use Eco)",
-          "frost_always_enabled": "Always protect against a cold room (frost)"
+          "frost_always_enabled": "Always protect against a cold room (frost)",
+          "pet_guard_cross_season": "Allow Pet Guard to use equipment outside its normal season"
         },
         "data_description": {
           "pet_guard": "Limits automatic targets and monitors temperature against the protected range. It cannot guarantee that the room reaches or remains within that range.",
@@ -779,7 +782,8 @@
           "frost_after_hours": "Confirmed absence before the optional extended-absence heating target applies. Protection limits still apply.",
           "temperature_notifications": "Enable the optional temperature notification feature for selected destinations.",
           "thermal_window_detection": "Optionally infer a window-open condition from temperature changes and the configured sensor criteria.",
-          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts."
+          "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
+          "pet_guard_cross_season": "Off by default. In a coordinated zone, a valid measured breach may request the protected boundary despite comfort season, schedule, presence or missing outdoor comfort data. Explicit pause, unknown safety inputs, ownership and equipment interlocks still apply."
         }
       },
       "climate": {

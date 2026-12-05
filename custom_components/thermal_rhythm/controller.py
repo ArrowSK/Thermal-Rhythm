@@ -149,6 +149,19 @@ class ZoneController:
                 if o["equipment_mode"]=="cooling":
                     return Policy(None,"frost_heating_unavailable",False)
                 return Policy(o["frost_temperature_c"],"frost_protection",True)
+        # Explicit cross-season authorization makes a verified room breach
+        # independent of comfort inputs. Never bypass a manual pause, an
+        # unknown window/legacy gate, or an explicitly suspended season.
+        if (o["pet_guard"] and o["pet_guard_cross_season"] and self.coordinator
+                and o["season_strategy"]!="suspended" and self.custom_condition_clear
+                and self._state(o.get("hold_entity"),"off")=="off"
+                and all(self._state(entity) in ("on","off") for entity in o["window_entities"])
+                and (o["season_gate_mode"]!="legacy" or self._state(o.get("season_entity"),"on") in ("on","off"))):
+            protected=self._monitor().temperature_c
+            if protected is not None and protected<o["protected_min_c"]:
+                return Policy(o["protected_min_c"],"pet_protection_low",True)
+            if protected is not None and protected>o["protected_max_c"]:
+                return Policy(o["protected_max_c"],"pet_protection_high",True)
         heat_policy=self.coordinator is None or (o["equipment_mode"]=="heating" and (o["heating_demand_control"] or o["shared_heat_room_entities"]))
         # Combined scopes may apply the heating away target while keeping
         # cooling on its independently calculated Eco target.

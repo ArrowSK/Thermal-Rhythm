@@ -603,6 +603,42 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["hvac_decision_reason"],"protected_low")
         call.assert_not_awaited()
 
+    async def test_explicit_cross_season_pet_guard_only_on_breach(self):
+        c,states,call,_=self.coordinated_scope("observe",pet_guard=True,pet_guard_cross_season=True)
+        c.options.update(season_strategy="cooling",cool_comfort_c=24)
+        for temp,reason,mode in ((18.5,"pet_protection_low","heat"),(22,"comfort_schedule","idle")):
+            states["sensor.room"]=self.room(str(temp))
+            await c._evaluate()
+            if temp<19.5:
+                self.assertEqual(c.attrs["reason"],reason)
+            else:
+                self.assertNotIn(c.attrs["reason"],("pet_protection_low","pet_protection_high"))
+            self.assertEqual(c.attrs["requested_hvac_mode"],mode)
+        c.options["season_strategy"]="heating"
+        states["sensor.room"]=self.room("28")
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"],"pet_protection_high")
+        self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
+        self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],27)
+        c.options["pet_guard_cross_season"]=False
+        await c._evaluate()
+        self.assertNotEqual(c.attrs["requested_hvac_mode"],"cool")
+        call.assert_not_awaited()
+
+    async def test_cross_season_pet_guard_does_not_override_explicit_pause(self):
+        c,states,call,_=self.coordinated_scope("observe",pet_guard=True,pet_guard_cross_season=True,
+            hold_entity="input_boolean.pause",presence_entities=["person.test"])
+        c.options["season_strategy"]="cooling"
+        states["sensor.room"]=self.room("18.5")
+        states["person.test"]=SimpleNamespace(state="unknown")
+        states["input_boolean.pause"]=SimpleNamespace(state="on")
+        self.assertFalse(c._policy().permits_write)
+        states["input_boolean.pause"].state="off"
+        self.assertEqual(c._policy().reason,"pet_protection_low")
+        c.options["season_strategy"]="suspended"
+        self.assertFalse(c._policy().permits_write)
+        call.assert_not_awaited()
+
     async def test_coordinated_start_and_manual_conflict(self):
         c,states,call,unit=self.coordinated_scope()
         with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):

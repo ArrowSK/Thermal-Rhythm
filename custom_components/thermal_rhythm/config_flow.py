@@ -147,7 +147,7 @@ def _options_schema(values,hass=None):
         fields[vol.Optional(key,default=values[key])] = str
     for key in ("space_heating_off_safe","profile_reapply_script","profile_script_verified"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
-    for key in ("rhythm_enabled", "pet_guard", "temperature_notifications", "thermal_window_detection"):
+    for key in ("rhythm_enabled", "pet_guard", "pet_guard_cross_season", "temperature_notifications", "thermal_window_detection"):
         fields[vol.Required(key, default=values[key])] = selector.BooleanSelector()
     for key in ("sleep_temperature_c", "protected_min_c", "protected_max_c", "cool_comfort_c", "cool_sleep_c", "cool_eco_c", "backup_heat_target_c", "backup_cool_target_c"):
         fields[vol.Required(key, default=values[key])] = _temperature()
@@ -255,6 +255,7 @@ SETTINGS_GROUPS = {
     ],
     "protection": [
         "pet_guard",
+        "pet_guard_cross_season",
         "protected_min_c",
         "protected_max_c",
         "sensor_max_age_minutes",
