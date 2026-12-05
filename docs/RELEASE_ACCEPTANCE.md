@@ -16,7 +16,7 @@ The final v0.8 baseline, [a88fd67](https://github.com/ArrowSK/Thermal-Rhythm/com
 | v0.8 source security review and regression tests | Targeted review and import/editor tests added; broader audit and dependencies remain open. |
 | v0.8 localization | English consistency review; other languages and frontend translation architecture remain open. |
 | v0.8 performance | [Reproducible pure-engine benchmark](PERFORMANCE.md); actual Pi4 CPU, RAM, event throughput, storage and long-run measurements outstanding. |
-| CI for exact candidate | All five jobs, including HACS, must pass. Record exact commit and results; no skipped checks. |
+| CI for exact candidate | All current Validate and Security audit jobs, including HACS, must pass. Record exact commit and results; no skipped checks. |
 | Shared equipment | Duplicate ownership is blocked. Opt-in one-boiler room-demand aggregation implemented for verified heating-only topology; physical zoning acceptance pending. See [shared heating](SHARED_HEATING.md). |
 | Migration | Pinned AHC inputs reviewed; actual controller integration, backup, Observe comparison, dependency audit and rollback tested. |
 | Household UX | Ordinary user can adjust temperature, understand temporary hold, pause and resume unaided. Mobile/browser, accessibility and permission checks. |
@@ -35,3 +35,7 @@ Use [RELEASE_CANDIDATE.md](RELEASE_CANDIDATE.md) for the isolated validation and
 ## Functional follow-up
 
 Baseline [248720d](https://github.com/ArrowSK/Thermal-Rhythm/commit/248720d89c00d0bc2c5f755d63aa4a260e5e9193) passed all five jobs ([CI](https://github.com/ArrowSK/Thermal-Rhythm/actions/runs/46928565507)). Follow-up commits add guarded coordinated target requests, destination preferences, optional notification grouping and activation thresholds. See [code review](CODE_REVIEW.md), [manual override](MANUAL_OVERRIDE.md) and [notifications](DASHBOARD_NOTIFICATIONS.md). Verify the exact final commit before acceptance. Remaining AHC differences are recorded in [the inventory](AHC_PARITY.md); external helper synchronization, arbitrary imported actions and unsafe/unverified equipment paths are not silently enabled. Actual physical device, installed AHC and household acceptance remain required.
+
+## Checkpoints 1–4 — current candidate
+
+The three implementation checkpoints are reviewed as stacked changes; their exact implementation baseline and verified CI counts are recorded in [Production validation](PRODUCTION_VALIDATION.md). Checkpoint 4 defines the 28-scenario traceability and staged acceptance procedure, including separate simulated, Observe and supervised physical evidence, AHC comparison, rollback and explicit authorization gates. All household end-to-end scenarios remain NOT RUN until actual evidence is recorded. Do not infer production acceptance from the older historical milestone counts above or the newer successful CI alone.
