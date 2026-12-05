@@ -58,7 +58,7 @@ function controllerDescription(info){
 }
 function backupDescription(info){
  if(info.control_mode!=="emergency_only")return null;
- if(info.backup_permission_state==="disabled")return ["Backup heating is disabled","The backup will not start automatically. Global permission alone does not arm it."];
+ if(info.backup_permission_state==="disabled")return ["Backup heating is disabled","The backup will not start automatically. Global permission alone does not arm it. Disabling permission does not turn off a heater that is already running."];
  if(info.backup_permission_state==="blocked")return ["Backup requests are blocked","A current permission or safety condition prevents automatic requests. Check Health."];
  if(info.backup_permission_state==="permitted")return ["Backup heating is authorised","A request is possible only when the configured trigger and all safety checks pass. Heating is not confirmed."];
  return ["Backup permission unknown","Do not rely on automatic backup until its status is checked."];
@@ -74,7 +74,7 @@ function incidentNextStep(reason){
  if(reason==="presence_unknown"||reason==="advanced_input_unknown")return "Review the configured presence or other required input in Configuration. Recommendation failure does not establish an appliance fault.";
  if(reason==="temperature_monitor_unavailable"||reason==="primary_temperature_sensor_unavailable_using_fallback")return "Check the room temperature sensor, its last report and the configured fallback.";
  if(reason==="too_cold"||reason==="too_hot"||reason==="protected_temperature_unserved"||reason==="protected_temperature_breached"||reason==="frost_room_temperature_low")return "Check the actual room temperature, equipment and protection permissions. Arrange local help if necessary.";
- return "Check Health and the relevant native equipment or sensor before re-enabling control.";
+ return "Check the relevant native equipment or sensor in Equipment or Configuration before re-enabling control.";
 }
 function holdPolicy(info){
  const minutes=info.manual_override_minutes;
@@ -498,7 +498,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){
    if(!sensor&&!control)continue;
    const box=E("div",undefined,"target"),current=control&&h.states[control];
-   const valid=current&&!["unavailable","unknown"].includes(current.state)&&hold.dispatch_permission!==false&&!["observe","emergency_only","compatibility"].includes(hold.control_mode);
+   const valid=availableState(current)&&availableState(status)&&hold.control_mode==="standalone"&&hold.dispatch_permission===true;
    box.append(E("div",label.replace(" target",valid?" temporary adjustment":" recommendation"),"eyebrow"),E("div",format(valid?control:sensor),"value"));
    
    if(control){const buttons=E("div",undefined,"target-buttons");for(const [text,sign] of [["−",-1],["+",1]]){
@@ -506,7 +506,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
     button.disabled=!valid||this.pendingControls.size>0;button.onclick=async()=>{
      if(!valid||this.pendingControls.size>0)return;
      const live=this._hass,state=live.states[control],value=Number(state?.state),step=Number(state?.attributes?.step),min=Number(state?.attributes?.min),max=Number(state?.attributes?.max);
-     const liveStatus=live.states[c.status];if(!liveStatus||["unknown","unavailable"].includes(liveStatus.state)||liveStatus.attributes?.dispatch_permission===false||["observe","emergency_only","compatibility"].includes(liveStatus.attributes?.control_mode)||c.master&&live.states[c.master]?.state!=="on")return;
+     const liveStatus=live.states[c.status];if(!availableState(liveStatus)||liveStatus.attributes?.dispatch_permission!==true||liveStatus.attributes?.control_mode!=="standalone"||c.master&&live.states[c.master]?.state!=="on")return;
      if(!state||["unknown","unavailable"].includes(state.state)||!Number.isFinite(value)||!Number.isFinite(step)||step<=0||!Number.isFinite(min)||!Number.isFinite(max))return;
      const next=Math.min(max,Math.max(min,value+sign*step));if(next===value)return;
      this.pendingControls.add(control);this.render();
@@ -519,6 +519,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
 }
 if(!customElements.get("thermal-rhythm-household-card"))customElements.define("thermal-rhythm-household-card",ThermalRhythmHouseholdCard);
 const availableState=state=>state&&!["unknown","unavailable"].includes(state.state);
+// A native HA button can be unknown before its first press, but still available.
+const availableButton=(id,state)=>typeof id==="string"&&id.startsWith("button.")&&state&&state.state!=="unavailable";
 class ThermalRhythmHealthCard extends HTMLElement{
  constructor(){super();this.attachShadow({mode:"open"});this.pending=false}
  setConfig(config){this.config=config;this.signature=null;this.render()}
@@ -542,9 +544,9 @@ class ThermalRhythmHealthCard extends HTMLElement{
    const key=JSON.stringify([i.state,a.incident_id,a.reason,a.opened]);
    for(const [id,label,disabled] of [[c.ack,"Mark as seen",a.acknowledged===true],[c.snooze,"Snooze reminders for 1 hour",i.state==="critical"]]){
     if(!id)continue;
-    const button=E("button",label);button.disabled=this.pending||disabled||!availableState(h.states[id]);button.onclick=async()=>{
+    const button=E("button",label);button.disabled=this.pending||disabled||!availableButton(id,h.states[id]);button.onclick=async()=>{
      const live=this._hass,current=live.states[c.incident],attrs=current?.attributes||{};
-     if(this.pending||button.disabled||!availableState(current)||JSON.stringify([current.state,attrs.incident_id,attrs.reason,attrs.opened])!==key||!availableState(live.states[id])||id.split(".")[0]!=="button")return;
+     if(this.pending||button.disabled||!availableState(current)||JSON.stringify([current.state,attrs.incident_id,attrs.reason,attrs.opened])!==key||!availableButton(id,live.states[id]))return;
      if(id===c.snooze&&current.state==="critical"||id===c.ack&&attrs.acknowledged===true)return;
      this.pending=true;this.message="";this.render();
      try{await live.callService("button","press",{entity_id:id});this.message="Request submitted. Check the alert status for acknowledgement."}catch(e){this.message=e.message||String(e)}finally{this.pending=false;this.render()}
@@ -571,7 +573,7 @@ class ThermalRhythmEquipmentCard extends HTMLElement{
   if(!this.config||!this._hass)return;
   const c=this.config,h=this._hass,state=h.states[c.entity];
   const signature=JSON.stringify([c.name,state,temperatureUnit(h)]);if(signature===this.signature)return;this.signature=signature;
-  const a=availableState(state)?state.attributes||{}:{},unit=a.temperature_unit||temperatureUnit(h),value=v=>v!=null&&Number.isFinite(Number(v))?v+" "+unit:"Unavailable";
+  const a=availableState(state)?state.attributes||{}:{},unit=a.temperature_unit||temperatureUnit(h),value=v=>(typeof v==="number"||typeof v==="string"&&v.trim()!=="")&&Number.isFinite(Number(v))?v+" "+unit:"Unavailable";
   const card=E("ha-card"),body=E("section",undefined,"card");
   body.append(E("h2",a.friendly_name||c.name||c.entity),E("p","Mode: "+(availableState(state)?readable(state.state):"Unavailable")+(a.assumed_state?" (assumed)":availableState(state)?" (reported)":"")));
   if(a.hvac_action)body.append(E("p","Activity: "+readable(a.hvac_action)+(a.assumed_state?" (assumed)":" (reported)")));

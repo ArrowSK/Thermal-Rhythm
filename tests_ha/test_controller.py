@@ -1456,7 +1456,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         c.hass.data["thermal_rhythm_master"].entity=SimpleNamespace(entity_id="switch.master_renamed")
         ids={("switch","test_entry_heating_control"):"switch.zone_renamed",
             ("sensor","test_entry_recommended_temperature"):"sensor.target_renamed",
-            ("sensor","test_entry_incident"):"sensor.incident_renamed"}
+            ("sensor","test_entry_incident"):"sensor.incident_renamed",
+            ("button","test_entry_incident_ack"):"button.ack_renamed",
+            ("button","test_entry_incident_snooze"):"button.snooze_renamed",
+            ("sensor","test_entry_household_status"):"sensor.status_renamed"}
         for entity in ids.values():
             states[entity]=SimpleNamespace(state="on")
         states["sensor.room"]=self.room("21")
@@ -1475,6 +1478,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         health=[card for section in spec["views"][2]["sections"] for card in section["cards"]]
         incident_card=next(card for card in health if card["type"]=="custom:thermal-rhythm-health-card")
         self.assertEqual(incident_card["incident"],"sensor.incident_renamed")
+        self.assertEqual(incident_card["status"],"sensor.status_renamed")
+        self.assertEqual(incident_card["ack"],"button.ack_renamed")
+        self.assertEqual(incident_card["snooze"],"button.snooze_renamed")
         call.assert_not_awaited()
 
     async def test_dashboard_includes_only_configured_equipment_once(self):

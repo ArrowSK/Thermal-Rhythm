@@ -14,7 +14,7 @@ test("fixed backup explanation follows boiler availability, without claiming phy
 test("household card shows the actual backup sensor reading",()=>{const view=card({"sensor.room":{state:"unavailable",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"22",attributes:{using_fallback_temperature:true,independent_temperature_c:21.5,monitor_status:"normal"}}},()=>{});const nodes=all(view.shadowRoot);assert.ok(nodes.some(n=>n.textContent==="21.5 °C"));assert.ok(nodes.some(n=>n.textContent?.includes("Using the backup room temperature sensor")))});
 test("emergency-only status does not claim the normal schedule controls equipment",()=>{const view=card({"sensor.room":{state:"21",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Emergency backup armed",attributes:{}},"sensor.heat":{state:"22",attributes:{}}},()=>{});assert.ok(all(view.shadowRoot).some(n=>n.textContent?.includes("normal heating schedule remains under the existing controller")));assert.ok(all(view.shadowRoot).some(n=>n.textContent?.includes("does not confirm actual heating")))});
 test("household card does not show a stale primary reading",()=>{const view=card({"sensor.room":{state:"22",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"22",attributes:{monitor_status:"sensor_stale"}}},()=>{});assert.ok(all(view.shadowRoot).some(n=>n.textContent?.includes("Room temperature is unavailable or too old")))});
-test("adjustment goes through guarded number entity",async()=>{const calls=[];const view=card({"sensor.room":{state:"22",attributes:{}},"sensor.status":{state:"Following schedule",attributes:{}},"sensor.heat":{state:"22",attributes:{}},"number.heat":{state:"22",attributes:{min:19,max:23,step:0.5}}},async(...args)=>calls.push(args));const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");await plus.onclick();assert.equal(JSON.stringify(calls[0]),JSON.stringify(["number","set_value",{entity_id:"number.heat",value:22.5}]))});
+test("adjustment goes through guarded number entity",async()=>{const calls=[];const view=card({"sensor.room":{state:"22",attributes:{}},"sensor.status":{state:"Following schedule",attributes:{control_mode:"standalone",dispatch_permission:true}},"sensor.heat":{state:"22",attributes:{}},"number.heat":{state:"22",attributes:{min:19,max:23,step:0.5}}},async(...args)=>calls.push(args));const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");await plus.onclick();assert.equal(JSON.stringify(calls[0]),JSON.stringify(["number","set_value",{entity_id:"number.heat",value:22.5}]))});
 test("dashboard upgrade preserves existing cards and adds configuration",async()=>{const instance=new (components.get("thermal-rhythm-panel"))();const original={title:"Custom title",views:[{path:"overview",cards:[{type:"markdown",content:"User note"}]},{path:"equipment",title:"Equipment",icon:"mdi:cog",cards:[]}]};const generated={views:[{path:"overview",cards:[{type:"custom:thermal-rhythm-household-card",status:"sensor.status"}]},{path:"configuration",cards:[{type:"custom:thermal-rhythm-admin-card"}]}]};let saved;instance.render=()=>{};instance._hass={callWS:async message=>{if(message.type==="lovelace/resources")return [{url:"/thermal_rhythm/frontend-v121.js",type:"module"}];if(message.type==="lovelace/dashboards/list")return [{url_path:"thermal-rhythm-climate"}];if(message.type==="thermal_rhythm/dashboard_spec")return generated;if(message.type==="lovelace/config")return JSON.parse(JSON.stringify(original));if(message.type==="lovelace/config/save"){saved=message.config;return}if(message.type==="thermal_rhythm/finish_dashboard")return {sidebar_hidden:true};throw Error("Unexpected request "+message.type)}};await instance.createDashboard();assert.equal(saved.title,"Custom title");assert.equal(saved.views[0].cards[1].content,"User note");assert.equal(saved.views[1].icon,"mdi:devices");assert.equal(saved.views[2].path,"configuration");assert.equal(saved.views[2].cards[0].type,"custom:thermal-rhythm-admin-card")});
 test("dashboard upgrade aborts when configuration changes",async()=>{const instance=new (components.get("thermal-rhythm-panel"))();let reads=0,saved=false;instance.render=()=>{};instance._hass={callWS:async m=>{if(m.type==="lovelace/resources")return [{url:"/thermal_rhythm/frontend-v121.js",type:"module"}];if(m.type==="lovelace/dashboards/list")return [{url_path:"thermal-rhythm-climate"}];if(m.type==="thermal_rhythm/dashboard_spec")return {views:[{path:"overview",cards:[]},{path:"configuration",cards:[]}]};if(m.type==="lovelace/config")return {views:[{path:"overview",cards:[]}],title:++reads===1?"before":"changed"};if(m.type==="lovelace/config/save"){saved=true;return}}};await instance.createDashboard();assert.equal(saved,false);assert.match(instance.error,/changed during/)});
 
@@ -223,7 +223,7 @@ test("saved hold is visible but not active after disarm and alerts do not promis
 
 test("an in-flight adjustment blocks duplicate clicks and reports failure after re-render",async()=>{
  let calls=0,reject;
- const view=card({"sensor.status":{state:"Following schedule",attributes:{dispatch_permission:true}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++;return new Promise((_,r)=>{reject=r})});
+ const view=card({"sensor.status":{state:"Following schedule",attributes:{control_mode:"standalone",dispatch_permission:true}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++;return new Promise((_,r)=>{reject=r})});
  const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");
  const first=plus.onclick();await plus.onclick();assert.equal(calls,1);
  assert.ok(all(view.shadowRoot).filter(e=>e.tag==="button").every(b=>b.disabled));
@@ -234,7 +234,7 @@ test("an in-flight adjustment blocks duplicate clicks and reports failure after 
 
 test("a stale card click cannot submit a guarded adjustment after global pause",async()=>{
  let calls=0;
- const view=card({"sensor.status":{state:"Following schedule",attributes:{dispatch_permission:true}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++});
+ const view=card({"sensor.status":{state:"Following schedule",attributes:{control_mode:"standalone",dispatch_permission:true}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++});
  const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");
  view.hass={...view._hass,states:{...view._hass.states,"sensor.status":{state:"Automatic control paused",attributes:{dispatch_permission:false}}}};
  await plus.onclick();assert.equal(calls,0);
@@ -282,10 +282,10 @@ test("previous 1.2.0 resource is upgraded in place",async()=>{
 test("health distinguishes temperature and presence, and marks an alert as seen via native button",async()=>{
  const view=new (components.get("thermal-rhythm-health-card"))(),calls=[];
  view.setConfig({name:"Room",status:"sensor.status",incident:"sensor.incident",equipment:"sensor.equipment",ack:"button.ack",snooze:"button.snooze"});
- const states={"sensor.status":{state:"Monitoring only",attributes:{monitor_status:"normal",recommendation_reason:"presence_unknown"}},"sensor.incident":{state:"warning",attributes:{incident_id:"1",reason:"configuration_changed",summary:"Settings changed",acknowledged:false,notification_summary:"Receipt not confirmed"}},"sensor.equipment":{state:"normal",attributes:{}},"button.ack":{state:"2026-12-05",attributes:{}},"button.snooze":{state:"2026-12-05",attributes:{}}};
+ const states={"sensor.status":{state:"Monitoring only",attributes:{monitor_status:"normal",recommendation_reason:"presence_unknown"}},"sensor.incident":{state:"warning",attributes:{incident_id:"1",reason:"configuration_changed",summary:"Settings changed",acknowledged:false,notification_summary:"Receipt not confirmed"}},"sensor.equipment":{state:"normal",attributes:{}},"button.ack":{state:"unknown",attributes:{}},"button.snooze":{state:"unknown",attributes:{}}};
  view.hass={states,callService:async(...a)=>calls.push(a)};
  assert.match(textOf(view.shadowRoot),/Room temperature monitoring: Available/);assert.match(textOf(view.shadowRoot),/Presence information unavailable/);assert.match(textOf(view.shadowRoot),/Not acknowledged/);assert.match(textOf(view.shadowRoot),/Receipt not confirmed/);
- const button=all(view.shadowRoot).find(e=>e.textContent==="Mark as seen");await button.onclick();
+ const button=all(view.shadowRoot).find(e=>e.textContent==="Mark as seen");assert.equal(button.disabled,false);await button.onclick();
  assert.equal(JSON.stringify(calls),JSON.stringify([["button","press",{entity_id:"button.ack"}]]));
  view.hass={...view._hass,states:{...states,"sensor.incident":{state:"critical",attributes:{...states["sensor.incident"].attributes,reason:"too_cold"}}}};
  const snooze=all(view.shadowRoot).find(e=>e.textContent==="Snooze reminders for 1 hour");assert.equal(snooze.disabled,true);await snooze.onclick();assert.equal(calls.length,1);
@@ -316,4 +316,20 @@ test("schedule ownership notice uses current household sensor even while editing
  assert.match(notice.textContent,/not currently controlling/);assert.equal(panel.draft.wake_time,"07:00");
  panel.hass={states:{"sensor.status":{state:"unavailable"}}};
  assert.match(notice.textContent,/not currently authorised/);
+});
+
+test("temporary targets fail closed when live mode or permission is unknown",async()=>{
+ let calls=0;
+ const view=card({"sensor.status":{state:"Following schedule",attributes:{control_mode:"standalone"}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++});
+ let plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");assert.equal(plus.disabled,true);await plus.onclick();assert.equal(calls,0);
+ view.hass={...view._hass,states:{...view._hass.states,"sensor.status":{state:"Following schedule",attributes:{control_mode:"standalone",dispatch_permission:true}}}};
+ plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");assert.equal(plus.disabled,false);
+ view.hass={...view._hass,states:{...view._hass.states,"sensor.status":{state:"unavailable"}}};
+ await plus.onclick();assert.equal(calls,0);assert.ok(all(view.shadowRoot).filter(e=>e.tag==="button").every(e=>e.disabled));
+});
+test("unavailable incident action is disabled but never-pressed native button is available",()=>{
+ const view=new (components.get("thermal-rhythm-health-card"))();view.setConfig({incident:"sensor.incident",ack:"button.ack",snooze:"button.snooze"});
+ view.hass={states:{"sensor.incident":{state:"warning",attributes:{reason:"configuration_changed"}},"button.ack":{state:"unavailable"},"button.snooze":{state:"unknown"}}};
+ assert.equal(all(view.shadowRoot).find(e=>e.textContent==="Mark as seen").disabled,true);
+ assert.equal(all(view.shadowRoot).find(e=>e.textContent==="Snooze reminders for 1 hour").disabled,false);
 });
