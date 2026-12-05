@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.2 — Compact Overview
+
+- Keep the measured temperature, operating mode, backup readiness, protection warnings, recommendations and everyday controls visible. Move technical equipment and protection explanations into collapsible details.
+- Show saved schedule points before the separately expandable graph and editor. Preserve unsaved edits when the editor is collapsed, and require confirmation before discarding them when switching zones or refreshing settings.
+- Keep graph editing disabled outside the editor and during saving; keep validation errors visible. Retain all existing server-side validation and control permissions.
+- Rebalance the generated dashboard layout while preserving customized views, native controls and entity IDs.
+- Refresh the bundled frontend resource to `frontend-v122.js` while retaining earlier aliases.
+
+Controlled-testing prerelease. The merged implementation passed 589 automated test executions, HACS, Hassfest and security checks. Actual browser rendering, accessibility, mobile layout and physical equipment acceptance remain outstanding. Back up the Lovelace configuration and resources before updating. For rollback to 1.2.1, restore its resource URL as well. See the [user guide](docs/USER_GUIDE.md).
+
 ## 1.2.1 — Household usability
 
 - Make the configured controller, backup permission and actual schedule authorization explicit; an enabled controller or global permission does not prove physical heating.
