@@ -120,7 +120,8 @@ def dashboard_spec(hass, *, legacy=False):
         overview_view["cards"] = overview
     else:
         overview_view.update(type="sections", max_columns=2, sections=[
-            _section(overview[2:]), _section([overview[1], overview[0]]),
+            _section([card for card in overview[2:] if card["type"]=="custom:thermal-rhythm-household-card"]),
+            _section([overview[1]]+[card for card in overview[2:] if card["type"]!="custom:thermal-rhythm-household-card"]+[overview[0]]),
             _section([{"type": "custom:thermal-rhythm-schedule-card", "grid_options": {"columns": "full"}}], 2),
         ])
     return {"title":"Climate Control","views":[
