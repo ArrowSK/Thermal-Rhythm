@@ -18,3 +18,7 @@ No live Home Assistant dashboard or notification service has been changed by rep
 ## Guarded household target controls (v0.9)
 
 Verified coordinated primary scopes with one device per heating/cooling role expose native temporary-target number entities. Requests pass through the existing manual hold and rounded-band policy; they do not call equipment or select its mode. Unsupported or paused controls are unavailable or reject requests. Simple heating retains its existing native dial; direct appliance controls remain on Equipment. Existing dashboards are not overwritten.
+
+## Checkpoint 3 — household explanations
+
+The existing household card uses the validated independent room reading from its status entity when available. It distinguishes permission, requested mode, reported or assumed appliance setpoint, waiting for acknowledgement, and saved versus active manual hold. The next configured schedule point is informational; it does not predict physical heating or cooling. A manual adjustment uses the same guarded number service, and a pending browser request blocks another click until submission succeeds or fails. A submitted request or notification is not proof of equipment action or receipt. Health retains raw details and a plain-language incident summary; the household card exposes delivery uncertainty without listing destinations. No new remote action, notification policy or dashboard layout is introduced.

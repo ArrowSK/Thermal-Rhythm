@@ -106,9 +106,31 @@ class IncidentAdapter:
         except (ValueError,TypeError):
             return True
 
+    def delivery_summary(self):
+        """Do not disclose destination identifiers in the household summary."""
+        if not self.o["incident_mobile_services"] and not self.o["incident_telegram_entities"]:
+            return "not_configured"
+        if not self.storage_ok:
+            return "storage_unavailable"
+        values=set(self.delivery_status.values())
+        if values & {"failed_or_uncertain","destination_unavailable","invalid_preferences","destination_changed"}:
+            return "attention"
+        if "submitted" in values:
+            return "submitted_unconfirmed"
+        return "not_attempted"
+
+    def delivery_explanation(self):
+        return {"not_configured":"No remote notification destinations selected.",
+                "storage_unavailable":"Notification storage unavailable; remote alerts may be paused.",
+                "attention":"A notification destination or recent delivery needs attention. Check delivery details.",
+                "submitted_unconfirmed":"Last recorded notification submission succeeded; receipt is not confirmed.",
+                "not_attempted":"No notification submission recorded in this session."}[self.delivery_summary()]
+
     def details(self):
         i=self.incident
         return {"incident_id":i.id or None,"severity":i.severity,"reason":i.reason,
+            "summary":describe_incident(i.reason),"notification_status":self.delivery_summary(),
+            "notification_summary":self.delivery_explanation(),
             "opened":i.opened or None,"acknowledged":i.severity!="normal" and i.acknowledged>=RANK[i.severity],
             "snooze_until":i.snooze_until,"storage_ok":self.storage_ok,"delivery_status":dict(self.delivery_status),"recent_resolved":list(self.history)}
 
@@ -163,6 +185,8 @@ class IncidentAdapter:
             if phase not in (None,"normal"):
                 if phase!=i.reason:
                     msg+=" Backup: "+describe_incident(phase)+"."
+            if attrs.get("hvac_decision_reason") in ("protection_unserved_low","protection_unserved_high"):
+                msg+=" The required heating or cooling role is unavailable or restricted by the current policy. Check season and equipment settings."
             if i.severity=="critical":
                 msg+=" Verify equipment and arrange local assistance if remote recovery is unavailable."
         if kind=="test":

@@ -31,3 +31,7 @@ Compare targets during home, away, sleep, ventilation, seasonal gating and manua
 5. Keep existing entity IDs, histories and helpers. Do not delete the original controller to tidy up before acceptance.
 
 Full end-to-end migration and rollback with real third-party controllers are still release gates. Do not rely on the snapshot as a complete HA backup.
+
+### Checkpoint review before switching writers
+
+Keep AHC in control while reviewing Thermal Rhythm in Observe. A recommendation, requested mode or reported equipment setting is not physical proof. Review the existing dependency audit, unresolved imports, Pet Guard seasonal checkbox, backup authorization and hardware evidence. If restoring control after a restart is desired, explicitly review the supported clean-restart option and its limits. Confirm that the legacy controller is no longer an active competing writer before arming Standalone. On rollback, disable Thermal Rhythm permission and verify equipment state before restoring AHC. Review the Health incident summary, notification delivery uncertainty and the current hold status rather than interpreting a green schedule preview as acceptance.
