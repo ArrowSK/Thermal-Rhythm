@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DOMAIN, MODE_STANDALONE
-from .coordination import Changeover, Equipment, demand, scope_devices, seasonal_roles, narrow_transition_roles
+from .coordination import Changeover, Equipment, demand, scope_devices, configured_season_roles, narrow_transition_roles
 from .engine import finite_number
 from .heating import same
 from .resilience import backup_devices, essential_target
@@ -244,12 +244,16 @@ class CoordinatedScope:
         o=self.o
         season,allow_heat,allow_cool=self._season()
         roles=set().union(*self.roles.values())
-        heat_enabled="heat" in roles and allow_heat
-        cool_enabled="cool" in roles and allow_cool
+        primary_roles=set().union(*self.primary_roles.values())
         lower=o["protected_min_c"] if o["pet_guard"] else 5
         upper=o["protected_max_c"] if o["pet_guard"] else 40
-        heat_enabled,cool_enabled=seasonal_roles(season,monitor.temperature_c,lower,upper,
-            heat_enabled=heat_enabled,cool_enabled=cool_enabled,protection=o["pet_guard"])
+        # Apply the season to the original topology before selecting a backup;
+        # selecting a single backup must not bypass the ordinary season policy.
+        heat_enabled,cool_enabled=configured_season_roles(season,monitor.temperature_c,lower,upper,
+            heat_enabled="heat" in primary_roles and allow_heat,
+            cool_enabled="cool" in primary_roles and allow_cool,pet_guard=o["pet_guard"])
+        heat_enabled=heat_enabled and "heat" in roles
+        cool_enabled=cool_enabled and "cool" in roles
         if plan.reason=="frost_protection" and "heat" in roles:
             season="winter"
             heat_enabled,cool_enabled=True,False

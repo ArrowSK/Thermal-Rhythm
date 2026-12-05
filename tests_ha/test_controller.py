@@ -303,6 +303,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await c._evaluate()
         self.assertFalse(c.guard.armed)
         self.assertEqual(c.monitor.status,"sensor_stale")
+        states["sensor.room"]=self.room()
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)  # restored readings alone are not authorization
         call.assert_not_awaited()
 
     async def test_room_sensor_fallback_and_primary_recovery(self):
@@ -329,6 +332,23 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(c.monitor_source)
         self.assertIsNone(c.monitor.temperature_c)
         self.assertFalse(c._monitor_allows_write(c.monitor))
+        call.assert_not_awaited()
+
+    async def test_sensor_change_between_evaluations_resets_ventilation_and_trend(self):
+        c,states,call=self.make(pet_guard=True,room_temperature_entity="sensor.room",
+            room_temperature_fallback_entity="sensor.backup")
+        states["sensor.room"]=self.room("22")
+        states["sensor.backup"]=self.room("20")
+        c._refresh_monitor()
+        old=c.ventilation_detector
+        old.samples.append((1,22))
+        c.health.tracker.trend["primary_heat"]=(0,22,1,"sensor.room")
+        states["sensor.room"]=self.room("unavailable")
+        c._monitor()  # a safety read can occur before the next evaluation
+        c._refresh_monitor()
+        self.assertEqual(c.monitor_source,"sensor.backup")
+        self.assertIsNot(c.ventilation_detector,old)
+        self.assertFalse(c.health.tracker.trend)
         call.assert_not_awaited()
 
     async def test_implausible_room_temperature_uses_valid_fallback(self):
@@ -599,8 +619,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(c.attrs["requested_hvac_mode"],"cool")
         states["sensor.room"]=self.room("28")
         await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"idle")
+        self.assertEqual(c.attrs["hvac_decision_reason"],"protection_unserved_high")
+        c.options["pet_guard_cross_season"]=True
+        await c._evaluate()
         self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
         self.assertEqual(c.attrs["hvac_decision_reason"],"protected_high")
+        self.assertEqual(c.attrs["cooling_targets"]["climate.ac"],27)
         call.assert_not_awaited()
 
     async def test_summer_cools_normally_and_heats_only_for_low_protection(self):
@@ -614,8 +639,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["requested_hvac_mode"],"cool")
         states["sensor.room"]=self.room("19")
         await c._evaluate()
+        self.assertEqual(c.attrs["requested_hvac_mode"],"idle")
+        self.assertEqual(c.attrs["hvac_decision_reason"],"protection_unserved_low")
+        c.options["pet_guard_cross_season"]=True
+        await c._evaluate()
         self.assertEqual(c.attrs["requested_hvac_mode"],"heat")
         self.assertEqual(c.attrs["hvac_decision_reason"],"protected_low")
+        self.assertEqual(c.attrs["heating_targets"]["climate.test"],19.5)
         call.assert_not_awaited()
 
     async def test_explicit_cross_season_pet_guard_only_on_breach(self):
@@ -650,6 +680,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c._policy().permits_write)
         states["input_boolean.pause"].state="off"
         self.assertEqual(c._policy().reason,"pet_protection_low")
+        states["person.test"].state="not_home"
+        self.assertEqual(c._policy().reason,"pet_protection_low")
+        self.assertIs(c.inputs.household_home,False)
         c.options["season_strategy"]="suspended"
         self.assertFalse(c._policy().permits_write)
         call.assert_not_awaited()
@@ -1130,6 +1163,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             resilience_notifications=False)
         config.update(options)
         return self.make("standalone",**config)
+
+    async def test_manual_next_period_includes_dated_shifted_curve_point(self):
+        from zoneinfo import ZoneInfo
+        c,states,call=self.manual_scope(manual_override_policy="next_period",
+            rhythm_enabled=True,wake_time="07:35:00",wake_entity="input_datetime.wake",
+            curve_points=[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}])
+        states["input_datetime.wake"]=SimpleNamespace(state="2026-12-05 08:35:00")
+        now=datetime(2026,12,5,8,45,tzinfo=ZoneInfo("Europe/Budapest"))
+        with patch("custom_components.thermal_rhythm.manual_adapter.dt_util.now",return_value=now):
+            self.assertTrue(c.manual._begin(c.manual.hold,"heat",24))
+        self.assertEqual(c.manual.hold.until,datetime(2026,12,5,9,30,tzinfo=now.tzinfo).timestamp())
+        call.assert_not_awaited()
 
     async def test_wall_thermostat_hold_then_expiry(self):
         c,states,call=self.manual_scope(manual_override_return_minutes=0)

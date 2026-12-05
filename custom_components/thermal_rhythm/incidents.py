@@ -166,6 +166,7 @@ def describe_incident(reason):
         "frost_room_temperature_low":"The monitored room is below the frost-protection threshold; the sensor does not measure pipe temperature",
         "primary_temperature_sensor_unavailable_using_fallback":"The primary room sensor is unavailable; the fallback sensor is in use",
         "equipment_suspect":"An equipment issue is suspected but not confirmed",
+        "insufficient_recovery":"The measured room is not warming or cooling as expected while demand is reported; check the equipment, windows and sensor. The cause is not confirmed.",
         "notify_only":"Primary equipment is reported unavailable or faulty; check its current status",
         "normal":"No active climate alert",
         "resolved":"The previous climate alert has cleared",

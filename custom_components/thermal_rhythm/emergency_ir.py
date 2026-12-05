@@ -12,6 +12,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .resilience import FixedHeaterFailover, UnservedHeatWatch, UnverifiedHeatAttempt
 from .rhythm import protected_target
+from .engine import finite_number
 from .restart import configuration_fingerprint
 
 _LOGGER=logging.getLogger(__name__)
@@ -30,6 +31,8 @@ class EmergencyIR:
         self.watch=UnservedHeatWatch()
         self.attempt=UnverifiedHeatAttempt()
         self.recovery_since=None
+        self.recovery_report=None
+        self.recovery_source=None
         self.off_baseline=None
         self.heat_sent_at=None
         self.heat_target=None
@@ -72,6 +75,8 @@ class EmergencyIR:
         self.status=reason
         self.attempt.stop_requested_at=None
         self.recovery_since=None
+        self.recovery_report=None
+        self.recovery_source=None
         self.off_baseline=None
         self.heat_sent_at=None
         self.heat_target=None
@@ -183,6 +188,27 @@ class EmergencyIR:
             return None
         return max(0,round(self.o["fixed_backup_delay_minutes"]*60-(monotonic()-started)))
 
+    def _confirmed_cold(self,monitor,now):
+        target=min(self.o["protected_max_c"],max(self.o["protected_min_c"],self.o["backup_heat_target_c"]))
+        return self.watch.update(now,monitor.temperature_c,self.z.monitor_report,target,
+            self.o["failed_start_minutes"]*60,source=self.z.monitor_source)=="temperature_unserved"
+
+    def _clear_recovery(self):
+        self.recovery_since=self.recovery_report=self.recovery_source=None
+
+    def _confirmed_recovery(self,now):
+        report=finite_number(self.z.monitor_report)
+        source=self.z.monitor_source
+        if report is None or not isinstance(source,str) or not source:
+            self._clear_recovery()
+            return False
+        if (self.recovery_since is None or self.recovery_source!=source
+                or now<self.recovery_since or report<self.recovery_report):
+            self.recovery_since,self.recovery_report,self.recovery_source=now,report,source
+        delay=self.o["recovery_observation_minutes"]*60
+        return (now-self.recovery_since>=delay and report-self.recovery_report>=delay
+                and report>self.recovery_report)
+
     async def evaluate(self,monitor):
         if not self.armed:
             return
@@ -231,8 +257,7 @@ class EmergencyIR:
         if monitor.temperature_c>=target:
             self.watch=UnservedHeatWatch()
         if monitor.temperature_c>=target+0.5:
-            self.recovery_since=now if self.recovery_since is None else self.recovery_since
-            if self.attempt.attempt_recorded and now-self.recovery_since>=self.o["recovery_observation_minutes"]*60:
+            if self._confirmed_recovery(now) and self.attempt.attempt_recorded:
                 self.attempt.reset_after_recovery(fresh_temperature=True,sustained_recovery=True)
                 if await self.persist():
                     self.heat_sent_at=None
@@ -240,10 +265,8 @@ class EmergencyIR:
                     self.heat_state_seen=False
                     self.status="armed"
             return
-        self.recovery_since=None
-        cold=self.watch.update(now,monitor.temperature_c,self.z.monitor_report,target,
-            self.o["failed_start_minutes"]*60,source=self.z.monitor_source,require_new_report=False)
-        if cold!="temperature_unserved":
+        self._clear_recovery()
+        if not self._confirmed_cold(monitor,now):
             return
         state=self.hass.states.get(self.o["backup_heat_entity"])
         mode=state.state if state else "unknown"
@@ -265,7 +288,8 @@ class EmergencyIR:
             self.off_baseline=mode
             if not self.attempt.record_stop(now) or not await self.persist():
                 return
-            if not self.permitted(self.z._monitor(),cold=True):
+            latest=self.z._monitor()
+            if not self.permitted(latest,cold=True) or not self._confirmed_cold(latest,monotonic()):
                 self.stop("emergency_conditions_unavailable")
                 return
             self.status="off_attempt_unconfirmed"
@@ -281,7 +305,8 @@ class EmergencyIR:
                 return
             if not self.attempt.record_heat(now,self.o["compressor_off_minutes"]*60) or not await self.persist():
                 return
-            if not self.permitted(self.z._monitor(),cold=True):
+            latest=self.z._monitor()
+            if not self.permitted(latest,cold=True) or not self._confirmed_cold(latest,monotonic()):
                 self.stop("emergency_conditions_unavailable")
                 return
             self.status="heat_attempt_unconfirmed"

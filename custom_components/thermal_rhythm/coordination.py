@@ -21,6 +21,22 @@ def seasonal_roles(season,indoor,lower,upper,*,heat_enabled,cool_enabled,protect
         return False,cool_enabled
     return heat_enabled,cool_enabled
 
+def configured_season_roles(season,indoor,lower,upper,*,heat_enabled,cool_enabled,pet_guard):
+    """Ordinary policy respects season; protection exceptions are explicit plans.
+
+    Keep the historical single-role comfort policy, but do not use a
+    protected-temperature breach to activate that role in the opposite season.
+    """
+    heat,cool=seasonal_roles(season,indoor,lower,upper,
+        heat_enabled=heat_enabled,cool_enabled=cool_enabled,protection=False)
+    indoor,lower,upper=map(finite_number,(indoor,lower,upper))
+    if pet_guard and indoor is not None:
+        if season=="summer" and lower is not None and indoor<lower:
+            heat=False
+        if season=="winter" and upper is not None and indoor>upper:
+            cool=False
+    return heat,cool
+
 def narrow_transition_roles(indoor,heat,cool,previous,*,lower,upper,protection):
     """Select at most one role in a narrow but non-overlapping comfort band."""
     indoor,heat,cool=map(finite_number,(indoor,heat,cool))

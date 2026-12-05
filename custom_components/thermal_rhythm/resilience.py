@@ -265,7 +265,7 @@ class HealthTracker:
     def update(self,role,now,*,available, fault=None, fault_required=False,
                activity=None, activity_required=False, demand=False,
                commanded=False, indoor=None, report=None, grace=300,
-               start_timeout=900, trend_timeout=1800, suppress=False):
+               start_timeout=900, trend_timeout=1800, suppress=False, source=None):
         if suppress:
             self.started.pop(role,None); self.demand_since.pop(role,None); self.trend.pop(role,None)
             result=Health("suspect","startup_grace")
@@ -281,22 +281,24 @@ class HealthTracker:
         elif demand and commanded and activity is False:
             start=self.demand_since.setdefault(role,now)
             result=Health("failed" if now-start>=start_timeout else "suspect","failed_start",start)
-        elif demand and commanded and activity is True and indoor is not None and report is not None:
+        elif (demand and commanded and (activity is True or activity is None and not activity_required)
+                and finite_number(indoor) is not None and finite_number(report) is not None):
             self.demand_since.pop(role,None)
             old=self.trend.get(role)
-            if old is None:
-                self.trend[role]=(now,indoor,report)
-                result=Health("normal","active")
-            elif now-old[0]>=trend_timeout and report>old[2]:
+            normal=Health("normal","active" if activity is True else "reported_demand_unverified")
+            if old is None or old[3]!=source or now<old[0] or report<old[2]:
+                self.trend[role]=(now,indoor,report,source)
+                result=normal
+            elif now-old[0]>=trend_timeout and report-old[2]>=trend_timeout and report>old[2]:
                 progress=(indoor-old[1])*(1 if role in ("heat","primary_heat","backup_heat") else -1)
-                result=Health("suspect" if progress<0.2 else "normal","insufficient_recovery" if progress<0.2 else "active",old[0])
-                # Keep the deficient baseline until actual progress or demand ends.
+                result=Health("suspect","insufficient_recovery",old[0]) if progress<0.2 else normal
+                # A room trend cannot prove which appliance delivered heat.
                 if progress>=0.2:
-                    self.trend[role]=(now,indoor,report)
+                    self.trend[role]=(now,indoor,report,source)
             else:
-                result=self.last.get(role,Health("normal","active"))
+                result=self.last.get(role,normal)
                 if result.reason!="insufficient_recovery":
-                    result=Health("normal","active")
+                    result=normal
         else:
             result=Health("normal","available")
         for reason in ("lockout","unavailable"):
@@ -304,7 +306,7 @@ class HealthTracker:
                 self.started.pop((role,reason),None)
         if result.reason!="failed_start":
             self.demand_since.pop(role,None)
-        if result.reason not in ("active","insufficient_recovery"):
+        if result.reason not in ("active","reported_demand_unverified","insufficient_recovery"):
             self.trend.pop(role,None)
         self.last[role]=result
         return result
