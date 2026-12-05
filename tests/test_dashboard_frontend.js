@@ -30,7 +30,7 @@ test("resource upgrade reuses a known alias and removes only old integration mod
 test("old resources remain if the new resource is absent",async()=>{const panel=new (components.get("thermal-rhythm-panel"))();const calls=[];panel._hass={callWS:async m=>{calls.push(m);return [{id:"old",url:"/thermal_rhythm/frontend-v093.js",type:"module"}]}};await assert.rejects(panel.cleanupResources("/thermal_rhythm/frontend-v111.js"),/older resources were kept/);assert.equal(calls.length,1)});
 test("resource upgrade replaces the previous version without creating a duplicate",async()=>{const panel=new (components.get("thermal-rhythm-panel"))();const calls=[];panel._hass={callWS:async m=>{calls.push(m);if(m.type==="lovelace/resources")return [{id:"existing",url:"/thermal_rhythm/frontend-v110.js",type:"module"}];if(m.type==="lovelace/resources/update")return {};throw Error(m.type)}};await panel.ensureResource("/thermal_rhythm/frontend-v111.js");assert.equal(calls[1].type,"lovelace/resources/update");assert.equal(calls[1].resource_id,"existing");assert.equal(calls[1].url,"/thermal_rhythm/frontend-v111.js")});
 test("resource upgrade replaces the installed 0.9.17 alias in place",async()=>{const panel=new (components.get("thermal-rhythm-panel"))();const calls=[];panel._hass={callWS:async m=>{calls.push(m);if(m.type==="lovelace/resources")return [{id:"existing",url:"/thermal_rhythm/frontend-v0916.js",type:"module"}];if(m.type==="lovelace/resources/update")return {};throw Error(m.type)}};await panel.ensureResource("/thermal_rhythm/frontend-v111.js");assert.equal(calls[1].type,"lovelace/resources/update");assert.equal(calls[1].resource_id,"existing");assert.equal(calls[1].url,"/thermal_rhythm/frontend-v111.js")});
-test("appliance setpoint is distinct from an unavailable recommendation",()=>{const view=new (components.get("thermal-rhythm-household-card"))();view.setConfig({name:"Home",indoor:"sensor.room",status:"sensor.status",heat:"sensor.heat",source:"climate.boiler"});view.hass={states:{"sensor.room":{state:"22",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"unavailable",attributes:{}},"climate.boiler":{state:"heat",attributes:{temperature:22,temperature_unit:"°C"}}}};const text=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean);assert.ok(text.includes("Heating equipment setpoint: 22 °C"));assert.ok(text.includes("—"))});
+test("appliance setpoint is distinct from an unavailable recommendation",()=>{const view=new (components.get("thermal-rhythm-household-card"))();view.setConfig({name:"Home",indoor:"sensor.room",status:"sensor.status",heat:"sensor.heat",source:"climate.boiler"});view.hass={states:{"sensor.room":{state:"22",attributes:{unit_of_measurement:"°C"}},"sensor.status":{state:"Monitoring only",attributes:{}},"sensor.heat":{state:"unavailable",attributes:{}},"climate.boiler":{state:"heat",attributes:{temperature:22,temperature_unit:"°C"}}}};const text=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean);assert.ok(text.includes("Heating equipment setpoint: 22 °C (reported)"));assert.ok(text.includes("—"))});
 
 test("an unavailable recommendation explains the reported input instead of guessing the device step",()=>{const view=new (components.get("thermal-rhythm-household-card"))();view.setConfig({heat:"sensor.heat",status:"sensor.status",source:"climate.boiler"});view.hass={states:{"sensor.status":{state:"Monitoring only",attributes:{recommendation_reason:"advanced_input_unknown",recommendation_input_issues:[{input:"Comfort temperature",entities:["sensor.comfort"]}]}},"sensor.heat":{state:"unavailable",attributes:{}},"climate.boiler":{state:"heat",attributes:{temperature:22}}}};const text=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean).join(" ");assert.match(text,/sensor.comfort/);assert.doesNotMatch(text,/increment supported/)});
 
@@ -205,4 +205,28 @@ test("a selected preview date is sent without a weekday",async()=>{
  panel._hass={callWS:async message=>{calls.push(message);return {points:[],preview_date:"2027-01-15"}}};
  panel.queueCurvePreview();await new Promise(resolve=>setTimeout(resolve,400));
  assert.equal(calls.length,1);assert.equal(calls[0].date,"2027-01-15");assert.equal("weekday" in calls[0],false);
+});
+
+
+test("authoritative household monitor takes precedence over stale recommendation and raw sensor",()=>{
+ const view=card({"sensor.status":{state:"Automatic control not active",attributes:{monitor_status:"normal",independent_temperature_c:21,using_fallback_temperature:true,pet_guard:true,protected_min_c:19.5,protected_max_c:27,pet_guard_cross_season:false}},"sensor.heat":{state:"unavailable",attributes:{monitor_status:"sensor_stale"}},"sensor.room":{state:"28",attributes:{unit_of_measurement:"°C"}}},()=>{});
+ const content=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean).join(" ");
+ assert.match(content,/21 °C/);assert.match(content,/Respects season/);assert.doesNotMatch(content,/28 °C/);
+});
+
+test("saved hold is visible but not active after disarm and alerts do not promise receipt",()=>{
+ const view=card({"sensor.status":{state:"Automatic control not active",attributes:{control_mode:"standalone",dispatch_permission:false,temporary_role:"heat",temporary_target_c:24,hold_status:"disarmed_hold",hold_until:1800000000,control_explanation:"Check the equipment before re-enabling control.",requested_hvac_mode:"heat",incident:"warning",incident_summary:"Temperature is outside its range",notification_status:"submitted_unconfirmed"}},"number.heat":{state:"24",attributes:{min:19,max:27,step:.5}}},()=>{throw Error("Unexpected command")});
+ const content=all(view.shadowRoot).map(e=>e.textContent).filter(Boolean).join(" ");
+ assert.match(content,/Saved, not active/);assert.match(content,/not confirmed equipment activity/);assert.match(content,/receipt is not confirmed/);
+ assert.ok(all(view.shadowRoot).filter(e=>e.tag==="button").every(b=>b.disabled));
+});
+
+test("an in-flight adjustment blocks duplicate clicks and reports failure after re-render",async()=>{
+ let calls=0,reject;
+ const view=card({"sensor.status":{state:"Following schedule",attributes:{dispatch_permission:true}},"number.heat":{state:"22",attributes:{min:19,max:27,step:.5}}},()=>{calls++;return new Promise((_,r)=>{reject=r})});
+ const plus=all(view.shadowRoot).find(e=>e.attributes["aria-label"]==="Increase heating target");
+ const first=plus.onclick();await plus.onclick();assert.equal(calls,1);
+ assert.ok(all(view.shadowRoot).filter(e=>e.tag==="button").every(b=>b.disabled));
+ reject(Error("Request rejected"));await first;
+ assert.ok(all(view.shadowRoot).some(e=>e.textContent==="Request rejected"));
 });
