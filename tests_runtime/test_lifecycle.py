@@ -402,7 +402,7 @@ async def test_proximity_and_person_delays_do_not_compound(hass:HomeAssistant):
     assert await hass.config_entries.async_unload(e.entry_id)
 
 @pytest.mark.parametrize("iteration", range(12))
-async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant,iteration):
+async def test_two_person_proximity_remains_independent_in_home_assistant(hass:HomeAssistant,iteration,monkeypatch):
     from custom_components.thermal_rhythm.advanced import DelayedState
     source(hass)
     for entity,state,attrs in (("person.first","home",{}),("binary_sensor.room","off",{}),
@@ -418,11 +418,18 @@ async def test_two_person_proximity_remains_independent_in_home_assistant(hass:H
     await setup_zone(hass,e)
     inputs=e.runtime_data.inputs
     inputs.presence=DelayedState();inputs.room=DelayedState();inputs.proximity=DelayedState();inputs.towards=DelayedState()
+    # HA may eagerly run the state-change listener while this test drives
+    # the policy with synthetic timestamps. Both paths must share that clock.
+    clock=[0]
+    monkeypatch.setattr("custom_components.thermal_rhythm.controller.monotonic",lambda:clock[0])
     assert inputs.evaluate(0,())[0] is False
     assert inputs.evaluate(599,())[0] is False
     assert inputs.evaluate(600,())[0] is True
+    clock[0]=601
     hass.states.async_set("sensor.second_direction","away_from")
+    await hass.async_block_till_done()
     assert inputs.evaluate(601,())[0] is True
+    clock[0]=1201
     result=inputs.evaluate(1201,())[0]
     assert result is False, (inputs.towards, inputs.room, inputs.proximity, inputs.presence,
                              inputs.o["proximity_off_seconds"],

@@ -43,6 +43,8 @@ class EquipmentHealth:
 
     def update(self,plan,monitor,cooling_target=None,now=None,*,shared_demand=None):
         now=monotonic() if now is None else now
+        # Do not mutate the evidence dict already published in HA attributes.
+        self.evidence={}
         if self.started_at is None:
             self.started_at=now
         self.power_status=self.power.update(now,self.value("mains_power_entity",now),
