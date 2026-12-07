@@ -101,7 +101,7 @@ class EquipmentHealthSensor(SensorEntity):
     @property
     def extra_state_attributes(self):
         return {key:self.controller.attrs.get(key) for key in
-            ("resilience_reason","equipment_health","equipment_evidence","power_status","failover_phase","selected_backup","control_status","armed","restart_resume_status","heat_only_recovery","backup_outlet_heat_evidence")}
+            ("resilience_reason","equipment_health","equipment_evidence","power_status","failover_phase","selected_backup","control_status","armed","restart_resume_status","heat_only_recovery","reported_cooling_recovery","backup_outlet_heat_evidence")}
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

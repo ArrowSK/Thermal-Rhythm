@@ -330,7 +330,8 @@ class ZoneController:
             return Monitor(None, "sensor_unavailable" if o["pet_guard"] or o["frost_always_enabled"] else "not_configured")
         def read(entity):
             state=self.hass.states.get(entity) if entity else None
-            if state is None or state.attributes.get("device_class")!="temperature":
+            if (state is None or state.attributes.get("device_class")!="temperature"
+                    or state.attributes.get("restored") is True):
                 return Monitor(None,"sensor_unavailable"),None
             raw=finite_number(state.state)
             unit=state.attributes.get("unit_of_measurement")
@@ -544,6 +545,7 @@ class ZoneController:
             if not restoring and not self.coordinator.machine.armed:
                 self.coordinator.heat_only=False
                 self.coordinator.heat_only_since=None
+                self.coordinator.reported_cooling_recovery=False
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
                 cooling_off=all(self._state(entity)=="off" for entity,roles in self.coordinator.primary_roles.items() if "cool" in roles)
@@ -837,6 +839,8 @@ class ZoneController:
             severity,reason="critical","primary_restart_"+self.restart.status
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
             severity,reason="warning","primary_heat_only_recovery"
+        elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.reported_cooling_recovery and self.active_guard.armed:
+            severity,reason="warning","reported_cooling_recovery"
         elif severity not in ("critical","emergency") and self.restart.durable and self.active_guard.armed and not self.emergency.armed:
             severity,reason="warning","reserve_not_ready"
         if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):

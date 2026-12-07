@@ -52,6 +52,7 @@ def zones(hass,connection,msg):
             "heat_start_threshold_c":a.get("heat_start_threshold_c"),
             "native_standby_policy":a.get("native_standby_policy"),
             "heat_only_recovery":a.get("heat_only_recovery") is True,
+            "reported_cooling_recovery":a.get("reported_cooling_recovery") is True,
             "pet_guard":z.options["pet_guard"],"pet_guard_cross_season":z.options["pet_guard_cross_season"],
             "protected_min":z.options["protected_min_c"],
             "protected_max":z.options["protected_max_c"],"dynamic_inputs":any(z.options.get(k) for k in

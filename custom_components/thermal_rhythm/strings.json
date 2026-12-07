@@ -308,7 +308,8 @@
           "frost_always_enabled": "Always protect against a cold room (frost)",
           "pet_guard_cross_season": "Ignore seasonal restrictions for Pet Guard",
           "resume_after_restart": "Resume previously armed climate after an HA restart",
-          "allow_heat_only_recovery": "Allow heating-only recovery without verified cooling shutdown"
+          "allow_heat_only_recovery": "Allow heating-only recovery without verified cooling shutdown",
+          "allow_reported_emergency_recovery": "Allow reported-state emergency cooling recovery"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -529,7 +530,8 @@
           "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
           "pet_guard_cross_season": "Unchecked: respect the selected or automatic season and still alert on a breach. Checked: a coordinated zone may request the protected boundary even in the opposite season or without outdoor comfort data. It does not override explicit suspension, equipment limitations or safety interlocks. Separately authorized emergency backup and frost protection have their own rules.",
           "resume_after_restart": "Off by default. Supported stationary-reserve zones can resume after clean or unexpected restarts when fresh evidence and safety checks permit. Fresh matching evidence can reconcile an interrupted absolute native heating command or read-only recovery. Other unresolved commands require manual reconciliation. Other supported standalone zones resume only after a clean restart. Configuration reloads remain disarmed.",
-          "allow_heat_only_recovery": "Off by default. For separate heating/cooling appliances with an approved stationary reserve and protected native heating standby. Enable only if possible physical heating/cooling overlap is acceptable and verified safe for the equipment and electrical installation. After restart the boiler may resume without proof that cooling is physically inactive; cooling, including emergency cooling, remains blocked until fresh reliable evidence and the existing safety checks restore the full scope automatically. If that evidence never becomes available, full control requires explicit rearming after checking both appliances. Known cooling activity still blocks recovery. This is not a physical interlock."
+          "allow_heat_only_recovery": "Off by default. For separate heating/cooling appliances with an approved stationary reserve and protected native heating standby. Enable only if possible physical heating/cooling overlap is acceptable and verified safe for the equipment and electrical installation. After restart the boiler may resume without proof that cooling is physically inactive; cooling, including emergency cooling, remains blocked until fresh reliable evidence and the existing safety checks restore the full scope automatically. If reliable evidence never becomes available, full control requires explicit rearming or the separately enabled reported-state emergency recovery option. Known cooling activity still blocks recovery. This is not a physical interlock.",
+          "allow_reported_emergency_recovery": "Off by default. Separate consent: if Pet Guard's upper boundary is breached in heating-only recovery, allow rearming the original combined controller using a fresh assumed OFF report from one cooler, but only after fresh non-assumed OFF reports for primary and reserve heating, inactive heating evidence, and normal changeover safeguards. Verify that cooler commands are absolute (not toggles), native compressor protection works, and this separate-appliance installation tolerates possible undetected overlap. Requires reported-state control and cross-season Pet Guard; no cooling activity sensor or extra cooling profile commands. Does not prove physical cooling inactivity or delivery. Ordinary configured seasons apply after rearming; ambiguous interrupted cooling commands still require reconciliation."
         }
       },
       "import_ahc": {
@@ -589,7 +591,8 @@
           "startup_delay_seconds": "Minimum startup grace before arming (seconds)",
           "primary_step_c": "Primary thermostat temperature step (°C)",
           "resume_after_restart": "Resume previously armed climate after an HA restart",
-          "allow_heat_only_recovery": "Allow heating-only recovery without verified cooling shutdown"
+          "allow_heat_only_recovery": "Allow heating-only recovery without verified cooling shutdown",
+          "allow_reported_emergency_recovery": "Allow reported-state emergency cooling recovery"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -619,7 +622,8 @@
           "cool_standby_policy": "Choose standby only after verifying that the primary cooling appliance independently regulates and retains a safe target without Home Assistant. Scheduled keeps the normal target; protected keeps the Pet Guard maximum. Opposite-mode changeover and explicit shutdown still switch it off.",
           "startup_delay_seconds": "Wait this long after startup before the zone can be armed. This does not automatically arm it.",
           "resume_after_restart": "Off by default. Supported stationary-reserve zones can resume after clean or unexpected restarts when fresh evidence and safety checks permit. Fresh matching evidence can reconcile an interrupted absolute native heating command or read-only recovery. Other unresolved commands require manual reconciliation. Other supported standalone zones resume only after a clean restart. Configuration reloads remain disarmed.",
-          "allow_heat_only_recovery": "Off by default. For separate heating/cooling appliances with an approved stationary reserve and protected native heating standby. Enable only if possible physical heating/cooling overlap is acceptable and verified safe for the equipment and electrical installation. After restart the boiler may resume without proof that cooling is physically inactive; cooling, including emergency cooling, remains blocked until fresh reliable evidence and the existing safety checks restore the full scope automatically. If that evidence never becomes available, full control requires explicit rearming after checking both appliances. Known cooling activity still blocks recovery. This is not a physical interlock."
+          "allow_heat_only_recovery": "Off by default. For separate heating/cooling appliances with an approved stationary reserve and protected native heating standby. Enable only if possible physical heating/cooling overlap is acceptable and verified safe for the equipment and electrical installation. After restart the boiler may resume without proof that cooling is physically inactive; cooling, including emergency cooling, remains blocked until fresh reliable evidence and the existing safety checks restore the full scope automatically. If reliable evidence never becomes available, full control requires explicit rearming or the separately enabled reported-state emergency recovery option. Known cooling activity still blocks recovery. This is not a physical interlock.",
+          "allow_reported_emergency_recovery": "Off by default. Separate consent: if Pet Guard's upper boundary is breached in heating-only recovery, allow rearming the original combined controller using a fresh assumed OFF report from one cooler, but only after fresh non-assumed OFF reports for primary and reserve heating, inactive heating evidence, and normal changeover safeguards. Verify that cooler commands are absolute (not toggles), native compressor protection works, and this separate-appliance installation tolerates possible undetected overlap. Requires reported-state control and cross-season Pet Guard; no cooling activity sensor or extra cooling profile commands. Does not prove physical cooling inactivity or delivery. Ordinary configured seasons apply after rearming; ambiguous interrupted cooling commands still require reconciliation."
         }
       },
       "comfort": {
@@ -1139,6 +1143,7 @@
       }
     },
     "error": {
+      "reported_emergency_recovery_configuration": "Reported-state emergency recovery requires heating-only recovery, cross-season Pet Guard, one separate cooler using reported-state control, and no cooling activity sensor or extra cooling profile commands.",
       "heat_only_recovery_configuration": "Heating-only recovery requires Standalone combined equipment, an approved stationary reserve, restart recovery and protected heating standby.",
       "heat_only_recovery_reconfirm": "Disable heating-only recovery before changing equipment, then explicitly reconfirm it for the new installation.",
       "invalid_temperature": "Enter a finite temperature between 5 and 40 °C.",

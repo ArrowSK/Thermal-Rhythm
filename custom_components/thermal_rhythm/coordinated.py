@@ -79,6 +79,7 @@ class CoordinatedScope:
         # A recovered scope cannot issue cooling commands until revalidated.
         self.heat_only=False
         self.heat_only_since=None
+        self.reported_cooling_recovery=False
 
     @property
     def roles(self):
@@ -153,6 +154,7 @@ class CoordinatedScope:
             return
         self.heat_only=True
         self.heat_only_since=dt_util.utcnow().timestamp()
+        self.reported_cooling_recovery=False
         m.baseline={entity:state for entity,state in m.baseline.items()
                     if entity in self.heating_roles}
         m.quiet_since=None
@@ -161,8 +163,37 @@ class CoordinatedScope:
         else:
             m.status="heat_only_cooling_unavailable"
 
+    def reported_emergency_ready(self,plan,monitor,now):
+        """Opted-in protective rearm; reported AC mode is never physical proof."""
+        restart=self.zone.restart
+        if (not restart.reported_emergency_allowed or plan.reason!="pet_protection_high"
+                or monitor.temperature_c is None or monitor.temperature_c<=self.o["protected_max_c"]):
+            return False
+        heat=restart._snapshot(after=self.heat_only_since,heat_only=True)
+        proof=self.proof(now)
+        if (not heat or any(v["mode"]!="off" for v in heat.values())
+                or "heat" not in proof or proof["heat"][0]
+                or not self.fixed_reserve_off_fresh()):
+            return False
+        reserve=self.zone.emergency.fixed_failover
+        if reserve.owned or reserve.start_pending or reserve.stop_pending:
+            return False
+        if (activity:=self.o.get("heat_activity_entity")):
+            attrs=getattr(self.hass.states.get(activity),"attributes",{})
+            if attrs.get("restored") is True or attrs.get("assumed_state") is True:
+                return False
+        for entity in self.cooling_roles:
+            state=self.hass.states.get(entity)
+            if (state is None or state.state!="off" or state.attributes.get("assumed_state") is not True
+                    or state.attributes.get("restored") is True):
+                return False
+            report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+            if report is None or not 0<=(dt_util.utcnow()-report).total_seconds()<=self.o["activity_max_age_minutes"]*60:
+                return False
+        return True
+
     async def restore_full_scope(self,plan,monitor,now):
-        """Automatically restore the original scope on fresh reliable evidence."""
+        """Restore original authority using fresh evidence or explicit protection consent."""
         m=self.machine
         restart=self.zone.restart
         if (not self.heat_only or not m.armed or m.pending or m.stopping_role
@@ -177,8 +208,11 @@ class CoordinatedScope:
             return
         if restart._snapshot(baseline=True,heat_only=True) is None:
             return
+        reported=False
         if restart._snapshot(after=self.heat_only_since) is None:
-            return
+            if not self.reported_emergency_ready(plan,monitor,now):
+                return
+            reported=True
         if any(v.state=="failed" or v.reason in ("fault_evidence_unknown","activity_evidence_unknown")
                 for k,v in self.zone.health.status.items() if k.startswith("primary_")):
             return
@@ -202,7 +236,8 @@ class CoordinatedScope:
             m.stop("restart_storage_unavailable")
             return
         self.heat_only_since=None
-        m.status="full_scope_restored"
+        self.reported_cooling_recovery=reported
+        m.status="full_scope_restored_reported_emergency" if reported else "full_scope_restored"
 
     def _heat_only_dispatch_safe(self,domain,service,data):
         if not self.heat_only:
@@ -244,7 +279,13 @@ class CoordinatedScope:
         if report is None:
             return False
         age=(dt_util.utcnow()-report).total_seconds()
-        return 0<=age<=self.o["activity_max_age_minutes"]*60
+        if not 0<=age<=self.o["activity_max_age_minutes"]*60:
+            return False
+        if (entity:=self.o.get("backup_heat_activity_entity")):
+            attrs=getattr(self.hass.states.get(entity),"attributes",{})
+            return (attrs.get("assumed_state") is not True and attrs.get("restored") is not True
+                    and self.zone.health.value("backup_heat_activity_entity",monotonic()) is False)
+        return True
 
     def backup_other_inactive(self,role,now):
         others={k:v for k,v in self.backup_roles.items() if role not in v}
@@ -663,13 +704,18 @@ class CoordinatedScope:
             self.machine.stop("backup_safety_evidence_lost")
             return
         # Reserve evidence may have changed while awaiting durable storage.
-        cooling_command=(domain=="climate" and "cool" in self.roles.get(data.get("entity_id"),())
-                and data.get("hvac_mode")!="off"
+        entity=data.get("entity_id")
+        requested=data.get("hvac_mode")
+        cooling_command=(domain=="climate" and "cool" in self.roles.get(entity,())
+                and (requested=="cool" or requested is None and current[entity].mode=="cool")
                 or domain=="script" and self.o.get("profile_device") in self.cooling_roles)
         reserve=self.zone.emergency.fixed_failover
+        heat_proof=self.proof(monotonic()).get("heat") if cooling_command else None
         if (self.failover.fixed_heater_parallel and cooling_command
                 and (not self.fixed_reserve_off_fresh() or reserve.owned
-                    or reserve.start_pending or reserve.stop_pending)):
+                    or reserve.start_pending or reserve.stop_pending
+                    or self.heating_roles and (heat_proof is None or heat_proof[0]
+                        or any(current[e].mode!="off" for e in self.heating_roles if e in current)))):
             self.machine.stop("reserve_state_unknown")
             return
         try:
@@ -959,6 +1005,7 @@ class CoordinatedScope:
             "temperature_demand_mode":"idle" if standby else advice.mode,
             "native_standby_policy":advice.reason.removeprefix("native_standby_") if standby else None,
             "heat_only_recovery":self.heat_only and self.machine.armed,
+            "reported_cooling_recovery":self.reported_cooling_recovery and self.machine.armed,
             "heat_start_threshold_c":self.heat_start_threshold_c,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
             "profile_status":self.profile_status,"equipment_mode":self.o["equipment_mode"],

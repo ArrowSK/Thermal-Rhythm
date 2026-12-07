@@ -66,6 +66,16 @@ class RestartRestore:
             and scope.heating_roles and scope.cooling_roles
             and len(scope.heating_roles)+len(scope.cooling_roles)==len(scope.primary_roles))
 
+    @property
+    def reported_emergency_allowed(self):
+        """Separate consent for best-effort emergency recovery of an assumed cooler."""
+        o=self.z.options
+        scope=self.z.coordinator
+        return bool(self.heat_only_allowed and o.get("allow_reported_emergency_recovery") is True
+            and o.get("fixed_backup_reported_activity") and o.get("pet_guard_cross_season")
+            and not o.get("cool_activity_entity") and len(scope.cooling_roles)==1
+            and not any(o.get(k) for k in ("profile_script","profile_fan","profile_swing","profile_preset")))
+
     def _valid_record(self,value):
         return (isinstance(value,dict) and value.get("authorized") is True
                 and value.get("configuration")==configuration_fingerprint(self.z.options)
