@@ -127,6 +127,38 @@ class CoordinatedScope:
             entity in self.machine.baseline and self.machine.baseline[entity].mode=="off"
             for entity in self.cooling_roles))
 
+    async def narrow_unavailable_cooling(self):
+        """Keep an authorized, settled heating session when its cooler disappears.
+
+        Narrowing never proves physical OFF or expands control authority.
+        The same explicit consent and durable checkpoint as restart recovery apply.
+        """
+        m=self.machine
+        if (self.heat_only or not self.o.get("allow_heat_only_recovery") or not m.armed
+                or m.pending or m.stopping_role or self.profile_pending
+                or self.failover.selected or self.failover.waiting_fault
+                or not self.zone.restart.heat_only_allowed
+                or self.zone.restart.journal_pending or not self.zone.dispatch_permitted
+                or not self.zone.health.power_ready or self.ownership_conflict()):
+            return
+        if (self.cooling_conflict() or not all(
+                entity in m.baseline and m.baseline[entity].mode=="off"
+                for entity in self.cooling_roles)):
+            return
+        if not any((state:=self.hass.states.get(entity)) is None
+                or state.state in ("unknown","unavailable") for entity in self.cooling_roles):
+            return
+        if self.zone.restart._snapshot(baseline=True,heat_only=True) is None:
+            return
+        self.heat_only=True
+        m.baseline={entity:state for entity,state in m.baseline.items()
+                    if entity in self.heating_roles}
+        m.quiet_since=None
+        if not await self.zone.restart.checkpoint():
+            m.stop("restart_storage_unavailable")
+        else:
+            m.status="heat_only_cooling_unavailable"
+
     def _heat_only_dispatch_safe(self,domain,service,data):
         if not self.heat_only:
             return True
@@ -690,6 +722,7 @@ class CoordinatedScope:
             cold_confirmed=(fail.cold_watch.update(now,monitor.temperature_c,self.zone.monitor_report,
                 self.o["backup_heat_target_c"],self.o["failed_start_minutes"]*60,
                 source=self.zone.monitor_source)=="temperature_unserved")
+        await self.narrow_unavailable_cooling()
         suspended=False
         primary_roles={"heat"} if self.heat_only else set().union(*self.primary_roles.values())
         if self.heat_only and self.machine.armed and self.cooling_conflict():

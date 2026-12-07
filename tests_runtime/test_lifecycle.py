@@ -268,10 +268,12 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
     await hass.async_block_till_done()
     assert e.runtime_data.active_guard.armed
+    # Freeze the old process before publishing post-restart observations.
+    e.runtime_data.restart.stopping=True
     hass.states.async_set("climate.test","off",attrs)
     hass.states.async_set("climate.ac","off",cooler)
+    hass.states.async_set("binary_sensor.cool_activity","off")
     hass.states.async_set("climate.backup","unavailable",{})
-    e.runtime_data.restart.stopping=True
     hass.data["thermal_rhythm_master"].started_entries.clear()
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
@@ -280,7 +282,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -314,15 +316,25 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
     if outcome=="interrupted":
         assert await z.restart.checkpoint(command_pending=True)
+    if outcome=="live_cooler_loss":
+        hass.states.async_set("climate.ac","unavailable",{})
+        await hass.async_block_till_done()
+        assert z.active_guard.armed
+        assert z.coordinator.heat_only
+        assert z.emergency.armed
+        record=await z.restart.store.async_load()
+        assert record["heat_only"] and record["cooling_reported_quiet"]
+    # Reports below belong to the new process, not the old controller.
+    z.restart.stopping=True
     if outcome=="active":
         hass.states.async_set("climate.ac","cool",cooler)
-    elif outcome=="unavailable":
+    elif outcome in ("unavailable","reserve_with_unknown_cooler","live_cooler_loss"):
         hass.states.async_set("climate.ac","unavailable",{})
-        hass.states.async_set("climate.backup","unavailable",{})
+        if outcome=="unavailable":
+            hass.states.async_set("climate.backup","unavailable",{})
     else:
         hass.states.async_set("climate.ac","off",cooler)
     hass.states.async_set("climate.test","heat",attrs)
-    z.restart.stopping=True
     hass.data["thermal_rhythm_master"].started_entries.clear()
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
@@ -333,6 +345,12 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         assert set(z.coordinator.roles)=={"climate.test"}
         assert z.attrs["heat_only_recovery"]
         assert not z.coordinator._heat_only_dispatch_safe("climate","set_hvac_mode",{"entity_id":"climate.ac","hvac_mode":"cool"})
+        if outcome in ("reserve_with_unknown_cooler","live_cooler_loss"):
+            assert z.emergency.armed
+            assert z.emergency.eligible()
+            hass.states.async_set("climate.ac","cool",cooler)
+            assert not z.emergency.eligible()
+            hass.states.async_set("climate.ac","unavailable",{})
         if outcome=="overheat":
             hass.states.async_set("sensor.room","28",{"device_class":"temperature","unit_of_measurement":"°C"})
             await hass.async_block_till_done()

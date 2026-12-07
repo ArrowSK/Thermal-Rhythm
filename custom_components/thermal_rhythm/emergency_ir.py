@@ -119,6 +119,19 @@ class EmergencyIR:
                 return 0<=age<=self.o.get("activity_max_age_minutes",10)*60
             cooling_safe=cooling_safe and all(reported_off(entity)
                 for entity,roles in scope.primary_roles.items() if "cool" in roles)
+            # Explicit degraded-heating consent also permits an independently
+            # authorized fixed reserve. Unknown cooling is not evidence of OFF.
+            # A positive conflict still blocks any new reserve start.
+            restart=getattr(self.z,"restart",None)
+            if (not cooling_safe and self.resume_authorized and restart is not None
+                    and restart.heat_only_allowed and not scope.cooling_conflict()):
+                record=restart.pending
+                quiet_checkpoint=(record is not None and
+                    (record.get("cooling_reported_quiet") is True if record.get("heat_only") is True
+                     else all(isinstance(record["equipment"].get(e),dict)
+                              and record["equipment"][e].get("mode")=="off"
+                              for e in scope.cooling_roles)))
+                cooling_safe=bool(scope.heat_only and scope.machine.armed or quiet_checkpoint)
         permitted_mode=(self.o.get("control_mode")=="emergency_only" or
             self.o.get("control_mode")=="standalone" and fixed)
         return bool(permitted_mode and backup_profile_ok

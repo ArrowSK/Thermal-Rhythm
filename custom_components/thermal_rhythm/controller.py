@@ -852,7 +852,7 @@ class ZoneController:
             self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())
         self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
-        if (self.restart.durable and not self.active_guard.armed
+        if (self.restart.durable and not self.restart.stopping and not self.active_guard.armed
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             await self.restart.revoke()
         await self.manual.save()
