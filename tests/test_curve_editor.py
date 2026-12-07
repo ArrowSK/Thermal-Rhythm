@@ -89,6 +89,18 @@ class CurveEditorTests(unittest.TestCase):
         self.assertFalse(any("weekly rule" in warning for warning in preview["warnings"]))
         with self.assertRaises(ValueError):
             validate_curve(o,{"reference_temperature_c":24,"cool_comfort_c":24})
+
+    def test_single_season_preserves_independent_comfort_targets(self):
+        patch={"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":20,
+               "cool_sleep_c":20,"cool_eco_c":21}
+        for season in ("heating","cooling"):
+            with self.subTest(season=season):
+                options={**self.o,"equipment_mode":"combined","season_strategy":season}
+                result=validate_curve(options,{**patch,"weekly_adjustments":[{"days":[0],"time":"12:00","comfort":23}]})
+                self.assertEqual((result["reference_temperature_c"],result["cool_comfort_c"]),(23,20))
+                self.assertFalse(preview_curve(options,patch,date(2026,12,2))["warnings"])
+        with self.assertRaises(ValueError):
+            validate_curve({**self.o,"equipment_mode":"combined","season_strategy":"year_round"},patch)
     def test_preview_includes_a_point_between_quarter_hours(self):
         o={**self.o,"equipment_mode":"combined"}
         point={"time":"12:07","heat":21,"cool":25,"transition_minutes":30}
