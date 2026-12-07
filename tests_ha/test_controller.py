@@ -138,6 +138,12 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.native_continuity()[0]["reason"],"native_target_outside_protection")
         states["climate.ac"]=unit("cool",25)
         self.assertEqual(c.native_continuity(),[])
+        c.options["season_strategy"]="auto"
+        c.weather_preference="unknown"
+        states["climate.ac"]=unit("off",27)
+        self.assertEqual({i["role"] for i in c.native_continuity()},{"heat","cool"})
+        states["climate.test"]=unit("heat",22)
+        self.assertEqual(c.native_continuity(),[])
         c.options["control_mode"]="observe"
         self.assertEqual(c.native_continuity(),[])
         self.assertEqual(c.maintenance_notice(),"")

@@ -72,7 +72,7 @@ function presenceQualification(info){
 function continuityNotice(info){
  const issues=Array.isArray(info.native_continuity_attention)?info.native_continuity_attention:[];
  if(!issues.length)return null;
- const names=issues.map(i=>(i.role==="cool"?"Cooling":"Heating")+" — "+(i.mode||"unknown")+(i.target_c!=null&&Number.isFinite(i.target_c)?" · "+i.target_c+" °C":"")+(i.assumed?" (assumed)":" (reported)"));
+ const names=issues.map(i=>(i.role==="cool"?"Cooling":i.role==="heat"?"Heating":"Climate")+" — "+(i.mode||"unknown")+(i.target_c!=null&&Number.isFinite(i.target_c)?" · "+i.target_c+" °C":"")+(i.assumed?" (assumed)":" (reported)"));
  return "Automatic control is not available for this zone. "+names.join("; ")+". The current native setting does not establish autonomous temperature protection. Check the actual appliance, other controllers and opposite-mode equipment before restoring a suitable native target.";
 }
 function scheduleNotice(info){
@@ -512,7 +512,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
    const range=temperatureInfo.protected_min_c!=null&&temperatureInfo.protected_max_c!=null&&Number.isFinite(low)&&Number.isFinite(high)?` · ${displayTemperature(low,unit)}–${displayTemperature(high,unit)} ${unit}`:"";
    const protection=monitorUnavailable?"Room sensor unavailable":temperatureInfo.monitor_status==="too_cold"||temperatureInfo.monitor_status==="too_hot"?"Threshold breached":temperatureInfo.monitor_status==="normal"?"Within configured limits":"Status unknown";
    const season=temperatureInfo.pet_guard_cross_season===true?" · May request protection outside season":temperatureInfo.pet_guard_cross_season===false?" · Respects season":"";
-   wrap.append(E("p","Pet Guard · "+protection+(monitorUnavailable||protection==="Threshold breached"?" — check Health":""),"muted"));details.append(E("p","Pet Guard enabled"+range+" · "+protection+season+". Protection requests depend on equipment availability and permission.","muted"))
+   const protectionPermission=hold.control_mode==="standalone"&&hold.dispatch_permission!==true?" · Monitoring only; automatic protection not authorised":"";
+   wrap.append(E("p","Pet Guard · "+protection+protectionPermission+(monitorUnavailable||protection==="Threshold breached"?" — check Health":""),"muted"));details.append(E("p","Pet Guard enabled"+range+" · "+protection+season+". Protection requests depend on equipment availability and permission.","muted"))
   }
   if(hold.activity_evidence==="reported_unverified")details.append(E("p","Equipment coordination uses reported states. IR state is assumed and cannot confirm the appliance's actual operation.","muted"));
   if(hold.incident&&!["normal","unknown","unavailable"].includes(hold.incident)){

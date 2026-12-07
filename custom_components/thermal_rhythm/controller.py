@@ -443,22 +443,34 @@ class ZoneController:
         roles=self.coordinator.primary_roles if self.coordinator else {self.source:{"heat"}}
         season=self.coordinator._season()[0] if self.coordinator else (
             "summer" if o["season_strategy"]=="cooling" else "winter")
-        role={"winter":"heat","summer":"cool"}.get(season)
-        if role is None or not any(role in rs for rs in roles.values()):
+        seasonal_role={"winter":"heat","summer":"cool"}.get(season)
+        if seasonal_role is not None and not any(seasonal_role in rs for rs in roles.values()):
             return []
+        states={entity:self.hass.states.get(entity) for entity in roles}
+        active={getattr(state,"state",None) for state in states.values()} & {"heat","cool"}
         result=[]
         for entity,rs in roles.items():
-            if role not in rs:
-                continue
-            state=self.hass.states.get(entity)
+            state=states[entity]
             attrs=getattr(state,"attributes",{}) or {}
             mode=getattr(state,"state","unavailable")
+            # Before weather initialization or in transition season, report
+            # all-off/unknown equipment, but do not select a new operating role.
+            role=seasonal_role
+            if role is None:
+                if mode in rs and mode in ("heat","cool"):
+                    role=mode
+                elif not active:
+                    role=next(iter(rs)) if len(rs)==1 else "climate"
+                else:
+                    continue
+            if role not in rs and role!="climate":
+                continue
             target=finite_number(attrs.get("temperature"))
             target=TemperatureConverter.convert(target,self.unit,UnitOfTemperature.CELSIUS) if target is not None else None
             reason=None
             if mode in ("unknown","unavailable"):
                 reason="native_state_unavailable"
-            elif mode!="heat" and role=="heat" or mode!="cool" and role=="cool":
+            elif mode!=role:
                 reason="native_mode_not_enabled"
             elif target is None:
                 reason="native_target_unknown"
