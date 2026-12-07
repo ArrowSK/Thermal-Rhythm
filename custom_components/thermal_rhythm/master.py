@@ -48,7 +48,8 @@ class Master:
                     zone.pause_master()
                     restart=getattr(zone,"restart",None)
                     if restart is not None:
-                        await restart.revoke()
+                        async with zone.lock:
+                            await restart.revoke()
                     emergency=getattr(zone,"emergency",None)
                     if emergency is not None:
                         emergency.resume_authorized=False

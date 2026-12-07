@@ -602,6 +602,66 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states["binary_sensor.cool_active"]=SimpleNamespace(state="off",last_reported=datetime.now(timezone.utc))
         return c,states,call,unit
 
+    async def test_restored_primary_blocks_cooling_when_reserve_unknown(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True)
+        states["sensor.room"]=self.room("22")
+        states["climate.panel"]=SimpleNamespace(state="unavailable",attributes={})
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        with patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm(restoring=True))
+            self.assertTrue(c.coordinator.machine.armed)
+            self.assertFalse(c.emergency.armed)
+            states["sensor.room"]=self.room("26")
+            await c._evaluate()
+        self.assertFalse(c.coordinator.machine.armed)
+        self.assertEqual(c.coordinator.machine.status,"reserve_state_unknown")
+        call.assert_not_awaited()
+
+    async def test_restored_primary_can_heat_without_reserve(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True)
+        c.options["season_strategy"]="heating"
+        states["sensor.room"]=self.room("20")
+        states["climate.panel"]=SimpleNamespace(state="unavailable",attributes={})
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm(restoring=True))
+            await c._evaluate()
+            clock[0]=max(c.options["changeover_minutes"],c.options["compressor_off_minutes"])*60+1
+            await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","hvac_mode":"heat","temperature":22},blocking=True)
+
+    async def test_durable_journal_is_written_before_primary_command(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True,resume_after_restart=True)
+        states["sensor.room"]=self.room("22")
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        for key in ("climate.test","climate.ac"):
+            states[key].last_reported=datetime.now(timezone.utc)
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        saves=[]
+        async def save(record):
+            saves.append(record)
+        c.restart.store=SimpleNamespace(async_save=save)
+        with patch("custom_components.thermal_rhythm.restart.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+            await c.coordinator._call("climate","set_hvac_mode",{"entity_id":"climate.test","hvac_mode":"heat"})
+        self.assertTrue(saves[0]["command_pending"])
+        call.assert_awaited_once()
+        self.assertTrue(c.restart.journal_pending)
+
     async def test_fixed_backup_can_use_reported_states_without_activity_sensors(self):
         c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
             emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,

@@ -1,7 +1,7 @@
-"""One-use, opt-in authorization for a clean Home Assistant restart.
+"""Opt-in restart authorization with separate stationary-reserve recovery.
 
-No actuator calls. An unclean shutdown has no checkpoint; reloads, changed
-configuration, missing evidence and unresolved commands never authorize writes.
+No actuator calls. Reloads, changed configuration, missing evidence and
+unresolved commands never authorize writes.
 """
 import hashlib
 import json
@@ -34,17 +34,22 @@ class RestartRestore:
         self.stopping=False
         self.generation=0
         self.status="disabled"
+        self.journal_pending=False
 
     @property
     def enabled(self):
         return self.z.options.get("resume_after_restart") is True
 
     @property
+    def durable(self):
+        scope=self.z.coordinator
+        return bool(scope and scope.failover.fixed_heater_parallel)
+
+    @property
     def supported(self):
         o=self.z.options
-        # The existing fixed-heater recovery contract is separate. Never adopt
-        # an active backup, an external controller or an auxiliary actuator.
-        return (o["control_mode"]=="standalone" and not self.z.health.backups
+        # A stationary reserve retains its own independent ownership protocol.
+        return (o["control_mode"]=="standalone" and (not self.z.health.backups or self.durable)
                 and o["calibration_mode"]=="off" and not o["valve_control"]
                 and not o["maintenance_native"] and not o["maintenance_enabled"]
                 and not o["fan_entities"] and not o.get("profile_script"))
@@ -58,6 +63,29 @@ class RestartRestore:
         try:
             self.store=Store(self.z.hass,1,"thermal_rhythm.restart."+self.z.entry.entry_id)
             value=await self.store.async_load()
+            if self.durable:
+                self.status="no_checkpoint"
+                if not first_setup:
+                    await self.store.async_save({})
+                    return
+                if (first_setup and isinstance(value,dict) and value.get("authorized") is True
+                        and value.get("configuration")==configuration_fingerprint(self.z.options)
+                        and finite_number(value.get("at")) is not None
+                        and value["at"]<=dt_util.utcnow().timestamp()
+                        and isinstance(value.get("equipment"),dict) and value["equipment"]
+                        and isinstance(value.get("dependencies"),list)):
+                    if value.get("command_pending") is True:
+                        self.status="unresolved_command"
+                    elif value.get("recovery_pending") is True:
+                        self.status="unresolved_recovery"
+                    elif value.get("command_pending") is False:
+                        # Do not let a second crash replay a recovery whose
+                        # equipment/ownership reconciliation has not finished.
+                        await self.store.async_save({**value,"recovery_pending":True})
+                        self.pending=value
+                        self.journal_pending=True
+                        self.status="waiting_for_fresh_evidence"
+                return
             if value is not None:
                 # Consume the checkpoint BEFORE considering any command.
                 # A subsequent crash cannot replay a consumed authorization.
@@ -90,9 +118,11 @@ class RestartRestore:
     async def revoke(self):
         """Explicit pause/disarm can invalidate a checkpoint during shutdown."""
         self.cancel()
-        if self.stopping and self.store is not None:
+        if (self.stopping or self.durable) and self.store is not None:
             try:
                 await self.store.async_save({})
+                self.journal_pending=False
+                self.status="revoked"
             except Exception:
                 self.status="storage_unavailable"
                 _LOGGER.exception("Thermal Rhythm restart checkpoint could not be revoked")
@@ -106,8 +136,10 @@ class RestartRestore:
         result={}
         for entity,allowed in roles.items():
             state=z.hass.states.get(entity)
+            assumed_allowed=(self.durable and allowed==frozenset(("cool",))
+                and z.options.get("fixed_backup_reported_activity") and state is not None and state.state=="off")
             if (state is None or state.state not in ("off",*allowed)
-                    or state.attributes.get("assumed_state") is True
+                    or state.attributes.get("assumed_state") is True and not assumed_allowed
                     or state.attributes.get("restored") is True):
                 return None
             report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
@@ -140,6 +172,9 @@ class RestartRestore:
         """Run before HA stops integrations; close permission before awaiting."""
         z=self.z
         if self.store is None or not self.enabled or not self.supported:
+            return
+        if self.durable:
+            self.stopping=True
             return
         permitted=z.dispatch_permitted
         self.stopping=True
@@ -183,10 +218,12 @@ class RestartRestore:
         record=self.pending
         if record is None:
             return
-        if (not self.enabled or not self.supported or not z.dispatch_permitted
+        if (not self.enabled or not self.supported or not z.master_enabled or not z.configuration_current
                 or z.active_guard.armed
-                or not 0<=dt_util.utcnow().timestamp()-record["at"]<=MAX_AGE_SECONDS):
+                or not self.durable and not 0<=dt_util.utcnow().timestamp()-record["at"]<=MAX_AGE_SECONDS):
             self.cancel()
+            return
+        if not z.dispatch_permitted:
             return
         if monotonic()-z.loaded_at<z.options["startup_delay_seconds"]:
             return
@@ -200,8 +237,40 @@ class RestartRestore:
             self.cancel()
             self.status="checkpoint_changed"
             return
+        if self.durable:
+            z._refresh_monitor()
+        room=z.hass.states.get(z.monitor_source) if z.monitor_source else None
+        if self.durable and (room is None or room.attributes.get("restored") is True):
+            return
         if not z._monitor_allows_write(z._monitor()):
             return
         if z.arm(restoring=True):
             self.pending=None
             self.status="restored"
+
+    async def checkpoint(self, *, command_pending=False):
+        """Durable permission with write-ahead marking of uncertain commands."""
+        if not (self.enabled and self.supported and self.durable):
+            return True
+        if command_pending and self.journal_pending:
+            return True
+        if self.store is None:
+            self.status="storage_unavailable"
+            return False
+        z=self.z
+        evidence=self._snapshot(baseline=not command_pending)
+        dependencies=self._dependencies()
+        if evidence is None or dependencies is None or (dependencies and not z.options["dependency_review_confirmed"]):
+            self.status="checkpoint_evidence_unavailable"
+            return False
+        try:
+            await self.store.async_save({"authorized":True,"command_pending":command_pending,
+                "at":dt_util.utcnow().timestamp(),"configuration":configuration_fingerprint(z.options),
+                "equipment":evidence,"dependencies":dependencies})
+            self.journal_pending=command_pending
+            self.status="command_pending" if command_pending else "checkpoint_saved"
+            return True
+        except Exception:
+            self.status="storage_unavailable"
+            _LOGGER.exception("Thermal Rhythm primary authorization could not be saved")
+            return False

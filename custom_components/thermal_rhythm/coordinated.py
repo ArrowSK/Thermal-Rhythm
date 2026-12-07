@@ -104,6 +104,18 @@ class CoordinatedScope:
     def backups_reported_off(self):
         return self._reported_off(self.backup_roles)
 
+    def fixed_reserve_off_fresh(self):
+        state=self.hass.states.get(self.o.get("backup_heat_entity"))
+        if (state is None or state.state!="off" or state.attributes.get("assumed_state") is True
+                or state.attributes.get("restored") is True
+                or state.attributes.get("hvac_action") in ("heating","cooling","drying")):
+            return False
+        report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+        if report is None:
+            return False
+        age=(dt_util.utcnow()-report).total_seconds()
+        return 0<=age<=self.o["activity_max_age_minutes"]*60
+
     def backup_other_inactive(self,role,now):
         others={k:v for k,v in self.backup_roles.items() if role not in v}
         return self._reported_off(others) and self.zone.health.all_inactive(others,"backup_",now)
@@ -497,6 +509,12 @@ class CoordinatedScope:
         if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
             self.machine.stop("master_paused" if not self.zone.master_enabled else "configuration_changed" if not self.zone.configuration_current else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
+        if not await self.zone.restart.checkpoint(command_pending=True):
+            self.machine.stop("restart_storage_unavailable")
+            return
+        if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
+            self.machine.stop("disarmed")
+            return
         try:
             async with asyncio.timeout(30):
                 await self.hass.services.async_call(domain,service,data,blocking=True)
@@ -693,6 +711,12 @@ class CoordinatedScope:
         if not suspended and fail.phase=="normal":
             self._accept_manual(plan,monitor,now)
         advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor)
+        if fail.fixed_heater_parallel and advice.mode=="cool" and not self.fixed_reserve_off_fresh():
+            suspended=True
+            if self.machine.armed:
+                self.machine.stop("reserve_state_unknown")
+            from .environment import HVACAdvice
+            advice=HVACAdvice("idle","reserve_state_unknown")
         if (fail.fixed_heater_parallel and self.zone.emergency.armed
                 and (self.zone.emergency.fixed_failover.owned or self.zone.emergency.fixed_failover.start_pending
                      or self.zone.emergency.fixed_failover.stop_pending)
@@ -751,6 +775,9 @@ class CoordinatedScope:
         if fail.selected and fail.recovery_latched and self.machine.armed and self.machine.status=="idle" and self.machine.quiet_since is not None and now-self.machine.quiet_since>=self.o["changeover_minutes"]*60:
             self.machine.stop("primary_recovery_ready_rearm_required")
             fail.phase="recovery_ready"
+        if self.zone.restart.journal_pending and self.machine.armed and self.machine.pending is None and self.profile_pending is None:
+            if not await self.zone.restart.checkpoint():
+                self.machine.stop("restart_storage_unavailable")
         return {"requested_hvac_mode":advice.mode,"hvac_decision_reason":advice.reason,
             "temperature_demand_mode":"idle" if standby else advice.mode,
             "native_standby_policy":advice.reason.removeprefix("native_standby_") if standby else None,

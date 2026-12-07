@@ -543,9 +543,11 @@ class ZoneController:
                 return self.arm_refused("The zone is not in ready standalone control or an evaluation is in progress.")
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
-                self.coordinator.machine.stop("backup_not_armed")
-                self.arm_refused("The stationary reserve could not be armed: "+self.emergency.status.replace("_"," ")+".")
-                result=False
+                cooling_off=all(self._state(entity)=="off" for entity,roles in self.coordinator.primary_roles.items() if "cool" in roles)
+                if not restoring or not cooling_off:
+                    self.coordinator.machine.stop("backup_not_armed")
+                    self.arm_refused("The stationary reserve could not be armed: "+self.emergency.status.replace("_"," ")+".")
+                    result=False
             if result:
                 self.manual.reconcile_arm(state)
             self.request()
@@ -600,6 +602,7 @@ class ZoneController:
                 except Exception:
                     self.active_guard.stop("evaluation_failed")
                     self.emergency.stop("evaluation_failed")
+                    await self.restart.revoke()
                     await self._revoke_emergency_resume()
                     self.trv.stop()
                     self.circulation.stop()
@@ -666,6 +669,7 @@ class ZoneController:
         if (self.coordinator and self.coordinator.failover.fixed_heater_parallel
                 and self.emergency.restored_session and self.emergency.armed
                 and self.emergency.resume_authorized and not self.coordinator.machine.armed
+                and not self.options.get("resume_after_restart")
                 and self.dispatch_permitted
                 and (not self.options.get("migration_review") or self.options["migration_review_confirmed"])):
             dependencies=live_dependencies(self.hass,_claims(self.options))
@@ -810,6 +814,13 @@ class ZoneController:
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
             season=season,backup_selected=backup_selected)
+        if severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","checkpoint_changed","storage_unavailable"):
+            severity,reason="warning","primary_restart_"+self.restart.status
+        elif (severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed
+                and self.restart.status=="waiting_for_fresh_evidence" and monotonic()-self.loaded_at>=1800):
+            severity,reason="warning","primary_restart_waiting_for_fresh_evidence"
+        elif severity not in ("critical","emergency") and self.restart.durable and self.active_guard.armed and not self.emergency.armed:
+            severity,reason="warning","reserve_not_ready"
         if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
@@ -833,6 +844,9 @@ class ZoneController:
             self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())
         self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
+        if (self.restart.durable and not self.active_guard.armed
+                and self.restart.status in ("checkpoint_saved","command_pending","restored")):
+            await self.restart.revoke()
         await self.manual.save()
         for listener in tuple(self.listeners):
             try:
