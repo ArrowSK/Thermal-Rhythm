@@ -101,7 +101,7 @@ class EquipmentHealthSensor(SensorEntity):
     @property
     def extra_state_attributes(self):
         return {key:self.controller.attrs.get(key) for key in
-            ("resilience_reason","equipment_health","equipment_evidence","power_status","failover_phase","selected_backup","control_status","armed","restart_resume_status","backup_outlet_heat_evidence")}
+            ("resilience_reason","equipment_health","equipment_evidence","power_status","failover_phase","selected_backup","control_status","armed","restart_resume_status","heat_only_recovery","reported_cooling_recovery","backup_outlet_heat_evidence")}
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
@@ -323,6 +323,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "control_explanation":self.control_explanation(),
             "requested_hvac_mode":a.get("requested_hvac_mode"),
             "temperature_demand_mode":a.get("temperature_demand_mode"),
+            "heat_start_threshold_c":a.get("heat_start_threshold_c"),
             "native_standby_policy":a.get("native_standby_policy"),
             "next_schedule_point":a.get("next_schedule_point"),
             "independent_temperature_c":a.get("independent_temperature_c"),

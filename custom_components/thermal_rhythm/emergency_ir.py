@@ -119,6 +119,19 @@ class EmergencyIR:
                 return 0<=age<=self.o.get("activity_max_age_minutes",10)*60
             cooling_safe=cooling_safe and all(reported_off(entity)
                 for entity,roles in scope.primary_roles.items() if "cool" in roles)
+            # Explicit degraded-heating consent also permits an independently
+            # authorized fixed reserve. Unknown cooling is not evidence of OFF.
+            # A positive conflict still blocks any new reserve start.
+            restart=getattr(self.z,"restart",None)
+            if (not cooling_safe and self.resume_authorized and restart is not None
+                    and restart.heat_only_allowed and not scope.cooling_conflict()):
+                record=restart.pending
+                quiet_checkpoint=(record is not None and
+                    (record.get("cooling_reported_quiet") is True if record.get("heat_only") is True
+                     else all(isinstance(record["equipment"].get(e),dict)
+                              and record["equipment"][e].get("mode")=="off"
+                              for e in scope.cooling_roles)))
+                cooling_safe=bool(scope.heat_only and (scope.machine.armed or self.restored_session) or quiet_checkpoint)
         permitted_mode=(self.o.get("control_mode")=="emergency_only" or
             self.o.get("control_mode")=="standalone" and fixed)
         return bool(permitted_mode and backup_profile_ok
@@ -232,6 +245,23 @@ class EmergencyIR:
             self.status="emergency_conditions_unavailable"
             return
         if not self.permitted(monitor,require_cooling=not heater_managed):
+            restart=getattr(self.z,"restart",None)
+            scope=self.z.coordinator
+            current=self.hass.states.get(self.o.get("backup_heat_entity"))
+            transient=(restart is not None and restart.durable and scope is not None
+                and (current is None or current.state in ("unknown","unavailable")
+                    or monitor.temperature_c is None or not self.z.health.power_ready
+                    or scope.cooling_conflict()))
+            if (self.o.get("emergency_fixed_heater") and restart is not None
+                    and restart.durable and restart.enabled and self.resume_authorized
+                    and self.storage_ok and self.z.dispatch_permitted and transient
+                    and not scope.ownership_conflict() and not scope.failover.competing_writer()):
+                # Retain authority but do not dispatch or count an unobserved
+                # outage toward a later start. Recheck when evidence returns.
+                self.fixed_failover.unavailable_since=None
+                self.fixed_failover.reset_recovery()
+                self.status="emergency_conditions_unavailable"
+                return
             self.stop("emergency_conditions_unavailable")
             return
         if self.o.get("emergency_fixed_heater"):

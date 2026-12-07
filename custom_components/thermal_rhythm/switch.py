@@ -35,7 +35,13 @@ class HeatingControlSwitch(SwitchEntity):
             if not await emergency.persist():
                 emergency.resume_authorized=False
                 raise HomeAssistantError("Backup authorization could not be saved; control remains paused.")
-        if not self.controller.arm():
+        async with self.controller.lock:
+            armed=self.controller.arm()
+            if armed and not await self.controller.restart.checkpoint():
+                self.controller.disarm()
+                armed=False
+                self.controller.last_arm_failure="Primary restart authorization could not be saved."
+        if not armed:
             if fixed:
                 emergency.resume_authorized=False
                 await emergency.persist()
@@ -53,10 +59,11 @@ class HeatingControlSwitch(SwitchEntity):
         emergency.resume_authorized=False
         emergency.resume_requested=False
         self.controller.disarm()
-        if not await self.controller.restart.revoke():
-            raise HomeAssistantError("Control is disarmed but its restart checkpoint could not be revoked.")
-        if self.controller.options.get("emergency_fixed_heater") is True and not await emergency.persist():
-            raise HomeAssistantError("Backup was disarmed but its saved authorization could not be updated.")
+        async with self.controller.lock:
+            if not await self.controller.restart.revoke():
+                raise HomeAssistantError("Control is disarmed but its restart checkpoint could not be revoked.")
+            if self.controller.options.get("emergency_fixed_heater") is True and not await emergency.persist():
+                raise HomeAssistantError("Backup was disarmed but its saved authorization could not be updated.")
         self.async_write_ha_state()
 
     async def async_added_to_hass(self):

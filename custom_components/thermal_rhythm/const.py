@@ -49,6 +49,8 @@ DEFAULTS = {
     "window_setback_c": 0.0,
     "startup_delay_seconds": 0,
     "resume_after_restart": False,
+    "allow_heat_only_recovery": False,
+    "allow_reported_emergency_recovery": False,
     "additional_cooling_entities": [],
     "cool_comfort_c": 25.0,
     "cool_sleep_c": 23.0,

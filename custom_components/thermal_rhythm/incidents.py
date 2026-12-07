@@ -171,6 +171,18 @@ def describe_incident(reason):
         "protected_temperature_breached":"The measured room temperature is outside its protected range",
         "protected_temperature_approaching":"The room is approaching its protection limit while equipment or power needs attention",
         "equipment_failed":"Equipment reports a fault or has remained unavailable; verify the appliance",
+        "primary_restart_unresolved_command":"Primary heating remains disarmed because a prior command was not reconciled",
+        "primary_restart_unresolved_recovery":"Primary heating remains disarmed because an earlier restart reconciliation was interrupted",
+        "primary_restart_checkpoint_changed":"Primary heating remains disarmed because equipment or ownership changed",
+        "primary_restart_storage_unavailable":"Primary restart authorization storage is unavailable",
+        "primary_restart_waiting_for_fresh_evidence":"Primary heating is still waiting for fresh restart evidence",
+        "primary_restart_waiting_for_cooling_reconciliation":"Primary recovery is waiting for cooling reconciliation; check the cooling appliance",
+        "primary_restart_waiting_for_command_reconciliation":"Primary recovery is waiting for a fresh settled report of an interrupted native heating command",
+        "primary_heat_only_recovery":"Heating-only recovery is active; cooling is blocked until reliable evidence or explicitly authorized protective rearming restores the scope",
+        "reported_cooling_recovery":"Emergency recovery restored combined control using explicitly accepted reported AC state; physical cooling inactivity and delivery are not verified",
+        "heat_only_cooling_conflict":"Heating-only recovery stopped automatic commands because cooling activity conflicts with the recovered scope; check both appliances",
+        "reserve_not_ready":"Primary control is available but the stationary reserve is not ready",
+        "reserve_state_unknown":"Cooling is blocked because the stationary reserve state is unknown",
         "equipment_lockout":"Equipment reports a lockout; check its native fault information",
         "equipment_suspect":"An equipment issue is suspected but not confirmed",
         "insufficient_recovery":"The measured room is not warming or cooling as expected while demand is reported; check the equipment, windows and sensor. The cause is not confirmed.",
@@ -199,7 +211,7 @@ def assess(attrs,monitor,options):
     status=monitor.status
     if reason in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","heat_attempt_warm_air_suggested","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
         return "critical",reason,0
-    if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost"):
+    if reason in ("external_hvac_conflict","physical_activity_conflict","physical_shutdown_timeout","transfer_lost","heat_only_cooling_conflict"):
         return "critical",reason,0
     if options.get("frost_always_enabled") and monitor.temperature_c is not None and monitor.temperature_c<options["frost_temperature_c"]:
         return "critical","frost_room_temperature_low",0

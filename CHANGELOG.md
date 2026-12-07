@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.6 — Independent primary recovery
+
+- Persist explicitly armed primary recovery independently of an approved stationary reserve. Reconcile interrupted absolute native heating commands from fresh state, retry read-only recovery, and keep ambiguous commands disarmed.
+- Retain stationary reserve authorization through temporary input failures; prevent cooling when reserve shutdown is not confirmed. Restore a narrowed heating-only scope automatically when reliable evidence and ordinary safety gates permit.
+- Add a separate, disabled-by-default reported-state emergency rearm option for an approved assumed cooler after both heating sources report OFF, with normal changeover and explicit installation consent.
+- Support independent seasonal comfort targets and show the ordinary heating-start threshold. Preserve native protected standby and existing ownership and safety gates.
+
+Controlled-testing candidate. Simulated tests do not establish physical heating, outage or hot-water behaviour. Verify the installation and explicitly arm the zone before relying on recovery.
+
 ## 1.2.5 — Maintenance continuity and guided recovery
 
 - Show remaining initial presence qualification separately from missing inputs without shortening configured delays or assuming presence.

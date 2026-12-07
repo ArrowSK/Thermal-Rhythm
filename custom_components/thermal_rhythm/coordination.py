@@ -82,14 +82,22 @@ def configured_season_roles(season,indoor,lower,upper,*,heat_enabled,cool_enable
     return heat,cool
 
 def narrow_transition_roles(indoor,heat,cool,previous,*,lower,upper,protection):
-    """Select at most one role in a narrow but non-overlapping comfort band."""
+    """Select at most one role when the transition comfort band is too narrow."""
     indoor,heat,cool=map(finite_number,(indoor,heat,cool))
-    if indoor is None or heat is None or cool is None or heat>=cool:
+    if indoor is None or heat is None or cool is None:
         return False,False
     if protection and lower is not None and indoor<lower:
         return True,False
     if protection and upper is not None and indoor>upper:
         return False,True
+    if heat>=cool:
+        # An overlap has contradictory ordinary demands. Keep an existing
+        # demand in the overlap, or remain idle until one direction is clear.
+        if indoor<cool:
+            return True,False
+        if indoor>heat:
+            return False,True
+        return (previous=="heat",previous=="cool")
     if indoor<heat:
         return True,False
     if indoor>cool:
