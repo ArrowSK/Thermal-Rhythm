@@ -136,8 +136,12 @@ class RestartRestore:
         result={}
         for entity,allowed in roles.items():
             state=z.hass.states.get(entity)
+            # An assumed IR mode does not establish physical shutdown after
+            # an outage. Only independent, fresh inactive evidence can do so.
             assumed_allowed=(self.durable and allowed==frozenset(("cool",))
-                and z.options.get("fixed_backup_reported_activity") and state is not None and state.state=="off")
+                and state is not None and state.state=="off"
+                and bool(z.options.get("cool_activity_entity"))
+                and z.health.value("cool_activity_entity",monotonic()) is False)
             if (state is None or state.state not in ("off",*allowed)
                     or state.attributes.get("assumed_state") is True and not assumed_allowed
                     or state.attributes.get("restored") is True):

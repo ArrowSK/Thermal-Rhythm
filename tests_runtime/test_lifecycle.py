@@ -5,6 +5,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.const import Platform
 from homeassistant.components.climate import ClimateEntityFeature
 
@@ -232,7 +233,8 @@ async def test_durable_primary_restart_revalidates_independently(hass:HomeAssist
         assert e.runtime_data.active_guard.armed
     await hass.config_entries.async_unload(e.entry_id)
 
-async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(hass:HomeAssistant):
+@pytest.mark.parametrize("independent_feedback",[False,True])
+async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(hass:HomeAssistant,independent_feedback):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
     attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
@@ -243,15 +245,26 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     hass.states.async_set("climate.ac","off",cooler)
     hass.states.async_set("climate.backup","off",{**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1})
     hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    if independent_feedback:
+        hass.states.async_set("binary_sensor.cool_activity","off")
     e=entry(hass,mode="standalone")
     hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
         "additional_cooling_entities":["climate.ac"],"backup_heat_entity":"climate.backup",
         "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
         "fixed_backup_reported_activity":True,"resume_after_restart":True,"failover_policy":"automatic",
+        "cool_activity_entity":"binary_sensor.cool_activity" if independent_feedback else None,
         "pet_guard":True,"room_temperature_entity":"sensor.room","space_heating_off_safe":True,
         "season_strategy":"heating"})
     await setup_zone(hass,e)
     switch=entity(hass,e,"switch","heating_control")
+    if not independent_feedback:
+        # Manual control remains available with its existing reported-state
+        # opt-in; enabling durable recovery must not accept assumed shutdown.
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+        assert not e.runtime_data.active_guard.armed
+        await hass.config_entries.async_unload(e.entry_id)
+        return
     await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
     await hass.async_block_till_done()
     assert e.runtime_data.active_guard.armed

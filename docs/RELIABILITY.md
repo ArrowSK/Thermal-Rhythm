@@ -31,6 +31,8 @@ For an explicitly armed, supported stationary-reserve standalone zone with resta
 
 For durable recovery, changes to the enabled or running state of indexed equipment consumers invalidate the saved ownership evidence. An interrupted restart reconciliation also requires manual review; it is not replayed on a subsequent restart.
 
+For a combined zone with an assumed-state cooler, durable authorization requires a fresh independent report that cooling is inactive. The separate reported-state opt-in for normal fixed-reserve coordination does not prove that the cooler is physically off after an outage.
+
 ### Stationary backup recovery
 
 Do not drop backup heat merely because a boiler becomes available or reports heating while the room remains cold. The fixed-heater adapter now requires a safe room threshold, sustained qualifying recovery evidence and a newer measurement from the same source, and rechecks the same conditions after recording shutdown intent. The room can be warmed by the backup itself; neither the report nor the temperature establishes that the boiler is delivering heat. Existing hardware limits, combined-load authorization, ownership and no-retry behavior remain.
