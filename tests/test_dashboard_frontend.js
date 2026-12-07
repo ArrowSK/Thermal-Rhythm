@@ -401,3 +401,5 @@ test("recovery notice distinguishes presence qualification and opens native zone
  all(view.shadowRoot).find(x=>x.textContent==="Open zone control").onclick();
  assert.equal(view.lastEvent.detail.entityId,"switch.renamed");assert.equal(calls.length,0);
 });
+
+test("resource upgrade retains compatibility with the 1.2.2 resource",async()=>{const panel=new (components.get("thermal-rhythm-panel"))();const calls=[];panel._hass={callWS:async m=>{calls.push(m);if(m.type==="lovelace/resources")return [{id:"existing",url:"/thermal_rhythm/frontend-v122.js",type:"module"}];if(m.type==="lovelace/resources/update")return {};throw Error(m.type)}};await panel.ensureResource("/thermal_rhythm/frontend-v125.js");assert.equal(calls[1].type,"lovelace/resources/update");assert.equal(calls[1].resource_id,"existing");assert.equal(calls[1].url,"/thermal_rhythm/frontend-v125.js")});

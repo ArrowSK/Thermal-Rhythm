@@ -39,6 +39,8 @@ class HeatingControlSwitch(SwitchEntity):
             if fixed:
                 emergency.resume_authorized=False
                 await emergency.persist()
+            self.async_write_ha_state()
+            self.controller.request()
             if self.controller.last_arm_failure:
                 raise HomeAssistantError(self.controller.last_arm_failure)
             if self.controller.options["control_mode"]=="emergency_only":
