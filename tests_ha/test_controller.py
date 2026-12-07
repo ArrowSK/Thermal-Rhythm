@@ -662,6 +662,28 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call.assert_awaited_once()
         self.assertTrue(c.restart.journal_pending)
 
+    async def test_cooling_rechecks_reserve_after_journal_save(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True,resume_after_restart=True)
+        states["sensor.room"]=self.room("22")
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        for key in ("climate.test","climate.ac","climate.panel"):
+            states[key].last_reported=datetime.now(timezone.utc)
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        async def save(record):
+            states["climate.panel"]=SimpleNamespace(state="unavailable",attributes={})
+        c.restart.store=SimpleNamespace(async_save=save)
+        with patch("custom_components.thermal_rhythm.restart.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+            await c.coordinator._call("climate","set_temperature",
+                {"entity_id":"climate.ac","hvac_mode":"cool","temperature":25})
+        self.assertEqual(c.coordinator.machine.status,"reserve_state_unknown")
+        call.assert_not_awaited()
+
     async def test_durable_restart_records_consumer_enablement(self):
         c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
             emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,

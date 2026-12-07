@@ -632,7 +632,7 @@ class ZoneController:
     async def _evaluate(self):
         if self.restart.stopping:
             return
-        self.restart.try_restore()
+        await self.restart.try_restore()
         emergency_was_armed=self.emergency.armed
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
@@ -805,7 +805,7 @@ class ZoneController:
                 independent_fault=(self.restart.durable and self.restart.enabled
                     and self.active_guard.status in ("primary_fault","fault_during_pending_command",
                         "power_interrupted_command","health_evidence_unknown","restart_storage_unavailable",
-                        "waiting_for_room_evidence")
+                        "waiting_for_room_evidence","ack_timeout","command_failed")
                     and not self.coordinator.ownership_conflict())
                 if (self.emergency.armed and self.emergency.resume_authorized
                         and self.dispatch_permitted
@@ -864,7 +864,14 @@ class ZoneController:
         self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
         if (self.restart.durable and not self.restart.stopping and not self.active_guard.armed
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
-            await self.restart.revoke()
+            transient_fault=(self.active_guard.status in ("primary_fault","fault_during_pending_command",
+                "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed")
+                or self.active_guard.status=="scope_suspended" and self.monitor.temperature_c is None
+                    and base_plan.permits_write)
+            if not (transient_fault and self.dispatch_permitted
+                    and not self.coordinator.ownership_conflict()
+                    and await self.restart.defer_after_fault()):
+                await self.restart.revoke()
         await self.manual.save()
         for listener in tuple(self.listeners):
             try:

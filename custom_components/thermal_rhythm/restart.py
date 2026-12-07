@@ -66,6 +66,49 @@ class RestartRestore:
             and scope.heating_roles and scope.cooling_roles
             and len(scope.heating_roles)+len(scope.cooling_roles)==len(scope.primary_roles))
 
+    def _valid_record(self,value):
+        return (isinstance(value,dict) and value.get("authorized") is True
+                and value.get("configuration")==configuration_fingerprint(self.z.options)
+                and finite_number(value.get("at")) is not None
+                and value["at"]<=dt_util.utcnow().timestamp()
+                and isinstance(value.get("equipment"),dict) and bool(value["equipment"])
+                and isinstance(value.get("dependencies"),list)
+                and type(value.get("command_pending")) is bool)
+
+    async def _prepare_durable_recovery(self,value,*,after_fault=False):
+        if not self._valid_record(value):
+            if value:
+                await self._reject("checkpoint_rejected")
+            return False
+        if value["command_pending"] and not self._valid_intent(value):
+            self.status="unresolved_command"
+            return True
+        if value.get("recovery_pending") is True and value.get("recovery_readonly") is not True:
+            self.status="unresolved_recovery"
+            return True
+        # A read-only recovery can be attempted again; all dispatches first
+        # replace this marker with a write-ahead command record.
+        value={**value,"recovery_pending":True,"recovery_readonly":True}
+        if after_fault:
+            value["evidence_not_before"]=dt_util.utcnow().timestamp()
+        await self.store.async_save(value)
+        self.pending=value
+        self.journal_pending=True
+        self.status="waiting_for_fresh_evidence"
+        return True
+
+    async def defer_after_fault(self):
+        """Retain a settled authorization through a recoverable live fault."""
+        if not (self.enabled and self.durable and self.supported and self.store):
+            return False
+        try:
+            return await self._prepare_durable_recovery(await self.store.async_load(),after_fault=True)
+        except Exception:
+            self.pending=None
+            self.status="storage_unavailable"
+            _LOGGER.exception("Thermal Rhythm fault recovery journal unavailable")
+            return True
+
     async def load(self,first_setup):
         if not self.enabled:
             return
@@ -80,24 +123,7 @@ class RestartRestore:
                 if not first_setup:
                     await self.store.async_save({})
                     return
-                if (first_setup and isinstance(value,dict) and value.get("authorized") is True
-                        and value.get("configuration")==configuration_fingerprint(self.z.options)
-                        and finite_number(value.get("at")) is not None
-                        and value["at"]<=dt_util.utcnow().timestamp()
-                        and isinstance(value.get("equipment"),dict) and value["equipment"]
-                        and isinstance(value.get("dependencies"),list)):
-                    if value.get("command_pending") is True and not self._valid_intent(value):
-                        self.status="unresolved_command"
-                    elif value.get("recovery_pending") is True and value.get("recovery_readonly") is not True:
-                        # Legacy markers may cover commands that were not journaled.
-                        self.status="unresolved_recovery"
-                    elif value.get("command_pending") in (True,False):
-                        # Read-only reconciliation can be retried after another
-                        # crash. Every later actuator dispatch saves its own intent.
-                        await self.store.async_save({**value,"recovery_pending":True,"recovery_readonly":True})
-                        self.pending=value
-                        self.journal_pending=True
-                        self.status="waiting_for_fresh_evidence"
+                await self._prepare_durable_recovery(value)
                 return
             if value is not None:
                 # Consume the checkpoint BEFORE considering any command.
@@ -141,6 +167,12 @@ class RestartRestore:
                 _LOGGER.exception("Thermal Rhythm restart checkpoint could not be revoked")
                 return False
         return True
+
+    async def _reject(self,status):
+        # A rejected journal must not regain authorization on a later reboot
+        # merely because external equipment or dependencies revert.
+        if await self.revoke():
+            self.status=status
 
     def _snapshot(self,after=None,*,baseline=False,heat_only=False):
         z=self.z
@@ -268,7 +300,7 @@ class RestartRestore:
                 self.status="storage_unavailable"
                 _LOGGER.exception("Thermal Rhythm restart checkpoint could not be saved")
 
-    def try_restore(self):
+    async def try_restore(self):
         z=self.z
         record=self.pending
         if record is None:
@@ -276,7 +308,7 @@ class RestartRestore:
         if (not self.enabled or not self.supported or not z.master_enabled or not z.configuration_current
                 or z.active_guard.armed
                 or not self.durable and not 0<=dt_util.utcnow().timestamp()-record["at"]<=MAX_AGE_SECONDS):
-            self.cancel()
+            await self._reject("checkpoint_rejected")
             return
         if not z.dispatch_permitted:
             return
@@ -284,24 +316,24 @@ class RestartRestore:
             return
         scope=z.coordinator
         heat_only=record.get("heat_only") is True
-        evidence=None if heat_only else self._snapshot(after=record["at"])
+        after=max(record["at"],finite_number(record.get("evidence_not_before")) or record["at"])
+        evidence=None if heat_only else self._snapshot(after=after)
         saved=record["equipment"]
         if heat_only or evidence is None and self.heat_only_allowed:
             if not self.heat_only_allowed:
-                self.cancel()
-                self.status="checkpoint_rejected"
+                await self._reject("checkpoint_rejected")
                 return
             # A full checkpoint may narrow to primary heat only. Never infer
             # physical cooling shutdown or silently expand a narrowed record.
             quiet=(record.get("cooling_reported_quiet") is True if heat_only else
                    all(isinstance(saved.get(e),dict) and saved[e].get("mode")=="off"
                        for e in scope.cooling_roles))
-            if scope.cooling_conflict() or not (quiet or scope.independent_cooling_off(record["at"])):
+            if scope.cooling_conflict() or not (quiet or scope.independent_cooling_off(after)):
                 self.status="waiting_for_cooling_reconciliation"
                 return
             heat_only=True
             saved={e:v for e,v in saved.items() if e in scope.heating_roles}
-            evidence=self._snapshot(after=record["at"],heat_only=True)
+            evidence=self._snapshot(after=after,heat_only=True)
         self.status="waiting_for_fresh_evidence"
         if evidence is None:
             return
@@ -309,8 +341,7 @@ class RestartRestore:
         if dependencies is None:
             return
         if dependencies!=record["dependencies"]:
-            self.cancel()
-            self.status="checkpoint_changed"
+            await self._reject("checkpoint_changed")
             return
         if record.get("command_pending") is True:
             if not self._valid_intent(record):
@@ -326,22 +357,22 @@ class RestartRestore:
             elif evidence==saved:
                 # A non-applied command may still be in flight. Require a new
                 # report after the normal acknowledgement timeout has elapsed.
-                settled=record["at"]+COMMAND_SETTLE_SECONDS
+                settled=max(after,record["at"]+COMMAND_SETTLE_SECONDS)
                 if self._snapshot(after=settled,heat_only=heat_only)!=saved:
                     self.status="waiting_for_command_reconciliation"
                     return
             else:
-                self.cancel()
-                self.status="checkpoint_changed"
+                await self._reject("checkpoint_changed")
                 return
         elif evidence!=saved:
-            self.cancel()
-            self.status="checkpoint_changed"
+            await self._reject("checkpoint_changed")
             return
         if self.durable:
             z._refresh_monitor()
         room=z.hass.states.get(z.monitor_source) if z.monitor_source else None
-        if self.durable and (room is None or room.attributes.get("restored") is True):
+        if self.durable and (room is None or room.attributes.get("restored") is True
+                or record.get("evidence_not_before") is not None
+                and (z.monitor_report is None or z.monitor_report<after)):
             return
         if not z._monitor_allows_write(z._monitor()):
             return

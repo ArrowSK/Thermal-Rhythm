@@ -644,6 +644,7 @@ class CoordinatedScope:
         if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
             self.machine.stop("master_paused" if not self.zone.master_enabled else "configuration_changed" if not self.zone.configuration_current else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
+        before=self.states()
         if not await self.zone.restart.checkpoint(command_pending=True,command=(domain,service,data)):
             self.machine.stop("restart_storage_unavailable")
             return
@@ -652,6 +653,24 @@ class CoordinatedScope:
             return
         if not self._heat_only_dispatch_safe(domain,service,data):
             self.machine.stop("heat_only_cooling_conflict")
+            return
+        current=self.states()
+        if (not self.machine._valid(current,self.roles) or set(current)!=set(before)
+                or any(not self.machine._same_state(state,before[entity]) for entity,state in current.items())):
+            self.machine.stop("external_change")
+            return
+        if self.failover.selected and not self.failover.backup_safe(monotonic()):
+            self.machine.stop("backup_safety_evidence_lost")
+            return
+        # Reserve evidence may have changed while awaiting durable storage.
+        cooling_command=(domain=="climate" and "cool" in self.roles.get(data.get("entity_id"),())
+                and data.get("hvac_mode")!="off"
+                or domain=="script" and self.o.get("profile_device") in self.cooling_roles)
+        reserve=self.zone.emergency.fixed_failover
+        if (self.failover.fixed_heater_parallel and cooling_command
+                and (not self.fixed_reserve_off_fresh() or reserve.owned
+                    or reserve.start_pending or reserve.stop_pending)):
+            self.machine.stop("reserve_state_unknown")
             return
         try:
             async with asyncio.timeout(30):

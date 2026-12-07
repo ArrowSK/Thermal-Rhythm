@@ -282,7 +282,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -386,6 +386,19 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
             hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
             await hass.async_block_till_done()
             assert z.active_guard.armed and z.emergency.armed
+        if outcome=="live_native_interruption":
+            assert await z.restart.checkpoint(command_pending=True,
+                command=("climate","set_hvac_mode",{"entity_id":"climate.test","hvac_mode":"off"}))
+            z.coordinator.machine.stop("power_interrupted_command")
+            z.request()
+            await hass.async_block_till_done()
+            assert z.restart.pending is not None and not z.active_guard.armed
+            assert z.emergency.armed and z.emergency.resume_authorized
+            hass.states.async_set("climate.test","off",attrs)
+            hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+            z.request()
+            await hass.async_block_till_done()
+            assert z.active_guard.armed and z.coordinator.heat_only and z.emergency.armed
         if outcome=="reserve_reconnect":
             hass.states.async_set("climate.backup","unavailable",{})
             await hass.async_block_till_done()

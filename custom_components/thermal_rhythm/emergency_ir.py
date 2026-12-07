@@ -248,9 +248,10 @@ class EmergencyIR:
             restart=getattr(self.z,"restart",None)
             scope=self.z.coordinator
             current=self.hass.states.get(self.o.get("backup_heat_entity"))
-            transient=(current is None or current.state in ("unknown","unavailable")
-                or monitor.temperature_c is None or not self.z.health.power_ready
-                or scope.cooling_conflict())
+            transient=(restart is not None and restart.durable and scope is not None
+                and (current is None or current.state in ("unknown","unavailable")
+                    or monitor.temperature_c is None or not self.z.health.power_ready
+                    or scope.cooling_conflict()))
             if (self.o.get("emergency_fixed_heater") and restart is not None
                     and restart.durable and restart.enabled and self.resume_authorized
                     and self.storage_ok and self.z.dispatch_permitted and transient
