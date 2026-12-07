@@ -543,13 +543,17 @@ class ZoneController:
                 return self.arm_refused("The zone is not in ready standalone control or an evaluation is in progress.")
             if not restoring and not self.coordinator.machine.armed:
                 self.coordinator.heat_only=False
+                self.coordinator.heat_only_since=None
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
                 cooling_off=all(self._state(entity)=="off" for entity,roles in self.coordinator.primary_roles.items() if "cool" in roles)
-                if not restoring or (not self.coordinator.heat_only and not cooling_off):
+                if (not restoring and not self.restart.heat_only_allowed
+                        or not self.coordinator.heat_only and not cooling_off):
                     self.coordinator.machine.stop("backup_not_armed")
                     self.arm_refused("The stationary reserve could not be armed: "+self.emergency.status.replace("_"," ")+".")
                     result=False
+                elif self.emergency.resume_authorized:
+                    self.emergency.resume_requested=True
             if result:
                 self.manual.reconcile_arm(state)
             self.request()
@@ -798,10 +802,16 @@ class ZoneController:
             if not self.coordinator.machine.armed and not self.emergency.restored_session:
                 managed=(self.emergency.fixed_failover.owned or self.emergency.fixed_failover.start_pending
                          or self.emergency.fixed_failover.stop_pending)
-                if (managed and self.emergency.armed and self.emergency.resume_authorized
-                        and self.dispatch_permitted and self.monitor.temperature_c is None):
-                    # A temporary missing room sensor suspends primary control;
-                    # retain the explicitly authorized backup session for reconciliation.
+                independent_fault=(self.restart.durable and self.restart.enabled
+                    and self.active_guard.status in ("primary_fault","fault_during_pending_command",
+                        "power_interrupted_command","health_evidence_unknown","restart_storage_unavailable",
+                        "waiting_for_room_evidence")
+                    and not self.coordinator.ownership_conflict())
+                if (self.emergency.armed and self.emergency.resume_authorized
+                        and self.dispatch_permitted
+                        and (independent_fault or managed and self.monitor.temperature_c is None)):
+                    # A primary fault or missing room evidence is not a
+                    # revocation of separately authorized reserve control.
                     self.emergency.restored_session=True
                 else:
                     self.emergency.stop("primary_control_disarmed")
@@ -823,7 +833,7 @@ class ZoneController:
         elif severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","checkpoint_changed","storage_unavailable"):
             severity,reason="critical","primary_restart_"+self.restart.status
         elif (severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed
-                and self.restart.status in ("waiting_for_fresh_evidence","waiting_for_cooling_reconciliation") and monotonic()-self.loaded_at>=1800):
+                and self.restart.status in ("waiting_for_fresh_evidence","waiting_for_cooling_reconciliation","waiting_for_command_reconciliation") and monotonic()-self.loaded_at>=1800):
             severity,reason="critical","primary_restart_"+self.restart.status
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
             severity,reason="warning","primary_heat_only_recovery"

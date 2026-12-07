@@ -2,8 +2,8 @@
 
 ## 1.2.6 — Independent primary recovery
 
-- Persist explicitly armed primary recovery independently of an approved stationary reserve. Uncertain commands and interrupted recovery remain disarmed for reconciliation.
-- Retain stationary reserve authorization, prevent cooling when reserve shutdown is not confirmed, and distinguish primary and reserve readiness.
+- Persist explicitly armed primary recovery independently of an approved stationary reserve. Reconcile interrupted absolute native heating commands from fresh state, retry read-only recovery, and keep ambiguous commands disarmed.
+- Retain stationary reserve authorization through temporary input failures; prevent cooling when reserve shutdown is not confirmed. Restore a narrowed heating-only scope automatically when reliable evidence and ordinary safety gates permit.
 - Support independent seasonal comfort targets and show the ordinary heating-start threshold. Preserve native protected standby and existing ownership and safety gates.
 
 Controlled-testing candidate. Simulated tests do not establish physical heating, outage or hot-water behaviour. Verify the installation and explicitly arm the zone before relying on recovery.

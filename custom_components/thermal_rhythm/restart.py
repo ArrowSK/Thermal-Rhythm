@@ -1,7 +1,7 @@
 """Opt-in restart authorization with separate stationary-reserve recovery.
 
-No actuator calls. Reloads, changed configuration, missing evidence and
-unresolved commands never authorize writes.
+No actuator calls. Native absolute heating commands can be reconciled from
+fresh reported state; ambiguous commands never authorize writes or replay.
 """
 import hashlib
 import json
@@ -18,6 +18,7 @@ from .heating import same
 
 _LOGGER=logging.getLogger(__name__)
 MAX_AGE_SECONDS=1800
+COMMAND_SETTLE_SECONDS=90
 
 
 def configuration_fingerprint(options):
@@ -85,14 +86,15 @@ class RestartRestore:
                         and value["at"]<=dt_util.utcnow().timestamp()
                         and isinstance(value.get("equipment"),dict) and value["equipment"]
                         and isinstance(value.get("dependencies"),list)):
-                    if value.get("command_pending") is True:
+                    if value.get("command_pending") is True and not self._valid_intent(value):
                         self.status="unresolved_command"
-                    elif value.get("recovery_pending") is True:
+                    elif value.get("recovery_pending") is True and value.get("recovery_readonly") is not True:
+                        # Legacy markers may cover commands that were not journaled.
                         self.status="unresolved_recovery"
-                    elif value.get("command_pending") is False:
-                        # Do not let a second crash replay a recovery whose
-                        # equipment/ownership reconciliation has not finished.
-                        await self.store.async_save({**value,"recovery_pending":True})
+                    elif value.get("command_pending") in (True,False):
+                        # Read-only reconciliation can be retried after another
+                        # crash. Every later actuator dispatch saves its own intent.
+                        await self.store.async_save({**value,"recovery_pending":True,"recovery_readonly":True})
                         self.pending=value
                         self.journal_pending=True
                         self.status="waiting_for_fresh_evidence"
@@ -175,6 +177,37 @@ class RestartRestore:
                     return None
             result[entity]={"mode":state.state,"target":target}
         return result
+
+    def _valid_intent(self,record):
+        """Recognize only absolute native heating commands on saved equipment."""
+        intent=record.get("command_intent")
+        scope=self.z.coordinator
+        if not isinstance(intent,dict) or not scope:
+            return False
+        entity=intent.get("entity")
+        expected=intent.get("expected")
+        return (isinstance(entity,str) and entity in scope.heating_roles
+            and entity in record["equipment"] and isinstance(expected,dict)
+            and set(expected)=={"mode","target"}
+            and (expected["mode"]=="off" and expected["target"] is None
+                 or expected["mode"]=="heat" and finite_number(expected["target"]) is not None))
+
+    def _command_intent(self,command,evidence):
+        if not command or not self.z.coordinator:
+            return None
+        domain,service,data=command
+        entity=data.get("entity_id")
+        if (domain!="climate" or not isinstance(entity,str)
+                or entity not in self.z.coordinator.heating_roles or entity not in evidence):
+            return None
+        if service=="set_hvac_mode" and data.get("hvac_mode")=="off":
+            expected={"mode":"off","target":None}
+        elif (service=="set_temperature" and data.get("hvac_mode",evidence[entity]["mode"])=="heat"
+                and finite_number(data.get("temperature")) is not None):
+            expected={"mode":"heat","target":finite_number(data["temperature"])}
+        else:
+            return None
+        return {"entity":entity,"expected":expected}
 
     def _dependencies(self):
         audit=live_dependencies(self.z.hass,_claims(self.z.options))
@@ -275,7 +308,33 @@ class RestartRestore:
         dependencies=self._dependencies()
         if dependencies is None:
             return
-        if evidence!=saved or dependencies!=record["dependencies"]:
+        if dependencies!=record["dependencies"]:
+            self.cancel()
+            self.status="checkpoint_changed"
+            return
+        if record.get("command_pending") is True:
+            if not self._valid_intent(record):
+                self.cancel()
+                self.status="unresolved_command"
+                return
+            intent=record["command_intent"]
+            expected={**saved,intent["entity"]:intent["expected"]}
+            if evidence==expected:
+                # The native equipment reports the journaled result. Adopt the
+                # observed baseline, never resend the interrupted command.
+                pass
+            elif evidence==saved:
+                # A non-applied command may still be in flight. Require a new
+                # report after the normal acknowledgement timeout has elapsed.
+                settled=record["at"]+COMMAND_SETTLE_SECONDS
+                if self._snapshot(after=settled,heat_only=heat_only)!=saved:
+                    self.status="waiting_for_command_reconciliation"
+                    return
+            else:
+                self.cancel()
+                self.status="checkpoint_changed"
+                return
+        elif evidence!=saved:
             self.cancel()
             self.status="checkpoint_changed"
             return
@@ -288,17 +347,17 @@ class RestartRestore:
             return
         if scope is not None:
             scope.heat_only=heat_only
+            scope.heat_only_since=dt_util.utcnow().timestamp() if heat_only else None
         if z.arm(restoring=True):
             self.pending=None
             self.status="restored_heat_only" if heat_only else "restored"
         elif scope is not None:
             scope.heat_only=False
+            scope.heat_only_since=None
 
-    async def checkpoint(self, *, command_pending=False):
+    async def checkpoint(self, *, command_pending=False,command=None):
         """Durable permission with write-ahead marking of uncertain commands."""
         if not (self.enabled and self.supported and self.durable):
-            return True
-        if command_pending and self.journal_pending:
             return True
         if self.store is None:
             self.status="storage_unavailable"
@@ -322,6 +381,10 @@ class RestartRestore:
                 if not self.heat_only_allowed:
                     return False
                 record.update(heat_only=True,cooling_reported_quiet=scope.cooling_reported_quiet(baseline=not command_pending))
+            if command_pending:
+                intent=self._command_intent(command,evidence)
+                if intent is not None:
+                    record["command_intent"]=intent
             await self.store.async_save(record)
             self.journal_pending=command_pending
             self.status="command_pending" if command_pending else "checkpoint_saved"

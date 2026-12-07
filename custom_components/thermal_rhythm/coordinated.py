@@ -76,8 +76,9 @@ class CoordinatedScope:
         self.profile_status="not_applied"
         self.shared_rooms={}
         self.heat_start_threshold_c=None
-        # A recovered heating-only session never acquires cooling authority.
+        # A recovered scope cannot issue cooling commands until revalidated.
         self.heat_only=False
+        self.heat_only_since=None
 
     @property
     def roles(self):
@@ -151,6 +152,7 @@ class CoordinatedScope:
         if self.zone.restart._snapshot(baseline=True,heat_only=True) is None:
             return
         self.heat_only=True
+        self.heat_only_since=dt_util.utcnow().timestamp()
         m.baseline={entity:state for entity,state in m.baseline.items()
                     if entity in self.heating_roles}
         m.quiet_since=None
@@ -158,6 +160,49 @@ class CoordinatedScope:
             m.stop("restart_storage_unavailable")
         else:
             m.status="heat_only_cooling_unavailable"
+
+    async def restore_full_scope(self,plan,monitor,now):
+        """Automatically restore the original scope on fresh reliable evidence."""
+        m=self.machine
+        restart=self.zone.restart
+        if (not self.heat_only or not m.armed or m.pending or m.stopping_role
+                or self.profile_pending or self.failover.selected or self.failover.waiting_fault
+                or not restart.heat_only_allowed or restart.journal_pending
+                or not self.zone.dispatch_permitted or not self.zone.health.power_ready
+                or not plan.permits_write or monitor.temperature_c is None
+                or self.ownership_conflict() or self.cooling_conflict()
+                or not self.fixed_reserve_off_fresh()
+                or not self._reported_off(self.cooling_roles)
+                or not self.capable(self.primary_roles)):
+            return
+        if restart._snapshot(baseline=True,heat_only=True) is None:
+            return
+        if restart._snapshot(after=self.heat_only_since) is None:
+            return
+        if any(v.state=="failed" or v.reason in ("fault_evidence_unknown","activity_evidence_unknown")
+                for k,v in self.zone.health.status.items() if k.startswith("primary_")):
+            return
+        old_baseline=m.baseline
+        self.heat_only=False
+        states=self.states()
+        proof=self.proof(now)
+        active={s.mode for s in states.values() if s.mode!="off"}
+        if (not self.eligible() or not m._valid(states,self.roles)
+                or len(active)>1 or set(proof)!=set().union(*self.roles.values())
+                or any(v[0] for role,v in proof.items() if role not in active)
+                or not self.calculate(plan,monitor)[3]):
+            self.heat_only=True
+            return
+        m.baseline=dict(states)
+        m.quiet_since=None
+        if not await restart.checkpoint():
+            # No new commands are allowed after failed authorization storage.
+            self.heat_only=True
+            m.baseline=old_baseline
+            m.stop("restart_storage_unavailable")
+            return
+        self.heat_only_since=None
+        m.status="full_scope_restored"
 
     def _heat_only_dispatch_safe(self,domain,service,data):
         if not self.heat_only:
@@ -599,7 +644,7 @@ class CoordinatedScope:
         if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
             self.machine.stop("master_paused" if not self.zone.master_enabled else "configuration_changed" if not self.zone.configuration_current else "equipment_ownership_conflict" if self.ownership_conflict() else "disarmed")
             return
-        if not await self.zone.restart.checkpoint(command_pending=True):
+        if not await self.zone.restart.checkpoint(command_pending=True,command=(domain,service,data)):
             self.machine.stop("restart_storage_unavailable")
             return
         if not self.zone.dispatch_permitted or not self.machine.armed or self.ownership_conflict():
@@ -723,6 +768,7 @@ class CoordinatedScope:
                 self.o["backup_heat_target_c"],self.o["failed_start_minutes"]*60,
                 source=self.zone.monitor_source)=="temperature_unserved")
         await self.narrow_unavailable_cooling()
+        await self.restore_full_scope(plan,monitor,now)
         suspended=False
         primary_roles={"heat"} if self.heat_only else set().union(*self.primary_roles.values())
         if self.heat_only and self.machine.armed and self.cooling_conflict():
@@ -802,7 +848,16 @@ class CoordinatedScope:
             suspended=True
         else:
             fail.phase="normal"
-        if self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict() or self.o["control_mode"]!=MODE_STANDALONE):
+        if (self.machine.armed and monitor.temperature_c is None and plan.permits_write
+                and self.zone.restart.durable and self.zone.restart.enabled
+                and not self.machine.pending and not self.profile_pending
+                and self.zone.dispatch_permitted and not self.ownership_conflict()):
+            # A settled authorized session can wait for a usable room sensor
+            # while the native thermostat retains its last protected setpoint.
+            self.machine.status="waiting_for_room_evidence"
+            self.machine.quiet_since=None
+            suspended=True
+        elif self.machine.armed and (not plan.permits_write or monitor.temperature_c is None or self.ownership_conflict() or self.o["control_mode"]!=MODE_STANDALONE):
             self.machine.stop("scope_suspended")
             suspended=True
         if fail.selected and self.zone.manual.hold.role:
@@ -811,9 +866,13 @@ class CoordinatedScope:
             self._accept_manual(plan,monitor,now)
         advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor)
         if fail.fixed_heater_parallel and advice.mode=="cool" and not self.fixed_reserve_off_fresh():
-            suspended=True
-            if self.machine.armed:
-                self.machine.stop("reserve_state_unknown")
+            # A settled durable session may safely request idle while waiting
+            # for the reserve; never start cooling on unknown reserve state.
+            if not (self.zone.restart.durable and self.zone.restart.enabled
+                    and self.machine.armed and not self.machine.pending and not self.profile_pending):
+                suspended=True
+                if self.machine.armed:
+                    self.machine.stop("reserve_state_unknown")
             from .environment import HVACAdvice
             advice=HVACAdvice("idle","reserve_state_unknown")
         if (fail.fixed_heater_parallel and self.zone.emergency.armed
