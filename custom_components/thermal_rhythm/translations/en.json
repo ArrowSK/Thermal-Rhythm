@@ -307,7 +307,7 @@
           "fixed_backup_reported_activity": "Use reported equipment states without independent activity sensors",
           "frost_always_enabled": "Always protect against a cold room (frost)",
           "pet_guard_cross_season": "Ignore seasonal restrictions for Pet Guard",
-          "resume_after_restart": "Resume previously armed climate after a clean HA restart"
+          "resume_after_restart": "Resume previously armed climate after an HA restart"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -527,7 +527,7 @@
           "fixed_backup_reported_activity": "Allow fixed-backup coordination using fresh Home Assistant climate states when activity sensors are not configured. IR states can be assumed and do not confirm physical equipment operation or shutdown.",
           "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
           "pet_guard_cross_season": "Unchecked: respect the selected or automatic season and still alert on a breach. Checked: a coordinated zone may request the protected boundary even in the opposite season or without outdoor comfort data. It does not override explicit suspension, equipment limitations or safety interlocks. Separately authorized emergency backup and frost protection have their own rules.",
-          "resume_after_restart": "Off by default. Supported standalone zones without backup or auxiliary equipment may resume after a clean shutdown only if configuration, fresh equipment evidence and reviewed dependencies match. Reloads and unclean shutdowns do not resume. The fixed-heater backup has separate recovery rules."
+          "resume_after_restart": "Off by default. Supported stationary-reserve zones can resume after clean or unexpected restarts when fresh evidence and safety checks permit. An unresolved command or interrupted recovery requires manual reconciliation. Other supported standalone zones resume only after a clean restart. Configuration reloads remain disarmed."
         }
       },
       "import_ahc": {
@@ -586,7 +586,7 @@
           "cool_standby_policy": "Cooling standby behaviour",
           "startup_delay_seconds": "Minimum startup grace before arming (seconds)",
           "primary_step_c": "Primary thermostat temperature step (°C)",
-          "resume_after_restart": "Resume previously armed climate after a clean HA restart"
+          "resume_after_restart": "Resume previously armed climate after an HA restart"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -615,7 +615,7 @@
           "heat_standby_policy": "Choose standby only after verifying that the primary heating appliance independently regulates and retains a safe target without Home Assistant. Scheduled keeps the normal target; protected keeps the Pet Guard minimum. Opposite-mode changeover and explicit shutdown still switch it off.",
           "cool_standby_policy": "Choose standby only after verifying that the primary cooling appliance independently regulates and retains a safe target without Home Assistant. Scheduled keeps the normal target; protected keeps the Pet Guard maximum. Opposite-mode changeover and explicit shutdown still switch it off.",
           "startup_delay_seconds": "Wait this long after startup before the zone can be armed. This does not automatically arm it.",
-          "resume_after_restart": "Off by default. Supported standalone zones without backup or auxiliary equipment may resume after a clean shutdown only if configuration, fresh equipment evidence and reviewed dependencies match. Reloads and unclean shutdowns do not resume. The fixed-heater backup has separate recovery rules."
+          "resume_after_restart": "Off by default. Supported stationary-reserve zones can resume after clean or unexpected restarts when fresh evidence and safety checks permit. An unresolved command or interrupted recovery requires manual reconciliation. Other supported standalone zones resume only after a clean restart. Configuration reloads remain disarmed."
         }
       },
       "comfort": {
