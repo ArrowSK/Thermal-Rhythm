@@ -2132,6 +2132,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states["person.test"]=SimpleNamespace(state="not_home")
         states["binary_sensor.heat_active"]=SimpleNamespace(state="on",last_reported=datetime.now(timezone.utc))
         c.inputs.absent_since=0
+        c.loaded_at=0  # Keep startup and absence clocks in the patched monotonic timeline.
         with patch("custom_components.thermal_rhythm.controller.monotonic",return_value=4000):
             self.assertTrue(c.arm())
             await c._evaluate()
