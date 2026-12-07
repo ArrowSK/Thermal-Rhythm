@@ -714,6 +714,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(advice.mode,expected)
         call.assert_not_awaited()
 
+    async def test_overlapping_seasonal_targets_do_not_start_both_modes(self):
+        c,states,call,_=self.coordinated_scope("observe")
+        c.options.update(season_strategy="auto",pet_guard=True,protected_min_c=19.5,
+            protected_max_c=27,cool_comfort_c=20,rhythm_enabled=False)
+        plan=SimpleNamespace(permits_write=True,target_c=23,reason="comfort_schedule")
+        for season,temp,expected in (("winter",22,"heat"),("summer",22,"cool"),
+                                     ("transition",21,"idle"),("transition",19.8,"heat"),
+                                     ("transition",24,"cool")):
+            c.weather_preference=season
+            c.coordinator.machine.demand_role="idle"
+            advice,heat,cool,valid=c.coordinator.calculate(plan,SimpleNamespace(temperature_c=temp))
+            self.assertTrue(valid)
+            self.assertEqual(advice.mode,expected)
+        call.assert_not_awaited()
+
     async def test_native_standby_keeps_winter_heat_and_summer_cool(self):
         for season,role,entity,temp,target in (("heating","heat","climate.test","22.4",22),
                                              ("cooling","cool","climate.ac","24.6",25)):

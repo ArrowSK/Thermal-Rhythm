@@ -311,10 +311,12 @@ class CoordinatedScope:
             return TemperatureConverter.convert(value,self.zone.unit,UnitOfTemperature.CELSIUS)
         heat=max(map(celsius,heat_targets.values())) if heat_targets and None not in heat_targets.values() else None
         cool=min(map(celsius,cool_targets.values())) if cool_targets and None not in cool_targets.values() else None
+        transition_overlap_idle=False
         if (o["season_strategy"]=="auto" and season=="transition" and heat_enabled and cool_enabled
-                and heat is not None and cool is not None and 0<cool-heat<o["hvac_deadband_c"]-1e-8):
+                and heat is not None and cool is not None and cool-heat<o["hvac_deadband_c"]-1e-8):
             heat_enabled,cool_enabled=narrow_transition_roles(monitor.temperature_c,heat,cool,self.machine.desired_role,
                 lower=lower,upper=upper,protection=o["pet_guard"])
+            transition_overlap_idle=heat>=cool and not heat_enabled and not cool_enabled
         # A temporary manual target may move the opposite comfort boundary,
         # but never outside protection or across the rounded deadband.
         if (self.machine.armed and not self.failover.selected and heat_enabled and cool_enabled
@@ -337,6 +339,8 @@ class CoordinatedScope:
             upper=upper if o["pet_guard"] else None,
             ventilating=plan.reason in ("window_open","suspected_ventilation") and not (o["window_open_action"]=="setback" and o["equipment_mode"]=="heating"),
             heat_enabled=heat_enabled,cool_enabled=cool_enabled) if valid else HVACAdvice("idle","invalid_scope_inputs")
+        if valid and transition_overlap_idle:
+            advice=HVACAdvice("idle","overlapping_transition_targets")
         if self.o["shared_heat_room_entities"]:
             # Refresh all room evidence even when a season or policy blocks heating.
             shared_advice,shared_valid=self._shared_demand(plan,monitor,heat,season,lower,upper)

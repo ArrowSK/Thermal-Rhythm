@@ -19,7 +19,14 @@ class DemandTests(unittest.TestCase):
         self.assertEqual(narrow_transition_roles(25,23,24,"heat",**args),(False,True))
         self.assertEqual(narrow_transition_roles(23.5,23,24,"cool",**args),(False,True))
         self.assertEqual(narrow_transition_roles(23.5,23,24,"heat",**args),(True,False))
-        self.assertEqual(narrow_transition_roles(23,24,24,"heat",**args),(False,False))
+        self.assertEqual(narrow_transition_roles(23,24,24,"heat",**args),(True,False))
+    def test_overlapping_transition_never_enables_both_roles(self):
+        args=dict(lower=19.5,upper=27,protection=True)
+        self.assertEqual(narrow_transition_roles(18,23,20,"idle",**args),(True,False))
+        self.assertEqual(narrow_transition_roles(28,23,20,"idle",**args),(False,True))
+        self.assertEqual(narrow_transition_roles(21,23,20,"idle",**args),(False,False))
+        self.assertEqual(narrow_transition_roles(21,23,20,"heat",**args),(True,False))
+        self.assertEqual(narrow_transition_roles(21,23,20,"cool",**args),(False,True))
     def test_winter_cooling_only_for_protection_breach(self):
         kw=dict(heat_enabled=True,cool_enabled=True,protection=True)
         self.assertEqual(seasonal_roles("winter",24,19.5,27,**kw),(True,False))

@@ -73,10 +73,10 @@ def validate_curve(options,patch,preview_warnings=None):
         for label,h,c in pairs:
             if options.get("season_strategy") not in ("heating","cooling") and clamp(c)-clamp(h)<options["hvac_deadband_c"]-1e-8:
                 message=f"{label}: heating and cooling must be at least {options['hvac_deadband_c']:g} °C apart after protection limits."
-                if preview_warnings is None and (options.get("season_strategy")!="auto" or clamp(c)<=clamp(h)):
+                if preview_warnings is None and options.get("season_strategy")!="auto":
                     raise ValueError(message)
                 if preview_warnings is not None:
-                    preview_warnings.append(f"{label}: the requested temperatures are closer than the normal {options['hvac_deadband_c']:g} °C gap. Seasonal coordination selects one role at a time; year-round operation requires the full gap.")
+                    preview_warnings.append(f"{label}: the requested temperatures are closer than the normal {options['hvac_deadband_c']:g} °C gap. Transition season selects at most one role and may remain idle in an overlap; year-round operation requires the full gap.")
     # Validate fixed weekly rule combinations at every boundary, not just today.
     for weekday in range(7):
         start=datetime(2026,1,5)+timedelta(days=weekday)
@@ -88,7 +88,7 @@ def validate_curve(options,patch,preview_warnings=None):
                 raise ValueError("Weekly rules conflict with Comfort, Eco or Sleep")
             if result["weekly_adjustments"] and options["equipment_mode"] in ("combined","reversible") and options.get("season_strategy") not in ("heating","cooling") and any(clamp(c)-clamp(v)<options["hvac_deadband_c"]-1e-8 for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"]))):
                 message="A weekly rule leaves too little space between heating and cooling."
-                if preview_warnings is None and (options.get("season_strategy")!="auto" or any(clamp(c)<=clamp(v) for v,c in ((h,result["cool_comfort_c"]),(e,result["cool_eco_c"])) )):
+                if preview_warnings is None and options.get("season_strategy")!="auto":
                     raise ValueError(message)
                 if preview_warnings is not None and message not in preview_warnings:
                     preview_warnings.append(message)

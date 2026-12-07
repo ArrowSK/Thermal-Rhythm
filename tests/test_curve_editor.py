@@ -87,8 +87,8 @@ class CurveEditorTests(unittest.TestCase):
         self.assertEqual((result["reference_temperature_c"],result["cool_comfort_c"]),(23,24))
         preview=preview_curve(o,{"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":24},date(2026,12,4))
         self.assertFalse(any("weekly rule" in warning for warning in preview["warnings"]))
-        with self.assertRaises(ValueError):
-            validate_curve(o,{"reference_temperature_c":24,"cool_comfort_c":24})
+        overlapping=validate_curve(o,{"reference_temperature_c":24,"cool_comfort_c":24})
+        self.assertEqual(overlapping["reference_temperature_c"],24)
 
     def test_single_season_preserves_independent_comfort_targets(self):
         patch={"rhythm_enabled":True,"reference_temperature_c":23,"cool_comfort_c":20,
