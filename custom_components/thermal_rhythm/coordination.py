@@ -5,6 +5,50 @@ from .environment import HVACAdvice
 from .heating import same
 
 ROLES = ("heat","cool")
+STANDBY_POLICIES=("off","scheduled","protected")
+
+def standby_configuration_valid(options,roles):
+    """Only explicit opt-in for one autonomous primary appliance per role.
+
+    Shared-room demand and dedicated heating demand control deliberately
+    retain their existing switching semantics. Ordinary native heating
+    without a coordinator already preserves its thermostat setpoint.
+    """
+    for role in ROLES:
+        policy=options.get(role+"_standby_policy","off")
+        if policy not in STANDBY_POLICIES:
+            return False
+        if policy=="off":
+            continue
+        if (options.get("control_mode")=="compatibility"
+                or options.get("equipment_mode") not in ("combined","reversible","cooling")
+                or options.get("shared_heat_room_entities") or options.get("heating_demand_control")
+                or sum(role in supported for supported in roles.values())!=1
+                or policy=="protected" and not options.get("pet_guard")):
+            return False
+    return True
+
+def standby_role(advice,season,active,*,heat_enabled,cool_enabled,options):
+    """Select a thermostat standby mode only for ordinary satisfied demand.
+
+    Preserve explicit shutdown/protection decisions. In transition season
+    retain an allowed reported role; never start an arbitrary role from OFF.
+    This is selection, not authority to dispatch.
+    """
+    if advice.mode!="idle" or advice.reason!="comfort_band":
+        return None
+    if season=="winter":
+        role="heat"
+    elif season=="summer":
+        role="cool"
+    elif season=="transition" and len(active)==1:
+        role=next(iter(active))
+    else:
+        return None
+    if (role=="heat" and not heat_enabled or role=="cool" and not cool_enabled
+            or role not in ROLES or options.get(role+"_standby_policy","off") not in ("scheduled","protected")):
+        return None
+    return role
 
 def seasonal_roles(season,indoor,lower,upper,*,heat_enabled,cool_enabled,protection):
     """Prefer the season's role; allow the other only for a protection breach."""

@@ -42,6 +42,8 @@ DEFAULTS = {
     "shared_heat_room_entities": [],
     "shared_heat_verified": False,
     "heating_demand_control": False,
+    "heat_standby_policy": "off",
+    "cool_standby_policy": "off",
     "off_when_away": False,
     "window_open_action": "default",
     "window_setback_c": 0.0,

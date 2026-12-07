@@ -267,6 +267,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return "Backup selected — checking recovery" if phase=="recovery_verification" else "Backup selected"
         if z.attrs.get("hvac_decision_reason") in ("protected_low","protected_high"):
             return "Pet Guard — heating requested" if z.attrs["hvac_decision_reason"]=="protected_low" else "Pet Guard — cooling requested"
+        if z.attrs.get("native_standby_policy") and status in ("maintaining_heat","maintaining_cool"):
+            return "Heating thermostat on standby" if status=="maintaining_heat" else "Cooling thermostat on standby"
         return {"away":"Away — saving energy","eco_schedule":"Eco","window_open":"Window open","suspected_ventilation":"Possible open window","manual_override":"Temporary temperature hold","manual_return":"Returning to schedule","forced_comfort":"Comfort override","party":"Party mode"}.get(z.attrs.get("reason"),"Following climate schedule")
 
     def control_explanation(self):
@@ -294,6 +296,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return "A current permission or safety gate prevents automatic requests."
         if a.get("scope_valid") is False:
             return "Required inputs or the configured equipment scope are invalid. Review Health."
+        if a.get("native_standby_policy"):
+            return "The selected thermostat retains its "+("Pet Guard boundary" if a["native_standby_policy"]=="protected" else "scheduled target")+". Native regulation may continue without Home Assistant; physical activity and outage protection are not guaranteed."
         return None
 
     @property
@@ -308,6 +312,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "dispatch_permission":z.dispatch_permitted and z.active_guard.armed and z.options["control_mode"]!="observe",
             "control_explanation":self.control_explanation(),
             "requested_hvac_mode":a.get("requested_hvac_mode"),
+            "temperature_demand_mode":a.get("temperature_demand_mode"),
+            "native_standby_policy":a.get("native_standby_policy"),
             "next_schedule_point":a.get("next_schedule_point"),
             "independent_temperature_c":a.get("independent_temperature_c"),
             "monitor_status":a.get("monitor_status"),

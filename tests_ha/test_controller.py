@@ -662,6 +662,106 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(advice.mode,expected)
         call.assert_not_awaited()
 
+    async def test_native_standby_keeps_winter_heat_and_summer_cool(self):
+        for season,role,entity,temp,target in (("heating","heat","climate.test","22.4",22),
+                                             ("cooling","cool","climate.ac","24.6",25)):
+            with self.subTest(season=season):
+                c,states,call,unit=self.coordinated_scope(heat_standby_policy="scheduled",
+                    cool_standby_policy="scheduled",pet_guard=True)
+                c.options["season_strategy"]=season
+                states["sensor.room"]=self.room(temp)
+                states[entity]=unit(role,target)
+                states[entity].attributes["hvac_action"]="idle"
+                with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):
+                    self.assertTrue(c.arm())
+                    await c._evaluate()
+                self.assertEqual(c.attrs["requested_hvac_mode"],role)
+                self.assertEqual(c.attrs["temperature_demand_mode"],"idle")
+                self.assertEqual(c.attrs["native_standby_policy"],"scheduled")
+                self.assertTrue(c.active_guard.armed)
+                call.assert_not_awaited()
+
+    async def test_native_standby_updates_schedule_while_satisfied(self):
+        c,states,call,unit=self.coordinated_scope(heat_standby_policy="scheduled",pet_guard=True)
+        c.options["season_strategy"]="heating"
+        states["climate.test"]=unit("heat",23)
+        states["sensor.room"]=self.room("23")
+        self.assertTrue(c.arm())
+        await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":22},blocking=True)
+
+    async def test_protected_native_standby_uses_rounded_pet_guard_boundary(self):
+        for season,role,entity,temp,expected in (("heating","heat","climate.test","22.4",19.5),
+                                                ("cooling","cool","climate.ac","24.6",27)):
+            with self.subTest(role=role):
+                c,states,call,unit=self.coordinated_scope(heat_standby_policy="protected",
+                    cool_standby_policy="protected",pet_guard=True)
+                c.options["season_strategy"]=season
+                states["sensor.room"]=self.room(temp)
+                states[entity]=unit(role,22 if role=="heat" else 25)
+                self.assertTrue(c.arm())
+                await c._evaluate()
+                call.assert_awaited_once_with("climate","set_temperature",
+                    {"entity_id":entity,"temperature":expected},blocking=True)
+
+    async def test_native_standby_keeps_break_before_make_for_protection(self):
+        c,states,call,unit=self.coordinated_scope(heat_standby_policy="scheduled",
+            cool_standby_policy="scheduled",pet_guard=True,pet_guard_cross_season=True)
+        c.options["season_strategy"]="heating"
+        states["climate.test"]=unit("heat",22)
+        states["sensor.room"]=self.room("22.4")
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+            call.assert_not_awaited()
+            states["sensor.room"]=self.room("28")
+            clock[0]=10
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_hvac_mode",
+                {"entity_id":"climate.test","hvac_mode":"off"},blocking=True)
+            states["climate.test"]=unit("off",None)
+            clock[0]=40
+            await c._evaluate()
+            self.assertEqual(call.await_count,1)
+            clock[0]=339
+            await c._evaluate()
+            self.assertEqual(call.await_count,1)
+            clock[0]=340
+            await c._evaluate()
+            self.assertEqual(call.await_count,2)
+            self.assertEqual(call.await_args.args,("climate","set_temperature",
+                {"entity_id":"climate.ac","temperature":27,"hvac_mode":"cool"}))
+
+    async def test_native_standby_never_writes_in_observe_or_after_master_pause(self):
+        for mode in ("observe","standalone"):
+            c,states,call,unit=self.coordinated_scope(mode,heat_standby_policy="scheduled")
+            c.options["season_strategy"]="heating"
+            states["sensor.room"]=self.room("22.4")
+            states["climate.test"]=unit("heat",23)
+            if mode=="standalone":
+                self.assertTrue(c.arm())
+                c.hass.data["thermal_rhythm_master"].enabled=False
+            await c._evaluate()
+            call.assert_not_awaited()
+
+    async def test_native_standby_respects_activation_and_window_shutdown(self):
+        c,states,call,unit=self.coordinated_scope("observe",heat_standby_policy="scheduled",
+            activation_policy="room",activation_room_threshold_c=18)
+        c.options["season_strategy"]="heating"
+        monitor=SimpleNamespace(temperature_c=22.4)
+        plan=SimpleNamespace(target_c=22,permits_write=True,reason="comfort_schedule")
+        advice,_,_,valid=c.coordinator.calculate(plan,monitor)
+        self.assertTrue(valid)
+        self.assertEqual(advice.reason,"room_activation_threshold")
+        c.options["activation_policy"]="off"
+        plan.reason="window_open"
+        advice,_,_,valid=c.coordinator.calculate(plan,monitor)
+        self.assertTrue(valid)
+        self.assertEqual((advice.mode,advice.reason),("idle","ventilation"))
+        call.assert_not_awaited()
+
     async def test_winter_suppresses_ordinary_cooling_but_allows_high_protection(self):
         c,states,call,_=self.coordinated_scope("observe")
         c.options.update(season_strategy="auto",outdoor_temperature_entity="sensor.outdoor",

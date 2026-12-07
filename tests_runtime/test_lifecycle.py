@@ -198,9 +198,13 @@ async def test_reported_state_fixed_backup_is_configurable_without_activity_sens
     flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"equipment"})
     fields=flow["data_schema"]({})
     fields["control_mode"]="standalone"
+    fields["heat_standby_policy"]="scheduled"
+    fields["cool_standby_policy"]="protected"
     result=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
     assert result["type"]=="create_entry",result
     await hass.async_block_till_done()
+    assert e.options["heat_standby_policy"]=="scheduled"
+    assert e.options["cool_standby_policy"]=="protected"
     assert e.options["fixed_backup_reported_activity"]
     assert not e.options.get("heat_activity_entity") and not e.options.get("cool_activity_entity")
     assert not e.runtime_data.active_guard.armed
