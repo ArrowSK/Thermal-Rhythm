@@ -154,3 +154,79 @@ class ChangeoverTests(unittest.TestCase):
         self.assertEqual(m.status,"waiting_physical_shutdown")
         self.assertIsNone(m.step(state(),ROLES,proof(60),"cool",TARGETS,60))
         self.assertEqual(m.step(state(),ROLES,proof(360),"cool",TARGETS,360).mode,"cool")
+
+
+class SeparateModeStartTests(unittest.TestCase):
+    def begin(self):
+        machine=Changeover()
+        states=state()
+        states[H]=Equipment("off",None,"off")
+        self.assertTrue(machine.arm(states,ROLES,0))
+        self.assertIsNone(machine.step(states,ROLES,proof(0),"heat",TARGETS,0,separate_start=(H,)))
+        cmd=machine.step(states,ROLES,proof(300),"heat",TARGETS,300,separate_start=(H,))
+        self.assertEqual((cmd.entity,cmd.mode,cmd.target,cmd.mode_only),(H,"heat",None,True))
+        return machine,states
+
+    def test_mode_ack_then_recomputed_target_with_existing_rate_limit(self):
+        m,states=self.begin()
+        self.assertIsNone(m.step(states,ROLES,proof(320),"heat",TARGETS,320))
+        states[H]=Equipment("heat",6,"idle")
+        self.assertIsNone(m.step(states,ROLES,proof(330),"heat",TARGETS,330))
+        self.assertTrue(m.pending.mode_only)
+        self.assertEqual(m.status,"rate_limited")
+        self.assertIsNone(m.step(states,ROLES,proof(359),"heat",TARGETS,359))
+        cmd=m.step(states,ROLES,proof(360),"heat",{**TARGETS,H:23},360)
+        self.assertEqual((cmd.entity,cmd.mode,cmd.target,cmd.mode_only),(H,"heat",23,False))
+        states[H]=Equipment("heat",23,"heating")
+        self.assertIsNone(m.step(states,ROLES,proof(380,h=True),"heat",{**TARGETS,H:23},380))
+        self.assertIsNone(m.pending)
+        self.assertTrue(m.armed)
+
+    def test_missing_mode_ack_disarms_without_target_or_retry(self):
+        m,states=self.begin()
+        self.assertIsNone(m.step(states,ROLES,proof(390),"heat",TARGETS,390))
+        self.assertFalse(m.armed)
+        self.assertEqual(m.status,"ack_timeout")
+        self.assertIsNone(m.step(states,ROLES,proof(500),"heat",TARGETS,500))
+
+    def test_missing_target_ack_disarms_without_retry(self):
+        m,states=self.begin()
+        states[H]=Equipment("heat",6,"idle")
+        self.assertEqual(m.step(states,ROLES,proof(360),"heat",TARGETS,360).target,22)
+        self.assertIsNone(m.step(states,ROLES,proof(450),"heat",TARGETS,450))
+        self.assertEqual(m.status,"ack_timeout")
+        self.assertFalse(m.armed)
+
+    def test_demand_cancelled_after_mode_ack(self):
+        m,states=self.begin()
+        states[H]=Equipment("heat",6,"idle")
+        self.assertIsNone(m.step(states,ROLES,proof(320),"idle",TARGETS,320))
+        cmd=m.step(states,ROLES,proof(330),"idle",TARGETS,330)
+        self.assertEqual((cmd.entity,cmd.mode,cmd.target),(H,"off",None))
+
+    def test_intermediate_external_change_and_lost_proof_block_target(self):
+        for external in (True,False):
+            with self.subTest(external=external):
+                m,states=self.begin()
+                states[H]=Equipment("heat",6,"idle")
+                self.assertIsNone(m.step(states,ROLES,proof(330),"heat",TARGETS,330))
+                if external:
+                    states[H]=Equipment("heat",24,"idle")
+                evidence=proof(360) if external else {"heat":(False,360)}
+                self.assertIsNone(m.step(states,ROLES,evidence,"heat",TARGETS,360))
+                self.assertFalse(m.armed)
+                self.assertEqual(m.status,"external_change" if external else "activity_confirmation_unavailable")
+
+    def test_opposite_activity_blocks_second_stage(self):
+        m,states=self.begin()
+        states[H]=Equipment("heat",6,"idle")
+        self.assertIsNone(m.step(states,ROLES,proof(360,c=True),"heat",TARGETS,360))
+        self.assertFalse(m.armed)
+        self.assertEqual(m.status,"physical_activity_conflict")
+
+    def test_mode_ack_already_has_target_no_redundant_write(self):
+        m,states=self.begin()
+        states[H]=Equipment("heat",22,"idle")
+        self.assertIsNone(m.step(states,ROLES,proof(360),"heat",TARGETS,360))
+        self.assertIsNone(m.pending)
+        self.assertTrue(m.armed)

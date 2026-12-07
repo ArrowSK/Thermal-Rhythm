@@ -8,6 +8,7 @@ from time import monotonic
 
 from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.const import UnitOfTemperature
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
@@ -114,6 +115,27 @@ class CoordinatedScope:
             else:
                 result[entity]=Equipment(state.state,finite_number(state.attributes.get("temperature")),state.attributes.get("hvac_action"))
         return result
+
+    def separate_heat_starts(self,states,desired):
+        """Known registry platform requiring acknowledged mode before setpoint.
+
+        Only apply to an OFF heating device in the existing authorised scope.
+        Never infer platform identity from an entity name or its manufacturer.
+        """
+        if desired!="heat":
+            return ()
+        candidates=[entity for entity,roles in self.roles.items()
+                    if "heat" in roles and states[entity].mode=="off"]
+        if not candidates:
+            return ()
+        try:
+            registry=er.async_get(self.hass)
+            return tuple(entity for entity in candidates
+                         if (entry:=registry.async_get(entity)) is not None and entry.platform=="remeha_home")
+        except (AttributeError,KeyError,TypeError):
+            # No established platform identity: retain the ordinary guarded
+            # service contract rather than guess a vendor-specific sequence.
+            return ()
 
     def proof(self,now):
         result={}
@@ -645,14 +667,16 @@ class CoordinatedScope:
                         if not any(s.mode=="cool" for s in self.states().values()):
                             self.profile_token=None
                             self.profile_progress.clear()
-                    command=self.machine.step(self.states(),self.roles,self.proof(now),advice.mode,targets,now,
+                    states=self.states()
+                    command=self.machine.step(states,self.roles,self.proof(now),advice.mode,targets,now,
                         dwell=self.o["changeover_minutes"]*60,compressor=self.o["compressor_off_minutes"]*60,
                         min_run=self.o["compressor_run_minutes"]*60,
                         urgent=advice.reason in ("protected_low","protected_high"),
-                        shutdown_timeout=self.o["shutdown_timeout_minutes"]*60)
+                        shutdown_timeout=self.o["shutdown_timeout_minutes"]*60,
+                        separate_start=self.separate_heat_starts(states,advice.mode))
                     if command:
-                        if command.mode=="off":
-                            await self._call("climate","set_hvac_mode",{"entity_id":command.entity,"hvac_mode":"off"})
+                        if command.mode=="off" or command.mode_only:
+                            await self._call("climate","set_hvac_mode",{"entity_id":command.entity,"hvac_mode":command.mode})
                         else:
                             data={"entity_id":command.entity,"temperature":command.target}
                             if self.states()[command.entity].mode!=command.mode:

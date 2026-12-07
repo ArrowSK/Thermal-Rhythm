@@ -741,6 +741,63 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(c._policy().permits_write)
         call.assert_not_awaited()
 
+    async def test_remeha_off_to_heat_uses_two_acknowledged_commands(self):
+        c,states,call,unit=self.coordinated_scope()
+        states["sensor.room"]=self.room("20")
+        states["climate.test"]=unit("off",None)
+        states["climate.test"].attributes["hvac_action"]="off"
+        registry=SimpleNamespace(async_get=lambda entity:SimpleNamespace(
+            platform="remeha_home" if entity=="climate.test" else "smartir"))
+        clock=[0]
+        async def service(domain,action,data,blocking=True):
+            # Reproduce the incompatible provider: set_temperature is ignored
+            # while OFF, even when the payload also contains hvac_mode.
+            if action=="set_hvac_mode":
+                states["climate.test"]=unit("heat",6)
+                states["climate.test"].attributes["hvac_action"]="idle"
+            elif action=="set_temperature" and states["climate.test"].state=="heat":
+                states["climate.test"].attributes["temperature"]=data["temperature"]
+        call.side_effect=service
+        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry), \
+             patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+            clock[0]=300
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_hvac_mode",{"entity_id":"climate.test","hvac_mode":"heat"},blocking=True)
+            clock[0]=330
+            await c._evaluate()
+            self.assertTrue(c.coordinator.machine.pending.mode_only)
+            self.assertEqual(call.await_count,1)
+            clock[0]=360
+            await c._evaluate()
+            self.assertEqual(call.await_count,2)
+            self.assertEqual(call.await_args.args,("climate","set_temperature",{"entity_id":"climate.test","temperature":22}))
+            clock[0]=390
+            await c._evaluate()
+            self.assertTrue(c.active_guard.armed)
+            self.assertIsNone(c.active_guard.pending)
+            self.assertEqual(call.await_count,2)
+
+    async def test_remeha_mode_ack_does_not_override_global_pause(self):
+        c,states,call,unit=self.coordinated_scope()
+        states["sensor.room"]=self.room("20")
+        registry=SimpleNamespace(async_get=lambda entity:SimpleNamespace(platform="remeha_home"))
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry), \
+             patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+            clock[0]=300
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_hvac_mode",{"entity_id":"climate.test","hvac_mode":"heat"},blocking=True)
+            states["climate.test"]=unit("heat",6)
+            c.hass.data["thermal_rhythm_master"].enabled=False
+            clock[0]=360
+            await c._evaluate()
+            self.assertEqual(call.await_count,1)
+            self.assertFalse(c.active_guard.armed)
+
     async def test_coordinated_start_and_manual_conflict(self):
         c,states,call,unit=self.coordinated_scope()
         with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=0):
