@@ -111,6 +111,7 @@ class Command:
     entity: str
     mode: str
     target: float | None = None
+    mode_only: bool = False
 
 @dataclass
 class Changeover:
@@ -194,12 +195,21 @@ class Changeover:
             cmd=self.pending
             observed=states[cmd.entity]
             old=self.baseline[cmd.entity]
+            # Keep the transaction pending between acknowledged mode activation
+            # and the subsequent target request. In particular, manual changes,
+            # failover and restart must not treat an interim target as settled.
+            if cmd.mode_only and old.mode==cmd.mode:
+                if not self._same_state(observed,old):
+                    self.stop("external_change")
+                    return False
+                return True
             if now-self.sent>=90:
                 self.stop("ack_timeout")
                 return False
-            if observed.mode==cmd.mode and (cmd.mode=="off" or same(observed.target,cmd.target)):
+            if observed.mode==cmd.mode and (cmd.mode_only or cmd.mode=="off" or same(observed.target,cmd.target)):
                 self.baseline=dict(states)
-                self.pending=None
+                if not cmd.mode_only:
+                    self.pending=None
                 self.status="acknowledged"
                 return True
             if observed.mode not in (old.mode,cmd.mode) or (observed.mode!="off" and not same(observed.target,old.target) and not same(observed.target,cmd.target)):
@@ -209,7 +219,7 @@ class Changeover:
             return False
         return True
 
-    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900):
+    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900,separate_start=()):
         """proof maps role -> (active flag, report monotonic time) or missing.
         A fresh independent off report plus off HVAC mode is needed before starting.
         """
@@ -288,6 +298,17 @@ class Changeover:
         if desired=="idle":
             self.status="idle"
             return None
+        if self.pending and self.pending.mode_only:
+            # The mode has been acknowledged; all ordinary scope, proof, demand
+            # and rate checks above have passed again. Recalculate rather than
+            # replaying the target that was requested before the mode changed.
+            key=self.pending.entity
+            self.pending=None
+            if states[key].mode==desired and not same(states[key].target,targets[key]):
+                self.pending=Command(key,desired,targets[key])
+                self.sent=now
+                self.status="updating_"+desired
+                return self.pending
         for key,rs in roles.items():
             if desired not in rs:
                 continue
@@ -297,7 +318,8 @@ class Changeover:
                     # Do not start another device unless this session passed all-off dwell.
                     self.stop("group_start_requires_quiet_period")
                     return None
-                self.pending=Command(key,desired,targets[key])
+                mode_only=observed.mode=="off" and key in separate_start
+                self.pending=Command(key,desired,None if mode_only else targets[key],mode_only=mode_only)
                 self.sent=now
                 if observed.mode=="off":
                     self.last_start=now
