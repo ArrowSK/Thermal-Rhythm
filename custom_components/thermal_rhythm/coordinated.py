@@ -110,8 +110,8 @@ class CoordinatedScope:
         """Fresh independent evidence only; never use an assumed/restored sensor."""
         entity=self.o.get("cool_activity_entity")
         state=self.hass.states.get(entity) if entity else None
-        if (state is None or state.attributes.get("assumed_state") is True
-                or state.attributes.get("restored") is True
+        if (state is None or getattr(state,"attributes",{}).get("assumed_state") is True
+                or getattr(state,"attributes",{}).get("restored") is True
                 or self.zone.health.value("cool_activity_entity",monotonic()) is not False):
             return False
         report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)

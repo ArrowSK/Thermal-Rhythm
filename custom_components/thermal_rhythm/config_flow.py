@@ -550,6 +550,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     updated["primary_step_c"]=None
                     updated["heat_standby_policy"]="off"
                     updated["cool_standby_policy"]="off"
+                    updated["allow_heat_only_recovery"]=False
                     # These acknowledgements were made for the old equipment.
                     for key in ("dependency_review_confirmed","migration_review_confirmed",
                                 "manual_override_verified","shared_heat_verified","calibration_verified",
@@ -782,6 +783,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                 for key in ("heat_standby_policy","cool_standby_policy"):
                     if values.get(key,"off")!="off" and user_input[key]!="off":
                         errors[key]="native_standby_reconfirm"
+            if values.get("allow_heat_only_recovery") and user_input.get("allow_heat_only_recovery") and any(
+                    user_input.get(k)!=values.get(k) for k in ("equipment_mode","additional_heating_entities",
+                    "additional_cooling_entities","backup_heat_entity","backup_cool_entity","cooling_peer_entity")):
+                errors["base"]="heat_only_recovery_reconfirm"
             if not configuration_valid(candidate,coordinated):
                 errors["activation_policy"]="activation_configuration"
             if demand_control and (mode!="heating" or user_input["control_mode"]=="compatibility"

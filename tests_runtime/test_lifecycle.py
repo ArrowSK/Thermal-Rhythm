@@ -280,7 +280,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -343,6 +343,17 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
             await hass.async_block_till_done()
             assert not z.active_guard.armed
             assert z.attrs["resilience_reason"]=="heat_only_cooling_conflict"
+        if outcome=="second_restart":
+            record=await z.restart.store.async_load()
+            assert record["heat_only"] and not record["command_pending"]
+            hass.states.async_set("climate.test","heat",attrs)
+            hass.states.async_set("climate.ac","unavailable",{})
+            z.restart.stopping=True
+            hass.data["thermal_rhythm_master"].started_entries.clear()
+            assert await hass.config_entries.async_reload(e.entry_id)
+            await hass.async_block_till_done()
+            assert e.runtime_data.active_guard.armed
+            assert e.runtime_data.coordinator.heat_only
     await hass.config_entries.async_unload(e.entry_id)
 
 async def test_reported_state_fixed_backup_is_configurable_without_activity_sensors(hass:HomeAssistant):

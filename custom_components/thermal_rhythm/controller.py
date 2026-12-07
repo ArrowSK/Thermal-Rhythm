@@ -818,6 +818,8 @@ class ZoneController:
             season=season,backup_selected=backup_selected)
         if self.active_guard.status=="heat_only_cooling_conflict":
             severity,reason="critical","heat_only_cooling_conflict"
+        elif self.restart.durable and self.active_guard.status=="restart_storage_unavailable":
+            severity,reason="critical","primary_restart_storage_unavailable"
         elif severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","checkpoint_changed","storage_unavailable"):
             severity,reason="critical","primary_restart_"+self.restart.status
         elif (severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed
