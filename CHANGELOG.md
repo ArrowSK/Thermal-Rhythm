@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3 — Remeha Home compatibility fix
+
+- For coordinated OFF-to-heat starts on the registered Remeha Home platform, use separate native HVAC mode and temperature requests with acknowledgement at each stage.
+- Retain the existing changeover delays, 60-second command interval, 90-second acknowledgement deadlines, demand recalculation, ownership and safety checks. Do not retry unacknowledged commands or treat partial starts as completed transactions.
+- Preserve other platforms' existing command paths and the stationary reserve policy.
+
+Controlled-testing prerelease. The implementation passed 600 automated test executions, HACS, Hassfest and security checks. Actual boiler startup, heating delivery and a repeated OFF-to-heat cycle require supervised installation acceptance. A failed partial start may leave the appliance in its native heating mode; inspect equipment state before rearming or rollback.
+
 ## 1.2.2 — Compact Overview
 
 - Keep the measured temperature, operating mode, backup readiness, protection warnings, recommendations and everyday controls visible. Move technical equipment and protection explanations into collapsible details.
