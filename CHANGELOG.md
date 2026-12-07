@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.4 — Autonomous Climate Resilience
+
+- Add independent, opt-in heating and cooling standby strategies for supported coordinated primary appliances: switch off when satisfied (unchanged default), maintain scheduled target, or maintain the Pet Guard boundary.
+- Separate temperature-demand hysteresis from requested equipment mode. Native thermostat standby retains a target when ordinary comfort demand is satisfied, without treating enabled equipment as proof of physical activity.
+- Retain seasonal restrictions, explicit shutdown and protection decisions, activation thresholds, ownership, changeover delays, compressor protection, acknowledgement and Remeha split-start logic. In transition season, standby may retain an existing permitted role but does not choose an arbitrary role from all-off.
+- Preserve the separately authorised stationary reserve logic. Add configuration validation, status descriptions and settings documentation.
+
+Controlled-testing prerelease. The implementation passed 612 automated test executions, HACS, Hassfest and security checks. Enable standby only after verifying that the primary appliance can independently regulate and retain the accepted target. Physical temperature protection during HA, communications or power failure is not guaranteed; equipment may still be off during a changeover or explicit shutdown. Review permissions and reserve authorisation after the configuration reload and explicitly rearm only when safe. See [settings guide](docs/SETTINGS_GUIDE.md) and [user guide](docs/USER_GUIDE.md).
+
 ## 1.2.3 — Remeha Home compatibility fix
 
 - For coordinated OFF-to-heat starts on the registered Remeha Home platform, use separate native HVAC mode and temperature requests with acknowledgement at each stage.
