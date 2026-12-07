@@ -24,7 +24,8 @@ class HeatingControlSwitch(SwitchEntity):
     @property
     def extra_state_attributes(self):
         return {"control_status": self.controller.active_guard.status,
-                "restart_resume_status":self.controller.restart.status}
+                "restart_resume_status":self.controller.restart.status,
+                "last_arm_failure":self.controller.last_arm_failure}
 
     async def async_turn_on(self, **kwargs):
         emergency=self.controller.emergency
@@ -38,6 +39,8 @@ class HeatingControlSwitch(SwitchEntity):
             if fixed:
                 emergency.resume_authorized=False
                 await emergency.persist()
+            if self.controller.last_arm_failure:
+                raise HomeAssistantError(self.controller.last_arm_failure)
             if self.controller.options["control_mode"]=="emergency_only":
                 raise HomeAssistantError("Emergency backup cannot be armed. Check the room sensor, fixed heat-pump and electrical confirmations, and other automations or scripts that can control the backup device.")
             raise HomeAssistantError("Climate control cannot be armed. Review device capabilities, ownership, activity confirmation, safety inputs and current operating mode.")

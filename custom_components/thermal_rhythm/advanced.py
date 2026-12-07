@@ -20,6 +20,13 @@ class DelayedState:
             self.stable=value
         return self.stable
 
+    def initializing_seconds(self,now,on_delay=0,off_delay=0):
+        """Read-only remaining initial qualification; unknown is not a timer."""
+        if self.stable is not None or self.candidate is None:
+            return None
+        delay=on_delay if self.candidate else off_delay
+        return max(0,delay-(now-self.since))
+
 def aggregate(values):
     """Known true wins; otherwise unknown prevents assuming false."""
     if True in values:

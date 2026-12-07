@@ -17,6 +17,7 @@ class PolicyInputs:
         self.household_home=True
         self.room_home=None
         self.room_gate=True
+        self.presence_waits=[]
 
     def state(self,key):
         return self.z.hass.states.get(self.o.get(key)) if self.o.get(key) else None
@@ -92,6 +93,16 @@ class PolicyInputs:
         person_home=self.presence.update(aggregate(people),now,o["presence_on_seconds"],o["presence_off_seconds"]) if people else False if proximity_configured else True
         home=aggregate([person_home,approaching]) if proximity_configured else person_home
         self.household_home=home
+        self.presence_waits=[]
+        def pending(label,tracker,on,off):
+            seconds=tracker.initializing_seconds(now,on,off)
+            if seconds is not None:
+                self.presence_waits.append({"input":label,"seconds":int(seconds+0.999999)})
+        if home is None:
+            if people:
+                pending("Household presence",self.presence,o["presence_on_seconds"],o["presence_off_seconds"])
+            if selected:
+                pending("Proximity",self.proximity,o["proximity_seconds"],o["proximity_off_seconds"])
         self.room_home=None
         self.room_gate=True
         if o["room_presence_entities"]:
@@ -105,6 +116,10 @@ class PolicyInputs:
                 # A confirmed journey towards home can preheat an empty room;
                 # a stationary arrived device does not bypass room presence.
                 home=True if on_way is True else room
+                if home is None:
+                    pending("Room presence",self.room,o["room_on_seconds"],o["room_off_seconds"])
+        if home is not None:
+            self.presence_waits=[]
         if home is False:
             if self.absent_since is None:
                 self.absent_since=now

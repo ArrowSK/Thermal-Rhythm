@@ -88,7 +88,7 @@
       },
       "settings": {
         "title": "Heating settings",
-        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Reload, external changes and safety failures disarm it. Restart requires rearming unless a separately authorized recovery policy passes its checks. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold still suspends ordinary writes, and seasonal restrictions apply unless explicitly authorized protection takes precedence. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation. Backup control requires verified independent hardware transfer evidence, not an assumed or software-only off state. Default is notify-only.",
+        "description": "Observe is read-only. Standalone requires you to disable other controllers and explicitly arm the heating-control switch. Reload, external changes and safety failures disarm it. Restart requires rearming unless a separately authorized recovery policy passes its checks. Season and hold suspend writes; they do not turn off equipment. A dated wake or bedtime helper overrides only that date. Pet Guard limits automatic setpoints, not physical temperature; hold still suspends ordinary writes, and seasonal restrictions apply unless explicitly authorized protection takes precedence. Combined/cooling/reversible control is experimental and needs independent activity sensors. Observe never sends equipment commands. Grouped devices share one room temperature and target; disable other controllers before activation. Backup control requires verified independent hardware transfer evidence, not an assumed or software-only off state. Default is notify-only.\n\n{maintenance_notice}",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -558,7 +558,7 @@
       },
       "equipment": {
         "title": "Equipment & operating mode",
-        "description": "Choose the equipment and who controls it. Most homes can remain in Monitor only while checking the setup. Verification switches are relevant only to the advanced features they describe. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Choose the equipment and who controls it. Most homes can remain in Monitor only while checking the setup. Verification switches are relevant only to the advanced features they describe. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "control_mode": "Control mode",
           "equipment_mode": "Equipment configuration (heating / cooling / combined / reversible)",
@@ -620,7 +620,7 @@
       },
       "comfort": {
         "title": "Comfort & daily rhythm",
-        "description": "Choose comfort, sleep and away temperatures and decide whether to use a schedule. Manual holds are optional. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Choose comfort, sleep and away temperatures and decide whether to use a schedule. Manual holds are optional. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "reference_temperature_c": "Comfort temperature (°C)",
           "eco_temperature_c": "Eco temperature (°C)",
@@ -684,7 +684,7 @@
       },
       "household": {
         "title": "Household & presence",
-        "description": "Choose how people, room presence and optional guest or party signals affect comfort. Leave unused features empty. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Choose how people, room presence and optional guest or party signals affect comfort. Leave unused features empty. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "presence_entities": "Household presence",
           "room_presence_entities": "Room presence sensors",
@@ -744,7 +744,7 @@
       },
       "protection": {
         "title": "Protection & ventilation",
-        "description": "Configure protected temperatures, temperature monitoring and optional window behaviour. Protection limits targets but cannot guarantee the actual room temperature. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Configure protected temperatures, temperature monitoring and optional window behaviour. Protection limits targets but cannot guarantee the actual room temperature. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "pet_guard": "Pet Guard — enforce protected setpoint range",
           "protected_min_c": "Protected minimum (°C)",
@@ -800,7 +800,7 @@
       },
       "climate": {
         "title": "Climate coordination & device profiles",
-        "description": "Configure when heating and cooling are considered and how changeovers are protected. Device profiles and extra thresholds are optional. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Configure when heating and cooling are considered and how changeovers are protected. Device profiles and extra thresholds are optional. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "season_strategy": "Season policy (auto / heating / cooling / year-round)",
           "heat_below_c": "Outdoor heating preference below (°C)",
@@ -856,7 +856,7 @@
       },
       "resilience": {
         "title": "Equipment resilience",
-        "description": "Configure optional backup equipment, independent fault signals and recovery checks. Notify-only is the default; selecting a backup does not authorise its use. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Configure optional backup equipment, independent fault signals and recovery checks. Notify-only is the default; selecting a backup does not authorise its use. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "failover_policy": "Backup policy (notify only / manual approval / automatic)",
           "backup_heat_entity": "Secondary heating climate entity",
@@ -924,7 +924,7 @@
       },
       "circulation": {
         "title": "Air circulation",
-        "description": "Optional ordinary circulation fans can follow climate activity or help balance temperatures. Leave this off when no suitable fan is configured. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Optional ordinary circulation fans can follow climate activity or help balance temperatures. Leave this off when no suitable fan is configured. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "fan_entities": "Existing circulation-only fan entities",
           "fan_mode": "Air circulation mode",
@@ -956,7 +956,7 @@
       },
       "advanced": {
         "title": "Advanced thermostat settings",
-        "description": "Optional specialist thermostat calibration, valve control and maintenance. Most homes can leave these disabled. Saving reloads the zone and may pause automatic control; rearming is required.",
+        "description": "Optional specialist thermostat calibration, valve control and maintenance. Most homes can leave these disabled. Saving reloads the zone and may pause automatic control; rearming is required.\n\n{maintenance_notice}",
         "data": {
           "dynamic_fallback": "Use configured static/fallback temperature if dynamic input is unavailable",
           "comfort_temperature_entity": "Dynamic heating Comfort temperature",
@@ -1024,7 +1024,7 @@
       },
       "notifications": {
         "title": "Intelligent notifications",
-        "description": "Select existing local HA destinations. No push by default. Critical alerts bypass quiet hours. Notification delivery is not guaranteed.",
+        "description": "Select existing local HA destinations. No push by default. Critical alerts bypass quiet hours. Notification delivery is not guaranteed.\n\n{maintenance_notice}",
         "data": {
           "incident_mobile_services": "Companion App notification devices",
           "incident_telegram_entities": "Existing Telegram notify entities",
@@ -1066,7 +1066,7 @@
       },
       "quick_setup": {
         "title": "Start here — essentials",
-        "description": "Connect the equipment and sensors, then choose comfort temperatures and optional household and pet settings. Saving reloads this zone and may pause automatic control; it does not arm equipment.",
+        "description": "Connect the equipment and sensors, then choose comfort temperatures and optional household and pet settings. Saving reloads this zone and may pause automatic control; it does not arm equipment.\n\n{maintenance_notice}",
         "data": {
           "equipment_mode": "How does this zone heat and cool?",
           "additional_cooling_entities": "Air conditioners for this zone",

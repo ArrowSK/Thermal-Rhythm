@@ -97,6 +97,52 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sensor.extra_state_attributes["legacy_controller_state"],"unknown")
         call.assert_not_awaited()
 
+    async def test_recovery_reports_qualification_and_native_off_without_writes(self):
+        from custom_components.thermal_rhythm.sensor import HouseholdStatusSensor
+        c,states,call,unit=self.coordinated_scope(heat_standby_policy="scheduled",
+            pet_guard=True,presence_entities=["person.test"],presence_on_seconds=902)
+        c.entry.runtime_data=c
+        c.options["season_strategy"]="heating"
+        states["person.test"]=SimpleNamespace(state="home")
+        states["sensor.room"]=self.room("22.1")
+        states["climate.test"]=unit("off",6)
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.controller.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
+            c.loaded_at=0
+            await c._evaluate()
+            self.assertFalse(c.active_guard.armed)
+            self.assertEqual(c.attrs["reason"],"presence_unknown")
+            self.assertEqual(c.attrs["presence_waits"],[{"input":"Household presence","seconds":902}])
+            self.assertFalse(c.arm())
+            self.assertIn("qualifying",c.last_arm_failure)
+            self.assertEqual(c.native_continuity()[0]["reason"],"native_mode_not_enabled")
+            self.assertIn("Attention",c.maintenance_notice())
+            states["climate.test"]=unit("heat",22)
+            self.assertEqual(c.native_continuity(),[])
+            clock[0]=902
+            await c._evaluate()
+            self.assertFalse(c.active_guard.armed)
+            self.assertEqual(c.attrs["presence_waits"],[])
+            call.assert_not_awaited()
+            self.assertTrue(c.arm())
+            self.assertIsNone(c.last_arm_failure)
+        call.assert_not_awaited()
+
+    async def test_continuity_advisory_distinguishes_summer_and_observe(self):
+        c,states,call,unit=self.coordinated_scope(pet_guard=True)
+        c.options["season_strategy"]="cooling"
+        states["climate.test"]=unit("off",6)
+        states["climate.ac"]=unit("cool",28)
+        self.assertEqual(c.native_continuity()[0]["role"],"cool")
+        self.assertEqual(c.native_continuity()[0]["reason"],"native_target_outside_protection")
+        states["climate.ac"]=unit("cool",25)
+        self.assertEqual(c.native_continuity(),[])
+        c.options["control_mode"]="observe"
+        self.assertEqual(c.native_continuity(),[])
+        self.assertEqual(c.maintenance_notice(),"")
+        call.assert_not_awaited()
+
     async def test_household_next_schedule_point_is_informational(self):
         from zoneinfo import ZoneInfo
         c,states,call=self.make(rhythm_enabled=True,wake_time="07:35:00",
@@ -1754,6 +1800,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Global automatic control permission"}])
         thermostat = next(card for card in cards if card["type"] == "custom:thermal-rhythm-household-card")
         self.assertEqual(thermostat["heat"], "sensor.target_renamed")
+        self.assertEqual(thermostat["zone_control"],"switch.zone_renamed")
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
         self.assertIn("switch.zone_renamed", rows)
         self.assertNotIn("sensor.target_renamed", rows)
