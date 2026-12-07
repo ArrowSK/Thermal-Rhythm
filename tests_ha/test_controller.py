@@ -729,6 +729,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(advice.mode,expected)
         call.assert_not_awaited()
 
+    async def test_heating_start_threshold_uses_rounded_target_and_room_limit(self):
+        c,states,call,_=self.coordinated_scope("observe",pet_guard=True)
+        c.options.update(season_strategy="heating",demand_tolerance_c=0.3,
+                         activation_policy="off")
+        plan=SimpleNamespace(permits_write=True,target_c=21.45,reason="comfort_schedule")
+        monitor=SimpleNamespace(temperature_c=21.3)
+        _,targets,_,valid=c.coordinator.calculate(plan,monitor)
+        self.assertTrue(valid)
+        self.assertEqual(targets["climate.test"],21.5)
+        self.assertAlmostEqual(c.coordinator.heat_start_threshold_c,21.2)
+        c.options.update(activation_policy="room",activation_room_threshold_c=20.8)
+        c.coordinator.calculate(plan,monitor)
+        self.assertAlmostEqual(c.coordinator.heat_start_threshold_c,20.8)
+        call.assert_not_awaited()
+
     async def test_native_standby_keeps_winter_heat_and_summer_cool(self):
         for season,role,entity,temp,target in (("heating","heat","climate.test","22.4",22),
                                              ("cooling","cool","climate.ac","24.6",25)):

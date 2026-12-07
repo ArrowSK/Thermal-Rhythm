@@ -49,6 +49,8 @@ def zones(hass,connection,msg):
             "fan_reason":a.get("fan_reason"),"migration_review":z.options.get("migration_review",[]),
             "dependencies":a.get("dependency_audit",{}),
             "requested_hvac_mode":a.get("requested_hvac_mode"),
+            "heat_start_threshold_c":a.get("heat_start_threshold_c"),
+            "native_standby_policy":a.get("native_standby_policy"),
             "pet_guard":z.options["pet_guard"],"pet_guard_cross_season":z.options["pet_guard_cross_season"],
             "protected_min":z.options["protected_min_c"],
             "protected_max":z.options["protected_max_c"],"dynamic_inputs":any(z.options.get(k) for k in

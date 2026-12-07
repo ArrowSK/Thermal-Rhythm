@@ -75,6 +75,7 @@ class CoordinatedScope:
         self.profile_token=None
         self.profile_status="not_applied"
         self.shared_rooms={}
+        self.heat_start_threshold_c=None
 
     @property
     def roles(self):
@@ -332,6 +333,16 @@ class CoordinatedScope:
         valid=(plan.permits_write and monitor.temperature_c is not None and season!="unknown"
                and (not heat_enabled or heat is not None) and (not cool_enabled or cool is not None)
                and (not (heat_enabled and cool_enabled) or cool-heat>=o["hvac_deadband_c"]-1e-8))
+        self.heat_start_threshold_c=None
+        if (valid and heat_enabled and heat is not None and not self.failover.selected
+                and not o["shared_heat_room_entities"]
+                and plan.reason not in ("frost_protection","pet_protection_low","pet_protection_high",
+                                        "window_open","suspected_ventilation")):
+            threshold=heat-o["demand_tolerance_c"]-(o["opposite_season_margin_c"] if season=="summer" else 0)
+            if o["activation_policy"] in ("room","both"):
+                room_limit=finite_number(o["activation_room_threshold_c"])
+                threshold=min(threshold,room_limit) if room_limit is not None else None
+            self.heat_start_threshold_c=threshold
         from .environment import HVACAdvice
         advice=demand(monitor.temperature_c,heat,cool,season,self.machine.demand_role,
             deadband=o["hvac_deadband_c"],tolerance=o["demand_tolerance_c"],
@@ -362,6 +373,8 @@ class CoordinatedScope:
         if valid or not activation_valid:
             advice=restricted
         valid=valid and activation_valid
+        if not valid:
+            self.heat_start_threshold_c=None
         if (valid and o["off_when_away"] and self.zone.inputs.household_home is False
                 and plan.reason in ("away","window_open","suspected_ventilation")
                 and advice.reason not in ("protected_low","protected_high")):
@@ -741,6 +754,7 @@ class CoordinatedScope:
         return {"requested_hvac_mode":advice.mode,"hvac_decision_reason":advice.reason,
             "temperature_demand_mode":"idle" if standby else advice.mode,
             "native_standby_policy":advice.reason.removeprefix("native_standby_") if standby else None,
+            "heat_start_threshold_c":self.heat_start_threshold_c,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
             "profile_status":self.profile_status,"equipment_mode":self.o["equipment_mode"],
             "scope_equipment":list(self.roles),"shared_heat_rooms":dict(self.shared_rooms),"control_status":self.machine.status,
