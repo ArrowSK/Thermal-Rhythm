@@ -313,7 +313,7 @@ class ZoneController:
         cooling_possible = (state is None or state.state not in ("heat","off")
             or state.attributes.get("hvac_action") == "cooling" or not self._peer_clear())
         if self.coordinator:
-            cooling_possible = any(s.mode not in ("heat","off") or s.action=="cooling" for s in self.coordinator.states().values())
+            cooling_possible = self.coordinator.heat_only or any(s.mode not in ("heat","off") or s.action=="cooling" for s in self.coordinator.states().values())
             if "cool" in set().union(*self.coordinator.roles.values()):
                 proof = self.coordinator.proof(monotonic()).get("cool")
                 cooling_possible = cooling_possible or proof is None or proof[0]
@@ -541,10 +541,12 @@ class ZoneController:
         if self.coordinator:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or not restoring and self.task is not None and not self.task.done():
                 return self.arm_refused("The zone is not in ready standalone control or an evaluation is in progress.")
+            if not restoring and not self.coordinator.machine.armed:
+                self.coordinator.heat_only=False
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
                 cooling_off=all(self._state(entity)=="off" for entity,roles in self.coordinator.primary_roles.items() if "cool" in roles)
-                if not restoring or not cooling_off:
+                if not restoring or (not self.coordinator.heat_only and not cooling_off):
                     self.coordinator.machine.stop("backup_not_armed")
                     self.arm_refused("The stationary reserve could not be armed: "+self.emergency.status.replace("_"," ")+".")
                     result=False
@@ -814,11 +816,15 @@ class ZoneController:
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
             season=season,backup_selected=backup_selected)
-        if severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","checkpoint_changed","storage_unavailable"):
-            severity,reason="warning","primary_restart_"+self.restart.status
+        if self.active_guard.status=="heat_only_cooling_conflict":
+            severity,reason="critical","heat_only_cooling_conflict"
+        elif severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","checkpoint_changed","storage_unavailable"):
+            severity,reason="critical","primary_restart_"+self.restart.status
         elif (severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed
-                and self.restart.status=="waiting_for_fresh_evidence" and monotonic()-self.loaded_at>=1800):
-            severity,reason="warning","primary_restart_waiting_for_fresh_evidence"
+                and self.restart.status in ("waiting_for_fresh_evidence","waiting_for_cooling_reconciliation") and monotonic()-self.loaded_at>=1800):
+            severity,reason="critical","primary_restart_"+self.restart.status
+        elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
+            severity,reason="warning","primary_heat_only_recovery"
         elif severity not in ("critical","emergency") and self.restart.durable and self.active_guard.armed and not self.emergency.armed:
             severity,reason="warning","reserve_not_ready"
         if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
@@ -845,7 +851,7 @@ class ZoneController:
         self.attrs.update(self.manual.details())
         self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
         if (self.restart.durable and not self.active_guard.armed
-                and self.restart.status in ("checkpoint_saved","command_pending","restored")):
+                and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             await self.restart.revoke()
         await self.manual.save()
         for listener in tuple(self.listeners):

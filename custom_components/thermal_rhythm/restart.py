@@ -54,6 +54,17 @@ class RestartRestore:
                 and not o["maintenance_native"] and not o["maintenance_enabled"]
                 and not o["fan_entities"] and not o.get("profile_script"))
 
+    @property
+    def heat_only_allowed(self):
+        """Explicit opt-in for separate appliances and protected native standby."""
+        scope=self.z.coordinator
+        o=self.z.options
+        return bool(self.enabled and self.supported and self.durable and scope
+            and o.get("allow_heat_only_recovery") is True and o["equipment_mode"]=="combined"
+            and o["pet_guard"] and o["heat_standby_policy"]=="protected"
+            and scope.heating_roles and scope.cooling_roles
+            and len(scope.heating_roles)+len(scope.cooling_roles)==len(scope.primary_roles))
+
     async def load(self,first_setup):
         if not self.enabled:
             return
@@ -129,10 +140,10 @@ class RestartRestore:
                 return False
         return True
 
-    def _snapshot(self,after=None,*,baseline=False):
+    def _snapshot(self,after=None,*,baseline=False,heat_only=False):
         z=self.z
         scope=z.coordinator
-        roles=scope.primary_roles if scope else {z.source:{"heat"}}
+        roles=(scope.heating_roles if heat_only else scope.primary_roles) if scope else {z.source:{"heat"}}
         result={}
         for entity,allowed in roles.items():
             state=z.hass.states.get(entity)
@@ -140,8 +151,7 @@ class RestartRestore:
             # an outage. Only independent, fresh inactive evidence can do so.
             assumed_allowed=(self.durable and allowed==frozenset(("cool",))
                 and state is not None and state.state=="off"
-                and bool(z.options.get("cool_activity_entity"))
-                and z.health.value("cool_activity_entity",monotonic()) is False)
+                and scope is not None and scope.independent_cooling_off(after))
             if (state is None or state.state not in ("off",*allowed)
                     or state.attributes.get("assumed_state") is True and not assumed_allowed
                     or state.attributes.get("restored") is True):
@@ -239,13 +249,33 @@ class RestartRestore:
             return
         if monotonic()-z.loaded_at<z.options["startup_delay_seconds"]:
             return
-        evidence=self._snapshot(after=record["at"])
+        scope=z.coordinator
+        heat_only=record.get("heat_only") is True
+        evidence=None if heat_only else self._snapshot(after=record["at"])
+        saved=record["equipment"]
+        if heat_only or evidence is None and self.heat_only_allowed:
+            if not self.heat_only_allowed:
+                self.cancel()
+                self.status="checkpoint_rejected"
+                return
+            # A full checkpoint may narrow to primary heat only. Never infer
+            # physical cooling shutdown or silently expand a narrowed record.
+            quiet=(record.get("cooling_reported_quiet") is True if heat_only else
+                   all(isinstance(saved.get(e),dict) and saved[e].get("mode")=="off"
+                       for e in scope.cooling_roles))
+            if scope.cooling_conflict() or not (quiet or scope.independent_cooling_off(record["at"])):
+                self.status="waiting_for_cooling_reconciliation"
+                return
+            heat_only=True
+            saved={e:v for e,v in saved.items() if e in scope.heating_roles}
+            evidence=self._snapshot(after=record["at"],heat_only=True)
+        self.status="waiting_for_fresh_evidence"
         if evidence is None:
             return
         dependencies=self._dependencies()
         if dependencies is None:
             return
-        if evidence!=record["equipment"] or dependencies!=record["dependencies"]:
+        if evidence!=saved or dependencies!=record["dependencies"]:
             self.cancel()
             self.status="checkpoint_changed"
             return
@@ -256,9 +286,13 @@ class RestartRestore:
             return
         if not z._monitor_allows_write(z._monitor()):
             return
+        if scope is not None:
+            scope.heat_only=heat_only
         if z.arm(restoring=True):
             self.pending=None
-            self.status="restored"
+            self.status="restored_heat_only" if heat_only else "restored"
+        elif scope is not None:
+            scope.heat_only=False
 
     async def checkpoint(self, *, command_pending=False):
         """Durable permission with write-ahead marking of uncertain commands."""
@@ -270,15 +304,25 @@ class RestartRestore:
             self.status="storage_unavailable"
             return False
         z=self.z
-        evidence=self._snapshot(baseline=not command_pending)
+        scope=z.coordinator
+        heat_only=bool(scope and scope.heat_only)
+        evidence=self._snapshot(baseline=not command_pending,heat_only=heat_only)
+        if evidence is None and not heat_only and self.heat_only_allowed:
+            evidence=self._snapshot(baseline=not command_pending,heat_only=True)
+            heat_only=True
         dependencies=self._dependencies()
         if evidence is None or dependencies is None or (dependencies and not z.options["dependency_review_confirmed"]):
             self.status="checkpoint_evidence_unavailable"
             return False
         try:
-            await self.store.async_save({"authorized":True,"command_pending":command_pending,
+            record={"authorized":True,"command_pending":command_pending,
                 "at":dt_util.utcnow().timestamp(),"configuration":configuration_fingerprint(z.options),
-                "equipment":evidence,"dependencies":dependencies})
+                "equipment":evidence,"dependencies":dependencies}
+            if heat_only:
+                if not self.heat_only_allowed:
+                    return False
+                record.update(heat_only=True,cooling_reported_quiet=scope.cooling_reported_quiet(baseline=not command_pending))
+            await self.store.async_save(record)
             self.journal_pending=command_pending
             self.status="command_pending" if command_pending else "checkpoint_saved"
             return True

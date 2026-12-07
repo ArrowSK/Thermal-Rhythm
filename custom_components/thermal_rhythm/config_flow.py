@@ -147,6 +147,7 @@ def _options_schema(values,hass=None):
     fields[vol.Required("window_setback_c",default=values["window_setback_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0,max=40))
     fields[vol.Required("startup_delay_seconds",default=values["startup_delay_seconds"])]=vol.All(vol.Coerce(int),vol.Range(min=0,max=7200))
     fields[vol.Required("resume_after_restart",default=values["resume_after_restart"])]=selector.BooleanSelector()
+    fields[vol.Required("allow_heat_only_recovery",default=values["allow_heat_only_recovery"])]=selector.BooleanSelector()
     key="calibration_enable_entity"
     fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["binary_sensor","input_boolean","switch"])
     for key in ("additional_heating_entities","additional_cooling_entities"):
@@ -189,6 +190,7 @@ SETTINGS_GROUPS = {
         "cool_standby_policy",
         "startup_delay_seconds",
         "resume_after_restart",
+        "allow_heat_only_recovery",
         "additional_cooling_entities",
         "room_temperature_entity",
         "room_temperature_fallback_entity",
@@ -856,6 +858,10 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     and user_input.get("backup_heat_entity") not in primary
                     and user_input.get("backup_heat_entity") in backup
                     and not user_input.get("backup_cool_entity"))
+                if user_input.get("allow_heat_only_recovery") and (not fixed_parallel
+                        or mode!="combined" or not user_input["resume_after_restart"]
+                        or user_input["heat_standby_policy"]!="protected"):
+                    errors["allow_heat_only_recovery"]="heat_only_recovery_configuration"
                 if user_input["control_mode"]=="standalone" and user_input["emergency_fixed_heater"] and not fixed_parallel:
                     errors["emergency_fixed_heater"]="emergency_setup_required"
                 if user_input["parallel_heat_pump"] and (not parallel or user_input.get("backup_cool_entity")
