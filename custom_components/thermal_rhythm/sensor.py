@@ -199,7 +199,7 @@ def household_context(z):
     reading=z.hass.states.get(source) if source else None
     sensor_name=getattr(reading,"attributes",{}).get("friendly_name") or source
     backup_permission=None
-    if mode=="emergency_only":
+    if mode=="emergency_only" or mode=="standalone" and z.options.get("backup_heat_entity") and z.options.get("emergency_fixed_heater"):
         backup_permission=("disabled" if not z.emergency.armed else
                            "permitted" if z.dispatch_permitted else "blocked")
     return {"legacy_controller_name":(getattr(state,"attributes",{}).get("friendly_name") or legacy),
@@ -305,7 +305,17 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         z=self.controller
         a=z.attrs
         hold=z.manual.hold
-        return {**household_context(z),"temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,
+        # Resolve the current registry identity even for a user-edited dashboard
+        # whose saved card predates the zone-control configuration field.
+        from homeassistant.helpers import entity_registry as er
+        try:
+            control_entity=er.async_get(z.hass).async_get_entity_id("switch","thermal_rhythm",f"{z.entry.entry_id}_heating_control")
+        except (AttributeError,KeyError,TypeError):
+            control_entity=None
+        return {**household_context(z),"zone_control_entity":control_entity,
+            "native_continuity_attention":z.native_continuity() if not z.active_guard.armed or not z.dispatch_permitted else [],
+            "presence_waits":a.get("presence_waits",[]),"last_arm_failure":z.last_arm_failure,
+            "temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,
             "hold_status":z.manual.details()["manual_override_status"],
             "hold_return_until":hold.until+hold.release_minutes*60 if hold.until is not None else None,
             "automatic_control":z.active_guard.armed and z.master_enabled and z.options["control_mode"]!="emergency_only",

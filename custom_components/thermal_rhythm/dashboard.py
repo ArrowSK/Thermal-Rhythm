@@ -47,7 +47,7 @@ def dashboard_spec(hass, *, legacy=False):
         overview.append({"type":"custom:thermal-rhythm-household-card",
             "name":("Home climate" if len(entries)==1 else f"Climate · {entry.title}") if z.options.get("equipment_mode") == "combined" else entry.title,"indoor":indoor,"status":status,"heat":target,"source":z.source,
             "cool_sources":z.options.get("additional_cooling_entities",[]),
-            "cool":cool,"master":master,
+            "cool":cool,"master":master,"zone_control":control,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
         controls = [(control, "Allow backup heating" if not legacy and z.options.get("control_mode")=="emergency_only" else "Automatic control for this room"), (resume, "Resume schedule")]

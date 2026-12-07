@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.5 — Maintenance continuity and guided recovery
+
+- Show remaining initial presence qualification separately from missing inputs without shortening configured delays or assuming presence.
+- Display the actual zone control and latest coordinated rearm failure; global permission is not zone authorization.
+- Warn before ordinary settings saves and when a disarmed standalone zone has an unsuitable reported native seasonal appliance mode or target. When season is unknown or transitional, report all-off equipment without choosing a role.
+- Distinguish monitored Pet Guard limits from authorization to act and show configured stationary reserve permission in standalone operation.
+- Retain previous frontend resource aliases and user dashboard edits.
+
+Controlled-testing prerelease. This is a read-only continuity advisory and guided recovery improvement, not automatic native setpoint restoration or automatic rearming. Existing permission, safety, timing, ownership, standby and reserve policies remain unchanged. Before updating, verify a suitable native appliance mode and target and check other controllers and opposite-mode equipment. Physical operation and recovery acceptance remain necessary.
+
 ## 1.2.4 — Autonomous Climate Resilience
 
 - Add independent, opt-in heating and cooling standby strategies for supported coordinated primary appliances: switch off when satisfied (unchanged default), maintain scheduled target, or maintain the Pet Guard boundary.

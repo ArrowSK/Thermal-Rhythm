@@ -55,6 +55,7 @@ class ZoneController:
         self.lock = asyncio.Lock()
         self.value = None
         self.attrs = {}
+        self.last_arm_failure=None
         self.unit = hass.config.units.temperature_unit
         self.monitor = Monitor(None, "not_configured")
         self.monitor_source = None
@@ -430,17 +431,91 @@ class ZoneController:
         state=self.hass.states.get(entity)
         return state is not None and state.state=="off"
 
+    def native_continuity(self):
+        """Advisory only: inspect native targets before maintenance or after disarm.
+
+        No equipment writes, inferred physical activity or new permission.
+        A known active opposite role is never a reason to start this role.
+        """
+        o=self.options
+        if o["control_mode"]!=MODE_STANDALONE or o["season_strategy"]=="suspended":
+            return []
+        roles=self.coordinator.primary_roles if self.coordinator else {self.source:{"heat"}}
+        season=self.coordinator._season()[0] if self.coordinator else (
+            "summer" if o["season_strategy"]=="cooling" else "winter")
+        seasonal_role={"winter":"heat","summer":"cool"}.get(season)
+        if seasonal_role is not None and not any(seasonal_role in rs for rs in roles.values()):
+            return []
+        states={entity:self.hass.states.get(entity) for entity in roles}
+        active={getattr(state,"state",None) for state in states.values()} & {"heat","cool"}
+        result=[]
+        for entity,rs in roles.items():
+            state=states[entity]
+            attrs=getattr(state,"attributes",{}) or {}
+            mode=getattr(state,"state","unavailable")
+            # Before weather initialization or in transition season, report
+            # all-off/unknown equipment, but do not select a new operating role.
+            role=seasonal_role
+            if role is None:
+                if mode in rs and mode in ("heat","cool"):
+                    role=mode
+                elif not active:
+                    role=next(iter(rs)) if len(rs)==1 else "climate"
+                else:
+                    continue
+            if role not in rs and role!="climate":
+                continue
+            target=finite_number(attrs.get("temperature"))
+            target=TemperatureConverter.convert(target,self.unit,UnitOfTemperature.CELSIUS) if target is not None else None
+            reason=None
+            if mode in ("unknown","unavailable"):
+                reason="native_state_unavailable"
+            elif mode!=role:
+                reason="native_mode_not_enabled"
+            elif target is None:
+                reason="native_target_unknown"
+            elif o["pet_guard"] and (role=="heat" and target<o["protected_min_c"] or role=="cool" and target>o["protected_max_c"]):
+                reason="native_target_outside_protection"
+            if reason:
+                result.append({"entity_id":entity,"role":role,"mode":mode,"target_c":target,
+                    "assumed":bool(attrs.get("assumed_state")),"reason":reason})
+        return result
+
+    def maintenance_notice(self):
+        """A warning before a planned reload, never an arming or dispatch gate."""
+        if self.options["control_mode"]!=MODE_STANDALONE:
+            return ""
+        message="Saving pauses automatic control. Before saving, check the native appliance mode and target, and plan to rearm the zone and check its reserve."
+        if self.native_continuity():
+            message+=" Attention: the current reported seasonal appliance mode or target does not establish autonomous temperature protection. Restore a suitable native setting only after checking other controllers and opposite-mode equipment."
+        return message
+
+    def arm_refused(self,reason):
+        self.last_arm_failure=reason
+        return False
+
     @callback
     def arm(self, *, restoring=False):
+        self.last_arm_failure=None
         if not restoring:
             self.restart.cancel()
-        if not self.dispatch_permitted or monotonic()-self.loaded_at<self.options["startup_delay_seconds"]:
-            return False
+        if not self.dispatch_permitted:
+            reason=("Global permission is off." if not self.master_enabled else
+                    "Configuration is changing; wait for reload." if not self.configuration_current else
+                    "The configured external controller is active or unavailable." if not self.external_controller_clear() else
+                    "External control permission is off or unknown." if not self.custom_condition_clear else
+                    "External pause is active or unknown." if not self.explicit_hold_clear else
+                    "The zone is unloading or stopping.")
+            return self.arm_refused(reason)
+        if monotonic()-self.loaded_at<self.options["startup_delay_seconds"]:
+            return self.arm_refused("The configured startup delay has not elapsed.")
         if self.options["control_mode"]=="emergency_only":
             self._refresh_monitor()
             self.dependency_report=live_dependencies(self.hass,_claims(self.options))
             self.last_audit=monotonic()
             result=self.emergency.arm()
+            if not result:
+                self.arm_refused("Emergency backup is not eligible: "+self.emergency.status.replace("_"," ")+".")
             self.request()
             return result
         state = self.hass.states.get(self.source)
@@ -448,11 +523,11 @@ class ZoneController:
         self._environment(state)
         plan = self._policy(apply_rhythm=self.options["equipment_mode"]!="cooling")
         if self.options.get("migration_review") and not self.options["migration_review_confirmed"]:
-            return False
+            return self.arm_refused("Migration review is not confirmed.")
         self.dependency_report=live_dependencies(self.hass,_claims(self.options))
         self.last_audit=monotonic()
         if self.dependency_report["references"] and not self.options["dependency_review_confirmed"]:
-            return False
+            return self.arm_refused("Equipment dependency review is not confirmed.")
         if self.bridge:
             if self.closed or self.coordinator or self.task is not None and not self.task.done():
                 return False
@@ -465,10 +540,11 @@ class ZoneController:
             return result
         if self.coordinator:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or not restoring and self.task is not None and not self.task.done():
-                return False
+                return self.arm_refused("The zone is not in ready standalone control or an evaluation is in progress.")
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
                 self.coordinator.machine.stop("backup_not_armed")
+                self.arm_refused("The stationary reserve could not be armed: "+self.emergency.status.replace("_"," ")+".")
                 result=False
             if result:
                 self.manual.reconcile_arm(state)
@@ -655,6 +731,7 @@ class ZoneController:
             "control_status": self.active_guard.status,
             "restart_resume_status": self.restart.status,
             "reason": plan.reason,
+            "presence_waits": list(self.inputs.presence_waits) if plan.reason=="presence_unknown" else [],
             "input_issues": self.input_issues if plan.reason == "advanced_input_unknown" else [],
             "adaptive_reference_c": base_plan.target_c,
             "season_gate_mode":self.options["season_gate_mode"],

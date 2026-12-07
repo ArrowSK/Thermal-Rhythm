@@ -1010,6 +1010,8 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
         if section=="quick_setup" and any(k not in _section_fields(section) and k!="base" for k in errors):
             errors={k:v for k,v in errors.items() if k in _section_fields(section) or k=="base"}
             errors["base"]="other_settings_require_review"
+        z=getattr(entry,"runtime_data",None)
+        placeholders={"maintenance_notice":z.maintenance_notice() if z is not None and not z.closed else ""}
         if section and (not errors or all(k in _section_fields(section) or k=="base" for k in errors)):
-            return self.async_show_form(step_id=section,data_schema=_section_schema(values,section,self.hass),errors=errors)
-        return self.async_show_form(step_id="settings", data_schema=_options_schema(values,self.hass), errors=errors)
+            return self.async_show_form(step_id=section,data_schema=_section_schema(values,section,self.hass),errors=errors,description_placeholders=placeholders)
+        return self.async_show_form(step_id="settings", data_schema=_options_schema(values,self.hass), errors=errors,description_placeholders=placeholders)

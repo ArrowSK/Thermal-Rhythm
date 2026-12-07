@@ -435,34 +435,42 @@ class CoordinatedScope:
     def arm(self,plan,monitor):
         now=monotonic()
         if self.machine.armed or self.o["control_mode"]!=MODE_STANDALONE:
-            return False
+            return self.zone.arm_refused("The zone is already armed or is not in standalone mode.")
         self.zone.health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now)
         self.failover.selected=None
         if not self.zone.health.power_ready:
-            return False
+            return self.zone.arm_refused("Power availability or restoration checks are not ready.")
         if self.failover.configured:
             if self.failover.transfer(now) is True:
                 role=self.failover.choose(plan,monitor,now,True)
                 return bool(role and self.failover.activate(role,now))
             if not self.failover.primary_ready(now):
-                return False
+                return self.zone.arm_refused("Primary equipment transfer or backup interlock is not ready.")
         if any(v.state=="failed" or v.reason in ("fault_evidence_unknown","activity_evidence_unknown") for k,v in self.zone.health.status.items() if k.startswith("primary_")):
-            return False
-        _,_,_,valid=self.calculate(plan,monitor)
-        if not valid or not self.eligible() or set(self.proof(now))!=set().union(*self.roles.values()):
-            return False
+            return self.zone.arm_refused("Primary equipment fault or required activity evidence is unavailable.")
+        advice,_,_,valid=self.calculate(plan,monitor)
+        if not valid:
+            if plan.reason=="presence_unknown" and self.zone.inputs.presence_waits:
+                return self.zone.arm_refused("Presence is still qualifying; other presence inputs may also be unavailable.")
+            return self.zone.arm_refused("Climate policy is not ready: "+(plan.reason if not plan.permits_write else monitor.status if monitor.temperature_c is None else advice.reason).replace("_"," ")+".")
+        if not self.eligible():
+            return self.zone.arm_refused("Equipment capability, configuration or ownership verification failed.")
+        if set(self.proof(now))!=set().union(*self.roles.values()):
+            return self.zone.arm_refused("Required current equipment activity reports are unavailable.")
         states=self.states()
         active={s.mode for s in states.values() if s.mode!="off"}
         if any(s.mode=="off" and s.action in ("heating","cooling") for s in states.values()):
-            return False
+            return self.zone.arm_refused("Reported OFF mode conflicts with reported equipment activity.")
         if any(value[0] for role,value in self.proof(now).items() if role not in active):
-            return False
+            return self.zone.arm_refused("Activity evidence conflicts with the reported equipment mode.")
         result=self.machine.arm(states,self.roles,now)
         if result:
             self.reset_profile()
             self.failover.waiting_fault=False
             self.failover.recovery_latched=False
             self.failover.phase="normal"
+        else:
+            self.zone.arm_refused("Equipment modes or native targets conflict or are invalid.")
         return result
 
     async def _call(self,domain,service,data):

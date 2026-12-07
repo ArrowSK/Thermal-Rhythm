@@ -20,6 +20,16 @@ class AdvancedTests(unittest.TestCase):
         self.assertFalse(d.update(False,34,10,20))
         self.assertIsNone(aggregate([False,None]))
         self.assertTrue(aggregate([None,True]))
+    def test_initial_qualification_is_not_missing_input(self):
+        d=DelayedState()
+        self.assertIsNone(d.initializing_seconds(0,902,0))
+        self.assertIsNone(d.update(True,10,902,0))
+        self.assertEqual(d.initializing_seconds(11,902,0),901)
+        self.assertIsNone(d.update(True,911,902,0))
+        self.assertTrue(d.update(True,912,902,0))
+        self.assertIsNone(d.initializing_seconds(912,902,0))
+        self.assertIsNone(d.update(None,913,902,0))
+        self.assertIsNone(d.initializing_seconds(913,902,0))
     def test_schedule_selector(self):
         ids=["schedule.work","schedule.holiday"]
         states=dict(zip(ids,["off","on"]))
