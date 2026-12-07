@@ -170,6 +170,7 @@ class Changeover:
     last_start: float | None = None
     last_stop: dict = field(default_factory=dict)
     desired_role: str = "idle"
+    demand_role: str = "idle"
     stopping_role: str | None = None
 
     def stop(self, reason="disarmed"):
@@ -179,6 +180,7 @@ class Changeover:
         self.quiet_since=None
         self.active_role=None
         self.desired_role="idle"
+        self.demand_role="idle"
         self.stopping_role=None
 
     @staticmethod
@@ -212,6 +214,7 @@ class Changeover:
         self.active_role=next(iter(active),None)
         self.last_start=now if active else None
         self.desired_role=self.active_role or "idle"
+        self.demand_role=self.desired_role
         self.armed=True
         self.status="armed"
         return True
@@ -263,7 +266,7 @@ class Changeover:
             return False
         return True
 
-    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900,separate_start=()):
+    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900,separate_start=(),demanded_role=None):
         """proof maps role -> (active flag, report monotonic time) or missing.
         A fresh independent off report plus off HVAC mode is needed before starting.
         """
@@ -290,7 +293,10 @@ class Changeover:
                 return None
             self.stop("physical_activity_conflict")
             return None
+        # A thermostat may be enabled in standby without a room demand.
+        # Keep the demand hysteresis independent of the requested mode.
         self.desired_role=desired
+        self.demand_role=desired if demanded_role is None else demanded_role
         if desired!="idle" and any(finite_number(targets.get(k)) is None for k,rs in roles.items() if desired in rs):
             self.stop("unsupported_target")
             return None

@@ -331,7 +331,7 @@ class CoordinatedScope:
                and (not heat_enabled or heat is not None) and (not cool_enabled or cool is not None)
                and (not (heat_enabled and cool_enabled) or cool-heat>=o["hvac_deadband_c"]-1e-8))
         from .environment import HVACAdvice
-        advice=demand(monitor.temperature_c,heat,cool,season,self.machine.desired_role,
+        advice=demand(monitor.temperature_c,heat,cool,season,self.machine.demand_role,
             deadband=o["hvac_deadband_c"],tolerance=o["demand_tolerance_c"],
             margin=o["opposite_season_margin_c"],lower=lower if o["pet_guard"] else None,
             upper=upper if o["pet_guard"] else None,
@@ -353,7 +353,7 @@ class CoordinatedScope:
             # activation thresholds; equipment and ownership checks still apply.
             restricted,activation_valid=advice,True
         else:
-            restricted,activation_valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.desired_role,o,
+            restricted,activation_valid=restrict_demand(advice,monitor.temperature_c,self.zone.outdoor_c,self.machine.demand_role,o,
                 essential=plan.reason=="frost_after_absence" and advice.mode=="heat")
         if valid or not activation_valid:
             advice=restricted
@@ -377,7 +377,7 @@ class CoordinatedScope:
                 # Reapply configured activation thresholds: an idle demand
                 # must not accidentally bypass an explicit activation gate.
                 allowed,activation_valid=restrict_demand(proposed,monitor.temperature_c,
-                    self.zone.outdoor_c,self.machine.desired_role,o)
+                    self.zone.outdoor_c,self.machine.demand_role,o)
                 valid=valid and activation_valid
                 if allowed.mode==role and valid:
                     standby=heat_targets if role=="heat" else cool_targets
@@ -682,6 +682,7 @@ class CoordinatedScope:
             self.profile_token=None
             self.profile_pending=None
             self.profile_progress.clear()
+        standby=advice.reason in ("native_standby_scheduled","native_standby_protected")
         targets=heat if advice.mode=="heat" else cool if advice.mode=="cool" else {}
         if self.zone.master_enabled and self.machine.armed and not suspended:
             if self.o["control_mode"]!=MODE_STANDALONE or not valid or not self.eligible():
@@ -710,7 +711,8 @@ class CoordinatedScope:
                         min_run=self.o["compressor_run_minutes"]*60,
                         urgent=advice.reason in ("protected_low","protected_high"),
                         shutdown_timeout=self.o["shutdown_timeout_minutes"]*60,
-                        separate_start=self.separate_heat_starts(states,advice.mode))
+                        separate_start=self.separate_heat_starts(states,advice.mode),
+                        demanded_role="idle" if standby else advice.mode)
                     if command:
                         if command.mode=="off" or command.mode_only:
                             await self._call("climate","set_hvac_mode",{"entity_id":command.entity,"hvac_mode":command.mode})
@@ -724,7 +726,6 @@ class CoordinatedScope:
         if fail.selected and fail.recovery_latched and self.machine.armed and self.machine.status=="idle" and self.machine.quiet_since is not None and now-self.machine.quiet_since>=self.o["changeover_minutes"]*60:
             self.machine.stop("primary_recovery_ready_rearm_required")
             fail.phase="recovery_ready"
-        standby=advice.reason in ("native_standby_scheduled","native_standby_protected")
         return {"requested_hvac_mode":advice.mode,"hvac_decision_reason":advice.reason,
             "temperature_demand_mode":"idle" if standby else advice.mode,
             "native_standby_policy":advice.reason.removeprefix("native_standby_") if standby else None,

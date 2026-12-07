@@ -266,3 +266,16 @@ class NativeStandbyTests(unittest.TestCase):
             self.assertFalse(standby_configuration_valid({**o,**change},ROLES))
         self.assertFalse(standby_configuration_valid(o,{**ROLES,"climate.heat2":frozenset(("heat",))}))
         self.assertTrue(standby_configuration_valid({},ROLES))
+
+
+    def test_standby_mode_and_demand_history_are_distinct(self):
+        machine=Changeover()
+        states=state(h="heat")
+        self.assertTrue(machine.arm(states,ROLES,0))
+        self.assertIsNone(machine.step(states,ROLES,proof(0),"heat",TARGETS,0,demanded_role="idle"))
+        self.assertEqual(machine.desired_role,"heat")
+        self.assertEqual(machine.demand_role,"idle")
+        self.assertEqual(demand(21.9,22,25,"winter",machine.demand_role).mode,"idle")
+        self.assertEqual(demand(21.6,22,25,"winter",machine.demand_role).mode,"heat")
+        machine.stop()
+        self.assertEqual((machine.desired_role,machine.demand_role),("idle","idle"))

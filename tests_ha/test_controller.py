@@ -705,6 +705,66 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 call.assert_awaited_once_with("climate","set_temperature",
                     {"entity_id":entity,"temperature":expected},blocking=True)
 
+    async def test_native_standby_preserves_demand_hysteresis_after_ack(self):
+        c,states,call,unit=self.coordinated_scope(heat_standby_policy="protected",pet_guard=True)
+        c.options["season_strategy"]="heating"
+        states["climate.test"]=unit("heat",22)
+        states["sensor.room"]=self.room("22.4")
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_temperature",
+                {"entity_id":"climate.test","temperature":19.5},blocking=True)
+            states["climate.test"]=unit("heat",19.5)
+            states["sensor.room"]=self.room("21.9")
+            clock[0]=60
+            await c._evaluate()
+            self.assertEqual(c.coordinator.machine.demand_role,"idle")
+            self.assertEqual(c.coordinator.machine.desired_role,"heat")
+            self.assertEqual(call.await_count,1)
+            states["sensor.room"]=self.room("21.6")
+            clock[0]=120
+            await c._evaluate()
+            self.assertEqual(call.await_count,2)
+            self.assertEqual(call.await_args.args,("climate","set_temperature",
+                {"entity_id":"climate.test","temperature":22}))
+
+    async def test_native_standby_from_off_respects_dwell_and_remeha_split_start(self):
+        c,states,call,unit=self.coordinated_scope(heat_standby_policy="scheduled",pet_guard=True)
+        c.options["season_strategy"]="heating"
+        states["sensor.room"]=self.room("22.4")
+        states["climate.test"]=unit("off",None)
+        registry=SimpleNamespace(async_get=lambda entity:SimpleNamespace(platform="remeha_home"))
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.er",SimpleNamespace(async_get=lambda _:registry)), \
+             patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
+            self.assertTrue(c.arm())
+            await c._evaluate()
+            clock[0]=299
+            await c._evaluate()
+            call.assert_not_awaited()
+            clock[0]=300
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_hvac_mode",
+                {"entity_id":"climate.test","hvac_mode":"heat"},blocking=True)
+            states["climate.test"]=unit("heat",6)
+            clock[0]=330
+            await c._evaluate()
+            self.assertEqual(call.await_count,1)
+            clock[0]=360
+            await c._evaluate()
+            self.assertEqual(call.await_count,2)
+            self.assertEqual(call.await_args.args,("climate","set_temperature",
+                {"entity_id":"climate.test","temperature":22}))
+            states["climate.test"]=unit("heat",22)
+            clock[0]=390
+            await c._evaluate()
+            self.assertTrue(c.active_guard.armed)
+            self.assertIsNone(c.active_guard.pending)
+            self.assertEqual(c.attrs["temperature_demand_mode"],"idle")
+            self.assertEqual(call.await_count,2)
+
     async def test_native_standby_keeps_break_before_make_for_protection(self):
         c,states,call,unit=self.coordinated_scope(heat_standby_policy="scheduled",
             cool_standby_policy="scheduled",pet_guard=True,pet_guard_cross_season=True)
