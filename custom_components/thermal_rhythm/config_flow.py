@@ -10,7 +10,7 @@ from homeassistant.helpers import selector
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, DEFAULTS
 from .rhythm import smooth_target
-from .coordination import scope_devices
+from .coordination import scope_devices, standby_configuration_valid
 from .coordinated import conflicts
 from .resilience import backup_devices, backup_scope_issue
 from .migration import preview_import
@@ -134,6 +134,13 @@ def _options_schema(values,hass=None):
     fields[vol.Required("manual_override_reset_time",default=values["manual_override_reset_time"])]=selector.TimeSelector()
     fields[vol.Optional("shared_heat_room_entities",default=values["shared_heat_room_entities"])]=_entities("climate",True)
     fields[vol.Required("shared_heat_verified",default=values["shared_heat_verified"])]=selector.BooleanSelector()
+    for role in ("heat","cool"):
+        key=role+"_standby_policy"
+        fields[vol.Required(key,default=values[key])]=selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[
+                {"value":"off","label":"Switch off when satisfied (existing behaviour)"},
+                {"value":"scheduled","label":"Maintain scheduled target — verified native thermostat"},
+                {"value":"protected","label":"Maintain Pet Guard boundary — verified native thermostat"}]))
     for key in ("heating_demand_control","off_when_away"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     fields[vol.Required("window_open_action",default=values["window_open_action"])]=vol.In(["default","setback","off"])
@@ -178,6 +185,8 @@ SETTINGS_GROUPS = {
         "shared_heat_room_entities",
         "shared_heat_verified",
         "heating_demand_control",
+        "heat_standby_policy",
+        "cool_standby_policy",
         "startup_delay_seconds",
         "resume_after_restart",
         "additional_cooling_entities",
@@ -537,6 +546,8 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     updated.pop(CONF_CLIMATE,None)
                     # Explicit None also overrides a fallback in legacy entry data.
                     updated["primary_step_c"]=None
+                    updated["heat_standby_policy"]="off"
+                    updated["cool_standby_policy"]="off"
                     # These acknowledgements were made for the old equipment.
                     for key in ("dependency_review_confirmed","migration_review_confirmed",
                                 "manual_override_verified","shared_heat_verified","calibration_verified",
@@ -758,6 +769,17 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             demand_control=user_input["heating_demand_control"]
             coordinated=mode!="heating" or demand_control or bool(user_input["shared_heat_room_entities"]) or bool(user_input.get("backup_heat_entity") or user_input.get("backup_cool_entity"))
             from .activation import configuration_valid
+            try:
+                if not standby_configuration_valid(candidate,scope_devices(candidate)):
+                    errors["base"]="native_standby_configuration"
+            except (ValueError,TypeError):
+                errors["equipment_mode"]="invalid_scope"
+            # A different appliance must not silently inherit an opt-in made
+            # for the old thermostat. Require off before reselecting standby.
+            if any(user_input.get(k)!=values.get(k) for k in ("equipment_mode","additional_heating_entities","additional_cooling_entities")):
+                for key in ("heat_standby_policy","cool_standby_policy"):
+                    if values.get(key,"off")!="off" and user_input[key]!="off":
+                        errors[key]="native_standby_reconfirm"
             if not configuration_valid(candidate,coordinated):
                 errors["activation_policy"]="activation_configuration"
             if demand_control and (mode!="heating" or user_input["control_mode"]=="compatibility"

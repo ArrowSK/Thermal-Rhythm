@@ -5,6 +5,50 @@ from .environment import HVACAdvice
 from .heating import same
 
 ROLES = ("heat","cool")
+STANDBY_POLICIES=("off","scheduled","protected")
+
+def standby_configuration_valid(options,roles):
+    """Only explicit opt-in for one autonomous primary appliance per role.
+
+    Shared-room demand and dedicated heating demand control deliberately
+    retain their existing switching semantics. Ordinary native heating
+    without a coordinator already preserves its thermostat setpoint.
+    """
+    for role in ROLES:
+        policy=options.get(role+"_standby_policy","off")
+        if policy not in STANDBY_POLICIES:
+            return False
+        if policy=="off":
+            continue
+        if (options.get("control_mode")=="compatibility"
+                or options.get("equipment_mode") not in ("combined","reversible","cooling")
+                or options.get("shared_heat_room_entities") or options.get("heating_demand_control")
+                or sum(role in supported for supported in roles.values())!=1
+                or policy=="protected" and not options.get("pet_guard")):
+            return False
+    return True
+
+def standby_role(advice,season,active,*,heat_enabled,cool_enabled,options):
+    """Select a thermostat standby mode only for ordinary satisfied demand.
+
+    Preserve explicit shutdown/protection decisions. In transition season
+    retain an allowed reported role; never start an arbitrary role from OFF.
+    This is selection, not authority to dispatch.
+    """
+    if advice.mode!="idle" or advice.reason!="comfort_band":
+        return None
+    if season=="winter":
+        role="heat"
+    elif season=="summer":
+        role="cool"
+    elif season=="transition" and len(active)==1:
+        role=next(iter(active))
+    else:
+        return None
+    if (role=="heat" and not heat_enabled or role=="cool" and not cool_enabled
+            or role not in ROLES or options.get(role+"_standby_policy","off") not in ("scheduled","protected")):
+        return None
+    return role
 
 def seasonal_roles(season,indoor,lower,upper,*,heat_enabled,cool_enabled,protection):
     """Prefer the season's role; allow the other only for a protection breach."""
@@ -126,6 +170,7 @@ class Changeover:
     last_start: float | None = None
     last_stop: dict = field(default_factory=dict)
     desired_role: str = "idle"
+    demand_role: str = "idle"
     stopping_role: str | None = None
 
     def stop(self, reason="disarmed"):
@@ -135,6 +180,7 @@ class Changeover:
         self.quiet_since=None
         self.active_role=None
         self.desired_role="idle"
+        self.demand_role="idle"
         self.stopping_role=None
 
     @staticmethod
@@ -168,6 +214,7 @@ class Changeover:
         self.active_role=next(iter(active),None)
         self.last_start=now if active else None
         self.desired_role=self.active_role or "idle"
+        self.demand_role=self.desired_role
         self.armed=True
         self.status="armed"
         return True
@@ -219,7 +266,7 @@ class Changeover:
             return False
         return True
 
-    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900,separate_start=()):
+    def step(self,states,roles,proof,desired,targets,now,*,dwell=300,compressor=300,min_run=180,urgent=False,shutdown_timeout=900,separate_start=(),demanded_role=None):
         """proof maps role -> (active flag, report monotonic time) or missing.
         A fresh independent off report plus off HVAC mode is needed before starting.
         """
@@ -246,7 +293,10 @@ class Changeover:
                 return None
             self.stop("physical_activity_conflict")
             return None
+        # A thermostat may be enabled in standby without a room demand.
+        # Keep the demand hysteresis independent of the requested mode.
         self.desired_role=desired
+        self.demand_role=desired if demanded_role is None else demanded_role
         if desired!="idle" and any(finite_number(targets.get(k)) is None for k,rs in roles.items() if desired in rs):
             self.stop("unsupported_target")
             return None

@@ -230,3 +230,52 @@ class SeparateModeStartTests(unittest.TestCase):
         self.assertIsNone(m.step(states,ROLES,proof(360),"heat",TARGETS,360))
         self.assertIsNone(m.pending)
         self.assertTrue(m.armed)
+
+
+class NativeStandbyTests(unittest.TestCase):
+    def test_role_selection_season_and_transition(self):
+        from custom_components.thermal_rhythm.coordination import standby_role
+        from custom_components.thermal_rhythm.environment import HVACAdvice
+        options={"heat_standby_policy":"scheduled","cool_standby_policy":"protected"}
+        for season,active,expected in (("winter",set(),"heat"),("summer",set(),"cool"),
+                ("transition",{"heat"},"heat"),("transition",{"cool"},"cool"),
+                ("transition",set(),None),("transition",{"heat","cool"},None),("unknown",set(),None)):
+            with self.subTest(season=season,active=active):
+                self.assertEqual(standby_role(HVACAdvice("idle","comfort_band"),season,active,
+                    heat_enabled=True,cool_enabled=True,options=options),expected)
+        self.assertIsNone(standby_role(HVACAdvice("idle","comfort_band"),"winter",set(),
+            heat_enabled=False,cool_enabled=True,options=options))
+        self.assertIsNone(standby_role(HVACAdvice("idle","comfort_band"),"summer",set(),
+            heat_enabled=True,cool_enabled=True,options={}))
+
+    def test_standby_never_replaces_shutdown_or_protection(self):
+        from custom_components.thermal_rhythm.coordination import standby_role
+        from custom_components.thermal_rhythm.environment import HVACAdvice
+        for reason in ("ventilation","away_shutdown","protection_unserved_high","protection_unserved_low",
+                       "room_activation_threshold","outdoor_activation_threshold","invalid_scope_inputs","verified_primary_recovery"):
+            self.assertIsNone(standby_role(HVACAdvice("idle",reason),"winter",{"heat"},
+                heat_enabled=True,cool_enabled=True,options={"heat_standby_policy":"scheduled"}))
+        self.assertIsNone(standby_role(HVACAdvice("cool","protected_high"),"winter",{"heat"},
+            heat_enabled=True,cool_enabled=True,options={"heat_standby_policy":"scheduled"}))
+
+    def test_standby_scope_validation(self):
+        from custom_components.thermal_rhythm.coordination import standby_configuration_valid
+        o={"equipment_mode":"combined","control_mode":"standalone","heat_standby_policy":"scheduled","cool_standby_policy":"protected","pet_guard":True}
+        self.assertTrue(standby_configuration_valid(o,ROLES))
+        for change in ({"pet_guard":False},{"control_mode":"compatibility"},{"shared_heat_room_entities":["climate.other"]},{"heat_standby_policy":"unknown"},{"heating_demand_control":True},{"equipment_mode":"heating"}):
+            self.assertFalse(standby_configuration_valid({**o,**change},ROLES))
+        self.assertFalse(standby_configuration_valid(o,{**ROLES,"climate.heat2":frozenset(("heat",))}))
+        self.assertTrue(standby_configuration_valid({},ROLES))
+
+
+    def test_standby_mode_and_demand_history_are_distinct(self):
+        machine=Changeover()
+        states=state(h="heat")
+        self.assertTrue(machine.arm(states,ROLES,0))
+        self.assertIsNone(machine.step(states,ROLES,proof(0),"heat",TARGETS,0,demanded_role="idle"))
+        self.assertEqual(machine.desired_role,"heat")
+        self.assertEqual(machine.demand_role,"idle")
+        self.assertEqual(demand(21.9,22,25,"winter",machine.demand_role).mode,"idle")
+        self.assertEqual(demand(21.6,22,25,"winter",machine.demand_role).mode,"heat")
+        machine.stop()
+        self.assertEqual((machine.desired_role,machine.demand_role),("idle","idle"))
