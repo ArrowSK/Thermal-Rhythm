@@ -166,6 +166,14 @@ class RestartRestore:
         audit=live_dependencies(self.z.hass,_claims(self.z.options))
         if audit.get("unavailable_indexes"):
             return None
+        if self.durable:
+            result=[]
+            for ref in audit["references"]:
+                consumer=self.z.hass.states.get(ref["consumer"])
+                if consumer is None or consumer.state in ("unknown","unavailable"):
+                    return None
+                result.append([ref["entity_id"],ref["consumer"],consumer.state])
+            return sorted(result)
         return sorted([r["entity_id"],r["consumer"]] for r in audit["references"])
 
     async def capture(self):

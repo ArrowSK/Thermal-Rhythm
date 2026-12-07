@@ -662,6 +662,21 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         call.assert_awaited_once()
         self.assertTrue(c.restart.journal_pending)
 
+    async def test_durable_restart_records_consumer_enablement(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            failover_policy="automatic",pet_guard=True,resume_after_restart=True)
+        report={"references":[{"entity_id":"climate.test","consumer":"automation.old_control"},
+                              {"entity_id":"climate.test","consumer":"automation.safety_cap"}],"unavailable_indexes":[]}
+        states["automation.old_control"]=SimpleNamespace(state="off")
+        states["automation.safety_cap"]=SimpleNamespace(state="on")
+        with patch("custom_components.thermal_rhythm.restart.live_dependencies",return_value=report):
+            baseline=c.restart._dependencies()
+            self.assertIn(["climate.test","automation.safety_cap","on"],baseline)
+            states["automation.old_control"].state="on"
+            self.assertNotEqual(c.restart._dependencies(),baseline)
+        call.assert_not_awaited()
+
     async def test_fixed_backup_can_use_reported_states_without_activity_sensors(self):
         c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
             emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
