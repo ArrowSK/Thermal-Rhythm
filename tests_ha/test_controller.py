@@ -758,7 +758,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             elif action=="set_temperature" and states["climate.test"].state=="heat":
                 states["climate.test"].attributes["temperature"]=data["temperature"]
         call.side_effect=service
-        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry), \
+        with patch("custom_components.thermal_rhythm.coordinated.er",SimpleNamespace(async_get=lambda _:registry)), \
              patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
             self.assertTrue(c.arm())
             await c._evaluate()
@@ -799,7 +799,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         registry=SimpleNamespace(async_get=lambda entity:SimpleNamespace(
             platform="remeha_home" if entity=="climate.test" else "smartir"))
         clock=[0]
-        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry), \
+        with patch("custom_components.thermal_rhythm.coordinated.er",SimpleNamespace(async_get=lambda _:registry)), \
              patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]), \
              patch("custom_components.thermal_rhythm.emergency_ir.monotonic",side_effect=lambda:clock[0]), \
              patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
@@ -834,11 +834,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_separate_start_selects_registry_platform_and_off_heat_only(self):
         c,states,call,unit=self.coordinated_scope()
         registry=SimpleNamespace(async_get=lambda entity:SimpleNamespace(platform="smartir"))
-        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry):
+        with patch("custom_components.thermal_rhythm.coordinated.er",SimpleNamespace(async_get=lambda _:registry)):
             self.assertEqual(c.coordinator.separate_heat_starts(c.coordinator.states(),"heat"),())
             self.assertEqual(c.coordinator.separate_heat_starts(c.coordinator.states(),"cool"),())
         registry.async_get=lambda entity:SimpleNamespace(platform="remeha_home")
-        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry):
+        with patch("custom_components.thermal_rhythm.coordinated.er",SimpleNamespace(async_get=lambda _:registry)):
             self.assertEqual(c.coordinator.separate_heat_starts(c.coordinator.states(),"heat"),("climate.test",))
             states["climate.test"]=unit("heat",22)
             self.assertEqual(c.coordinator.separate_heat_starts(c.coordinator.states(),"heat"),())
@@ -849,7 +849,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states["sensor.room"]=self.room("20")
         registry=SimpleNamespace(async_get=lambda entity:SimpleNamespace(platform="remeha_home"))
         clock=[0]
-        with patch("custom_components.thermal_rhythm.coordinated.er.async_get",return_value=registry), \
+        with patch("custom_components.thermal_rhythm.coordinated.er",SimpleNamespace(async_get=lambda _:registry)), \
              patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]):
             self.assertTrue(c.arm())
             await c._evaluate()
