@@ -76,6 +76,8 @@ class CoordinatedScope:
         self.profile_status="not_applied"
         self.shared_rooms={}
         self.heat_start_threshold_c=None
+        self.comfort_targets={}
+        self.comfort_roles=[]
         # A recovered scope cannot issue cooling commands until revalidated.
         self.heat_only=False
         self.heat_only_since=None
@@ -562,6 +564,9 @@ class CoordinatedScope:
                 and plan.reason in ("away","window_open","suspected_ventilation")
                 and advice.reason not in ("protected_low","protected_high")):
             advice=HVACAdvice("idle","away_shutdown")
+        # Preserve the rounded policy targets before native standby replaces them.
+        self.comfort_targets={"heat":dict(heat_targets),"cool":dict(cool_targets)} if valid else {}
+        self.comfort_roles=[role for role,enabled in (("heat",heat_enabled),("cool",cool_enabled)) if enabled] if valid else []
         # Standby is a requested thermostat mode, not physical activity or
         # a new source of demand. Only ordinary satisfied comfort can enter
         # it; explicit shutdown, protection, faults and backup recovery win.
@@ -1008,6 +1013,7 @@ class CoordinatedScope:
             "reported_cooling_recovery":self.reported_cooling_recovery and self.machine.armed,
             "heat_start_threshold_c":self.heat_start_threshold_c,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
+            "comfort_targets":self.comfort_targets,"comfort_roles":self.comfort_roles,
             "profile_status":self.profile_status,"equipment_mode":self.o["equipment_mode"],
             "scope_equipment":list(self.roles),"shared_heat_rooms":dict(self.shared_rooms),"control_status":self.machine.status,
             "failover_phase":fail.phase,"selected_backup":fail.selected,

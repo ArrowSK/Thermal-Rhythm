@@ -155,7 +155,12 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             wake_entity="input_datetime.wake",curve_points=[{"time":"08:30:00","heat":22,"cool":24,"transition_minutes":30}])
         states["input_datetime.wake"]=SimpleNamespace(state="2026-12-05 08:35:00")
         now=datetime(2026,12,5,8,45,tzinfo=ZoneInfo("Europe/Budapest"))
-        self.assertEqual(c.manual.next_schedule_point(now),datetime(2026,12,5,9,30,tzinfo=now.tzinfo).timestamp())
+        stamp=c.manual.next_schedule_point(now)
+        self.assertEqual(stamp,datetime(2026,12,5,9,30,tzinfo=now.tzinfo).timestamp())
+        self.assertEqual(c.manual.next_schedule_targets(now,stamp),{"heat":22})
+        c.options["comfort_temperature_entity"]="input_number.dynamic"
+        self.assertEqual(c.manual.next_schedule_targets(now,stamp),{})
+        c.options["comfort_temperature_entity"]=None
         states["input_datetime.wake"].state="unknown"
         self.assertIsNone(c.manual.next_schedule_point(now))
         call.assert_not_awaited()
@@ -883,6 +888,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 await c._evaluate()
                 call.assert_awaited_once_with("climate","set_temperature",
                     {"entity_id":entity,"temperature":expected},blocking=True)
+                self.assertEqual(c.attrs["comfort_targets"][role][entity],22 if role=="heat" else 25)
 
     async def test_native_standby_preserves_demand_hysteresis_after_ack(self):
         c,states,call,unit=self.coordinated_scope(heat_standby_policy="protected",pet_guard=True)
@@ -1939,6 +1945,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("sensor.target_renamed", rows)
         sections=spec["views"][0]["sections"]
         self.assertEqual(sections[0]["cards"],[thermostat])
+        self.assertEqual(spec["views"][3]["cards"][0],thermostat)
         self.assertIn(master,sections[1]["cards"])
         self.assertTrue(any(row["entity"]=="switch.zone_renamed" for card in sections[1]["cards"] if card["type"]=="entities" for row in card["entities"]))
         self.assertEqual(sections[2]["column_span"],2)

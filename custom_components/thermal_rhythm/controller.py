@@ -610,7 +610,10 @@ class ZoneController:
                 except Exception:
                     self.active_guard.stop("evaluation_failed")
                     self.emergency.stop("evaluation_failed")
-                    await self.restart.revoke()
+                    if self.restart.auto_requested:
+                        await self.restart.block_auto("evaluation_failed")
+                    else:
+                        await self.restart.revoke()
                     await self._revoke_emergency_resume()
                     self.trv.stop()
                     self.circulation.stop()
@@ -635,6 +638,7 @@ class ZoneController:
         if self.restart.stopping:
             return
         await self.restart.try_restore()
+        await self.restart.try_initial_arm()
         emergency_was_armed=self.emergency.armed
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
@@ -658,7 +662,15 @@ class ZoneController:
             self.trv.stop()
             self.circulation.stop()
         if not self.dispatch_permitted:
-            await self._revoke_emergency_resume()
+            # A temporary custom pause may suspend a saved Auto request but
+            # does not itself revoke an independent reserve authorization.
+            temporary_pause=(self.restart.auto_requested and self.master_enabled
+                and self.configuration_current and self.external_controller_clear()
+                and (not self.custom_condition_clear or not self.explicit_hold_clear))
+            if temporary_pause and self.emergency.resume_authorized:
+                self.emergency.resume_requested=True
+            else:
+                await self._revoke_emergency_resume()
         if (self.emergency.resume_requested and self.dispatch_permitted
                 and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
             if self.emergency.arm():
@@ -756,6 +768,8 @@ class ZoneController:
             "observed_room_temperature": finite_number(attrs.get("current_temperature")),
             "reference_temperature_c": self.options[CONF_REFERENCE_C],
             "requested_temperature_c": plan.target_c,
+            "comfort_targets": {"heat":{self.source:decision.target}} if not self.coordinator and plan.permits_write and decision.target is not None else {},
+            "comfort_roles": ["heat"] if not self.coordinator and plan.permits_write and decision.target is not None else [],
             "pet_guard": self.options["pet_guard"],
             "pet_guard_cross_season": self.options["pet_guard_cross_season"],
             "protected_min_c": self.options["protected_min_c"],
@@ -820,7 +834,12 @@ class ZoneController:
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status
         if emergency_was_armed and not self.emergency.armed:
-            await self._revoke_emergency_resume()
+            if (self.restart.auto_requested and self.emergency.resume_requested
+                    and self.master_enabled and self.configuration_current and self.external_controller_clear()
+                    and (not self.custom_condition_clear or not self.explicit_hold_clear)):
+                pass
+            else:
+                await self._revoke_emergency_resume()
         if self.options.get("emergency_fixed_heater"):
             self.attrs["backup_wait_seconds"]=self.emergency.fixed_wait_seconds
             self.attrs["backup_requested_target"]=self.emergency.heat_target
@@ -865,17 +884,25 @@ class ZoneController:
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:
             self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())
-        self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
+        local_now=dt_util.now()
+        self.attrs["next_schedule_point"]=self.manual.next_schedule_point(local_now) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
+        self.attrs["next_schedule_targets_c"]=self.manual.next_schedule_targets(local_now,self.attrs["next_schedule_point"])
         if (self.restart.durable and not self.restart.stopping and not self.active_guard.armed
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             transient_fault=(self.active_guard.status in ("primary_fault","fault_during_pending_command",
                 "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed")
-                or self.active_guard.status=="scope_suspended" and self.monitor.temperature_c is None
-                    and base_plan.permits_write)
-            if not (transient_fault and self.dispatch_permitted
+                or self.active_guard.status=="scope_suspended" and (self.monitor.temperature_c is None
+                    and base_plan.permits_write or self.restart.auto_requested
+                    and not self.coordinator.ownership_conflict())
+                or self.restart.auto_requested and self.active_guard.status in ("custom_condition_blocked","manual_hold"))
+            if not (transient_fault and (self.dispatch_permitted or self.restart.auto_requested
+                    and self.master_enabled and self.configuration_current and self.external_controller_clear())
                     and not self.coordinator.ownership_conflict()
                     and await self.restart.defer_after_fault()):
-                await self.restart.revoke()
+                if self.restart.auto_requested and self.master_enabled and self.configuration_current:
+                    await self.restart.block_auto(self.active_guard.status)
+                else:
+                    await self.restart.revoke()
         await self.manual.save()
         for listener in tuple(self.listeners):
             try:

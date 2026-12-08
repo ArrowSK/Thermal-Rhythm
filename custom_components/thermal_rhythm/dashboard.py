@@ -5,7 +5,7 @@ from .master import KEY
 
 DASHBOARD_PATH="thermal-rhythm-climate"
 
-def dashboard_spec(hass, *, legacy=False):
+def dashboard_spec(hass, *, legacy=False, previous=False):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
@@ -27,6 +27,7 @@ def dashboard_spec(hass, *, legacy=False):
     history=[]
     equipment=[{"type":"markdown","content":("Native appliance controls are separate from Thermal Rhythm. Changing equipment modes here may suspend automatic management. Use the Overview for everyday operation." if legacy else "## Your equipment\nMode, target and measured temperature are separate. Native controls are for direct appliance changes, which may be overridden by the existing controller or pause Thermal Rhythm. Check Overview before rearming.")}]
     shown_equipment=set()
+    thermostats=[]
     entries = hass.config_entries.async_entries(DOMAIN)
     for entry in entries:
         z=getattr(entry,"runtime_data",None)
@@ -50,6 +51,8 @@ def dashboard_spec(hass, *, legacy=False):
             "cool":cool,"master":master,"zone_control":control,
             "heat_control":entity("number","temporary_target_heat"),
             "cool_control":entity("number","temporary_target_cool")})
+        if not legacy and not previous:
+            thermostats.append(dict(overview[-1]))
         controls = [(control, "Allow backup heating" if not legacy and z.options.get("control_mode")=="emergency_only" else "Automatic control for this room"), (resume, "Resume schedule")]
         if legacy:
             controls[:0] = [(status, "Climate status"), (indoor, "Room temperature"),
@@ -128,7 +131,7 @@ def dashboard_spec(hass, *, legacy=False):
         overview_view,
         _detail_view("History", "mdi:chart-line", history, "No temperature history yet.", legacy),
         _detail_view("Health", "mdi:shield-check", health, "No loaded zone health entities.", legacy),
-        {"title":"Equipment","path":"equipment",**({"icon":"mdi:devices"} if legacy else {}),"cards":equipment},
+        {"title":"Equipment","path":"equipment",**({"icon":"mdi:devices"} if legacy else {}),"cards":thermostats+equipment},
         {"title":"Configuration","path":"configuration",**({"icon":"mdi:cog"} if legacy else {}),"type":"panel",
          "cards":[{"type":"custom:thermal-rhythm-admin-card"}]}]}
 

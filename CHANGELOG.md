@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.7 — Everyday thermostat
+
+- Put the effective seasonal comfort target and guarded adjustment controls first on Overview and Equipment. Keep appliance standby targets separate from comfort targets.
+- Reuse the existing manual hold policy, including Resume schedule, for supported single-device heating and cooling roles. Preserve permission and equipment checks.
+- Explain restart recovery status in household diagnostics; preserve custom dashboard views and legacy frontend resources.
+
+- Separate persistent Auto permission from runtime arming in supported stationary-reserve recovery zones. Retry initial readiness and recoverable faults without requiring an operator. Preserve manual-review blocks and the existing actuator safeguards.
+
+Controlled-testing candidate; physical installation acceptance remains separate.
+
 ## 1.2.6 — Independent primary recovery
 
 - Persist explicitly armed primary recovery independently of an approved stationary reserve. Reconcile interrupted absolute native heating commands from fresh state, retry read-only recovery, and keep ambiguous commands disarmed.

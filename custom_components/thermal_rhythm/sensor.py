@@ -159,6 +159,25 @@ _CONTROL_EXPLANATIONS={
     "stopping_heat":"Heating shutdown requested; awaiting equipment acknowledgement.",
     "stopping_cool":"Cooling shutdown requested; awaiting equipment acknowledgement.",
 }
+_RESTART_EXPLANATIONS={
+    "waiting_for_initial_arm":"Auto is enabled. Waiting for equipment, sensors and safety checks before starting.",
+    "auto_review_required":"Auto is enabled but manual safety review is required. Turn Auto off and on after resolving the issue.",
+    "evaluation_failed":"Automatic control stopped after an evaluation error. Review Health before turning Auto off and on.",
+    "disabled":"Automatic restart recovery is disabled.",
+    "unsupported":"This equipment configuration does not support automatic restart recovery.",
+    "no_checkpoint":"No saved automatic control authorization was found. Arm the zone once after configuring recovery.",
+    "waiting_for_fresh_evidence":"Waiting for fresh equipment and room sensor reports, matching ownership and startup checks.",
+    "waiting_for_cooling_reconciliation":"Waiting for cooling activity reconciliation. An assumed OFF state is not physical proof.",
+    "waiting_for_command_reconciliation":"Waiting for a fresh settled report of an interrupted native heating command.",
+    "checkpoint_changed":"Saved equipment or ownership evidence changed. Review the equipment and rearm.",
+    "checkpoint_rejected":"Saved recovery authorization is no longer valid for this configuration.",
+    "unresolved_command":"An interrupted command could not safely be reconciled.",
+    "unresolved_recovery":"An interrupted recovery could not safely be reconciled.",
+    "storage_unavailable":"Recovery authorization storage is unavailable.",
+    "checkpoint_evidence_unavailable":"Required equipment or ownership evidence could not be saved.",
+    "revoked":"Saved authorization was revoked.",
+    "cancelled":"Automatic recovery was cancelled.",
+}
 _WAITING_STATUS={
     "changeover_wait":"Waiting for safe changeover",
     "waiting_physical_shutdown":"Waiting for shutdown confirmation",
@@ -242,7 +261,9 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         if z.options["control_mode"]=="emergency_only":
             return "Emergency backup armed" if z.emergency.armed else "Emergency backup not armed"
         if not z.active_guard.armed:
-            if z.restart.status=="waiting_for_fresh_evidence":
+            if z.restart.auto_requested:
+                return "Auto enabled — waiting for safety checks" if z.restart.status.startswith("waiting_for_") else "Auto enabled — review required"
+            if z.restart.status.startswith("waiting_for_"):
                 return "Waiting for safe restart checks"
             return "Automatic control not active"
         if not z.dispatch_permitted:
@@ -280,8 +301,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return "Recommendations only; Thermal Rhythm does not send equipment commands."
         if z.options["control_mode"]=="emergency_only":
             return "Only the separately configured emergency backup is managed."
-        if z.restart.status=="waiting_for_fresh_evidence" and not z.active_guard.armed:
-            return "Checking fresh equipment reports and saved restart permission."
+        if not z.active_guard.armed and z.restart.enabled and z.restart.status in _RESTART_EXPLANATIONS:
+            return _RESTART_EXPLANATIONS[z.restart.status]+(" Last rearm attempt: "+z.last_arm_failure if z.last_arm_failure else "")
         if not z.active_guard.armed and z.active_guard.status in _CONTROL_EXPLANATIONS:
             return _CONTROL_EXPLANATIONS[z.active_guard.status]
         if a.get("hvac_decision_reason") in ("protection_unserved_low","protection_unserved_high"):
@@ -309,10 +330,28 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         # whose saved card predates the zone-control configuration field.
         from homeassistant.helpers import entity_registry as er
         try:
-            control_entity=er.async_get(z.hass).async_get_entity_id("switch","thermal_rhythm",f"{z.entry.entry_id}_heating_control")
+            registry=er.async_get(z.hass)
+            control_entity=registry.async_get_entity_id("switch","thermal_rhythm",f"{z.entry.entry_id}_heating_control")
+            resume_entity=registry.async_get_entity_id("button","thermal_rhythm",f"{z.entry.entry_id}_resume_adaptive")
+            target_controls={role:registry.async_get_entity_id("number","thermal_rhythm",f"{z.entry.entry_id}_temporary_target_{role}") for role in ("heat","cool")}
         except (AttributeError,KeyError,TypeError):
-            control_entity=None
+            control_entity=resume_entity=None
+            target_controls={}
+        comfort=a.get("comfort_targets",{})
+        def boundary(role):
+            values=list(comfort.get(role,{}).values())
+            if not values or None in values:
+                return None
+            return max(values) if role=="heat" else min(values)
         return {**household_context(z),"zone_control_entity":control_entity,
+            "resume_entity":resume_entity,"target_controls":target_controls,
+            "comfort_heat_target":boundary("heat"),"comfort_cool_target":boundary("cool"),
+            "comfort_roles":a.get("comfort_roles",[]),"comfort_unit":str(z.unit),
+            "restart_resume_status":z.restart.status,"restart_explanation":_RESTART_EXPLANATIONS.get(z.restart.status) or ("Auto is enabled but automatic control is blocked. Review Health and resolve the reported problem before turning Auto off and on." if z.restart.auto_requested and not z.active_guard.armed else None),
+            "auto_requested":z.restart.auto_requested if z.restart.auto_mode else z.active_guard.armed,
+            "persistent_auto":z.restart.auto_mode,
+            "heat_only_recovery":a.get("heat_only_recovery",False),
+            "reported_cooling_recovery":a.get("reported_cooling_recovery",False),
             "native_continuity_attention":z.native_continuity() if not z.active_guard.armed or not z.dispatch_permitted else [],
             "presence_waits":a.get("presence_waits",[]),"last_arm_failure":z.last_arm_failure,
             "temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,
@@ -326,6 +365,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "heat_start_threshold_c":a.get("heat_start_threshold_c"),
             "native_standby_policy":a.get("native_standby_policy"),
             "next_schedule_point":a.get("next_schedule_point"),
+            "next_schedule_targets_c":a.get("next_schedule_targets_c",{}),
             "independent_temperature_c":a.get("independent_temperature_c"),
             "monitor_status":a.get("monitor_status"),
             "using_fallback_temperature":a.get("using_fallback_temperature"),

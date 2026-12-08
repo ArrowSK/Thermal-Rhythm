@@ -237,13 +237,13 @@ class ThermalRhythmPanel extends HTMLElement{
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -252,7 +252,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v126.js";
+   const resource="/thermal_rhythm/frontend-v127.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -460,11 +460,13 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
  render(){
   if(!this.config||!this._hass)return;
   const c=this.config,h=this._hass,root=this.shadowRoot;
-  const zoneControl=h.states[c.status]?.attributes?.zone_control_entity||c.zone_control;
-  const signature=JSON.stringify([c.name,[...this.pendingControls],... [c.master,c.indoor,c.status,c.heat,c.cool,c.heat_control,c.cool_control,c.source,zoneControl,...(c.cool_sources||[])].map(id=>id&&h.states[id])]);
+  const info=h.states[c.status]?.attributes||{};
+  const zoneControl=info.zone_control_entity||c.zone_control;
+  const heatControl=info.target_controls?.heat||c.heat_control,coolControl=info.target_controls?.cool||c.cool_control,resume=info.resume_entity;
+  const signature=JSON.stringify([c.name,[...this.pendingControls],... [c.master,c.indoor,c.status,c.heat,c.cool,heatControl,coolControl,resume,c.source,zoneControl,...(c.cool_sources||[])].map(id=>id&&h.states[id])]);
   if(signature===this.signature)return;this.signature=signature;
   root.replaceChildren(E("style",style+
-   "ha-card{display:block;overflow:hidden}.climate{padding:clamp(20px,3vw,28px)}.climate h2{font-size:20px;margin-top:4px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(42px,7vw,56px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:8px 0 10px}.status{display:inline-block;color:var(--primary-text-color);background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:999px;font-size:13px;line-height:1.3;padding:6px 12px;margin:0 0 6px}.climate>p.muted{margin:8px 0;font-variant-numeric:tabular-nums}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:12px}.target{background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:12px}.value{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;margin:8px 0 0}.target-buttons{display:flex;gap:8px;margin-top:12px}.target-buttons button{flex:1;min-width:44px;font-size:20px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.5;margin:18px 0 0}"));
+   "ha-card{display:block;overflow:hidden}.climate{padding:clamp(20px,3vw,28px)}.climate h2{font-size:20px;margin-top:4px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(42px,7vw,56px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:8px 0 10px}.status{display:inline-block;color:var(--primary-text-color);background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:999px;font-size:13px;line-height:1.3;padding:6px 12px;margin:0 0 6px}.climate>p.muted{margin:8px 0;font-variant-numeric:tabular-nums}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:12px}.target{background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:12px}.value{font-size:clamp(38px,6vw,52px);line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums;margin:8px 0 0}.target-buttons{display:flex;gap:8px;margin-top:12px}.target-buttons button{flex:1;min-width:44px;min-height:48px;font-size:26px}.climate .room-reading{font-size:18px;font-weight:500;margin:8px 0}.climate .targets{margin:8px 0 16px}.target-hero{padding:18px;text-align:center}.target-hero .target-buttons{justify-content:center}.target-hero .target-buttons button{max-width:96px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.5;margin:18px 0 0}"));
   const card=E("ha-card"),wrap=E("section",undefined,"climate"),details=disclosure(this,"climateDetails","More about the mode and equipment");details.className="disclosure climate-details";
   wrap.append(E("div","Your climate","eyebrow"),E("h2",c.name||"Home"));
   const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};
@@ -475,7 +477,8 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const monitorUnavailable=["sensor_unavailable","sensor_stale","invalid_monitor_limits"].includes(temperatureInfo.monitor_status);
   const validated=temperatureInfo.independent_temperature_c!=null&&Number.isFinite(fallbackTemperature);
   const indoorDisplay=monitorUnavailable?"—":validated?`${displayTemperature(fallbackTemperature,temperatureUnit(h))} ${temperatureUnit(h)}`:format(c.indoor);
-  wrap.append(E("p","Room temperature"+(hold.room_sensor_name?" · "+hold.room_sensor_name:""),"eyebrow"),E("div",indoorDisplay,"temperature"));
+  const targets=E("div",undefined,"targets");
+  wrap.append(targets,E("p","Room temperature"+(hold.room_sensor_name?" · "+hold.room_sensor_name:""),"eyebrow"),E("div",indoorDisplay,"room-reading"));
   const redundantBackupStatus=hold.control_mode==="emergency_only"&&(status?.state==="Emergency backup not armed"&&hold.backup_permission_state==="disabled"||status?.state==="Emergency backup armed"&&hold.backup_permission_state==="permitted");
   if(!redundantBackupStatus)wrap.append(E("p",status&&!["unknown","unavailable"].includes(status.state)?status.state:"Climate status unavailable","status"));
   const modes={observe:["Monitoring only","Thermal Rhythm makes recommendations and sends no equipment commands."],emergency_only:["Emergency backup only","Thermal Rhythm monitors for backup conditions; it does not run the normal heating schedule."],standalone:["Direct control",hold.dispatch_permission===false&&hold.automatic_control?"Zone authorised; equipment requests are currently blocked.":hold.dispatch_permission===true&&hold.automatic_control?"Zone authorised for automatic requests; equipment activity is separate.":hold.automatic_control?"Automatic equipment control is active.":"Automatic equipment control is not active."],compatibility:["Existing controller","Equipment is assigned to an existing controller; check its availability."]};
@@ -487,8 +490,9 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   if(continuity){const warning=E("section",undefined,"notice");warning.setAttribute("role","status");warning.append(E("strong","Check native temperature protection"),E("p",continuity));const link=E("a","Open Equipment");link.href="/thermal-rhythm-climate/equipment";warning.append(link);wrap.append(warning)}
   if(hold.control_mode==="standalone"||hold.control_mode==="emergency_only"||hold.control_mode==="compatibility"){
    const zone=zoneControl&&h.states[zoneControl],permission=E("section",undefined,"target");
-   permission.append(E("strong","Zone automatic control"),E("p",zone?.state==="on"?"Armed":zone?.state==="off"?"Not armed":"Permission unavailable"));
-   if(zone?.state==="off"&&hold.last_arm_failure)permission.append(E("p","Last rearm attempt: "+hold.last_arm_failure,"muted"));
+   const permissionText=hold.persistent_auto===true&&zone?.state==="on"?(hold.automatic_control&&hold.dispatch_permission?"Auto · Active":hold.restart_resume_status?.startsWith("waiting_for_")?"Auto · Waiting":"Auto · Review required"):zone?.state==="on"?"Armed":zone?.state==="off"?(hold.persistent_auto?"Off":"Not armed"):"Permission unavailable";
+   permission.append(E("strong","Zone automatic control"),E("p",permissionText));
+   if(!hold.automatic_control&&hold.last_arm_failure)permission.append(E("p","Last rearm attempt: "+hold.last_arm_failure,"muted"));
    if(typeof zoneControl==="string"&&zoneControl.startsWith("switch.")&&availableState(zone)){
     const button=E("button","Open zone control");button.type="button";button.onclick=()=>{
      const live=this._hass,latest=live.states[c.status]?.attributes?.zone_control_entity||c.zone_control;
@@ -501,7 +505,11 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const desired={heat:"Heating",cool:"Cooling",idle:"No heating or cooling"}[hold.requested_hvac_mode];
   if(desired)details.append(E("p","Thermal Rhythm request: "+desired+" (not confirmed equipment activity).","muted"));
   const localStamp=value=>new Date(Number(value)*1000).toLocaleString(undefined,h.config?.time_zone?{timeZone:h.config.time_zone}:undefined);
-  if(hold.next_schedule_point!=null&&Number.isFinite(Number(hold.next_schedule_point))&&hold.control_mode!=="observe"&&hold.control_mode!=="emergency_only")wrap.append(E("p","Next configured schedule point: "+localStamp(hold.next_schedule_point)+". Equipment timing depends on demand and safety checks.","muted"));
+  if(hold.next_schedule_point!=null&&Number.isFinite(Number(hold.next_schedule_point))&&hold.control_mode!=="observe"&&hold.control_mode!=="emergency_only"){
+   const unit=temperatureUnit(h),next=hold.next_schedule_targets_c||{},roles=hold.comfort_roles;
+   const values=[["heat","Heating"],["cool","Cooling"]].filter(([role])=>(!Array.isArray(roles)||!roles.length||roles.includes(role))&&next[role]!=null&&Number.isFinite(Number(next[role]))).map(([role,label])=>label+" "+displayTemperature(Number(next[role]),unit)+" "+unit);
+   wrap.append(E("p","Next configured schedule point: "+localStamp(hold.next_schedule_point)+(values.length?" · "+values.join(" / "):"")+". Equipment timing depends on demand and safety checks.","muted"));
+  }
   const master=c.master&&h.states[c.master];
   if(c.master){const permission=master?.state==="on"?"Automatic control permitted globally — not proof of an armed zone":master?.state==="off"?"Automatic control paused":"Automatic control permission unknown";(master?.state==="on"?details:wrap).append(E("p",permission,"muted"))}
   if(fallback)wrap.append(E("p","Using the backup room temperature sensor because the primary sensor is unavailable or stale.","muted"));
@@ -515,6 +523,9 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
    const protectionPermission=hold.control_mode==="standalone"&&hold.dispatch_permission!==true?" · Monitoring only; automatic protection not authorised":"";
    wrap.append(E("p","Pet Guard · "+protection+protectionPermission+(monitorUnavailable||protection==="Threshold breached"?" — check Health":""),"muted"));details.append(E("p","Pet Guard enabled"+range+" · "+protection+season+". Protection requests depend on equipment availability and permission.","muted"))
   }
+  if(hold.heat_only_recovery)wrap.append(E("p","Degraded recovery · heating only; cooling restricted.","notice"));
+  if(hold.reported_cooling_recovery)wrap.append(E("p","Emergency recovery · AC activity unverified.","notice"));
+  if(!hold.automatic_control&&hold.restart_explanation&&hold.control_mode==="standalone")details.append(E("p","Restart recovery: "+hold.restart_explanation,"muted"));
   if(hold.activity_evidence==="reported_unverified")details.append(E("p","Equipment coordination uses reported states. IR state is assumed and cannot confirm the appliance's actual operation.","muted"));
   if(hold.incident&&!["normal","unknown","unavailable"].includes(hold.incident)){
    const alert=E("section",undefined,"notice incident");alert.setAttribute("role","status");
@@ -537,6 +548,11 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
    const expiry=returning?" · Returning to schedule"+(hold.hold_return_until!=null&&Number.isFinite(Number(hold.hold_return_until))?" by "+localStamp(hold.hold_return_until):""):hold.hold_until!=null&&Number.isFinite(Number(hold.hold_until))?" · Until "+localStamp(hold.hold_until):" · No expiry set";
    const stateText=inactive?" · Saved, not active":paused?" · Paused":"";
    wrap.append(E("p",role+" adjustment"+targetText+expiry+stateText+". Use Resume schedule in climate controls to clear the hold; it does not arm equipment.","muted"));
+   if(resume&&availableState(h.states[resume])){
+    const button=E("button","Resume schedule");button.type="button";button.disabled=this.pendingControls.size>0;
+    button.onclick=async()=>{if(this.pendingControls.size||!availableState(this._hass.states[resume]))return;this.pendingControls.add(resume);this.signature=null;this.render();try{await this._hass.callService("button","press",{entity_id:resume});this.adjustmentMessage="Schedule resume requested."}catch(err){this.adjustmentMessage=err.message||"Could not resume schedule."}finally{this.pendingControls.delete(resume);this.signature=null;this.render()}};
+    wrap.append(button);
+   }
   }
   if([c.source,...(c.cool_sources||[])].some(id=>h.states[id]?.attributes?.assumed_state)){wrap.append(E("p","Air conditioner: state assumed.","muted"));details.append(E("p","Changes made with the air conditioner's own remote may not be visible here.","muted"))}
   const appliance=c.source&&h.states[c.source];
@@ -544,15 +560,19 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   for(const id of c.cool_sources||[]){const device=h.states[id];if(device&&!['unknown','unavailable'].includes(device.state)&&device.attributes?.temperature!=null)details.append(E("p",(device.attributes.friendly_name||"Cooling equipment")+" setpoint: "+device.attributes.temperature+" "+(device.attributes.temperature_unit||temperatureUnit(h))+(device.attributes.assumed_state?" (assumed)":" (reported)"),"muted"))}
   const missingRecommendations=[c.heat,c.cool].filter(id=>id&&(!h.states[id]||["unknown","unavailable"].includes(h.states[id].state)));
   if(missingRecommendations.length){const warning=E("section",undefined,"notice");warning.append(E("strong","Temperature recommendation"+(missingRecommendations.length>1?"s":"")+" unavailable"),E("p",presenceQualification(hold)||recommendationExplanation(hold.recommendation_reason,hold.recommendation_input_issues,hold.device_limit_reason)),E("p","This does not establish that your existing heating controller or backup equipment has failed.","muted"));const link=E("a","Review climate inputs");link.href="/thermal-rhythm-climate/configuration";warning.append(link);wrap.append(warning)}
-  const targets=E("div",undefined,"targets");
   const emergency=hold.control_mode==="emergency_only"||status?.state?.startsWith("Emergency backup");
   const emergencyNote=hold.backup_trigger==="boiler_unavailable"?"The fixed backup can be requested when the boiler is unavailable for the configured delay and the room is below the backup threshold. A reported state does not confirm actual heating.":"Emergency backup can attempt to start the selected heater when the room remains too cold. The normal heating schedule remains under the existing controller. An infrared command does not confirm actual heating.";
   const note=E("p",emergency?emergencyNote:"Temperature adjustments are available when the zone is armed and temporary control is configured. Monitoring does not control appliances.","note");note.setAttribute("role","status");
-  for(const [label,sensor,control] of [["Heating target",c.heat,c.heat_control],["Cooling target",c.cool,c.cool_control]]){
+  const roles=Array.isArray(hold.comfort_roles)?hold.comfort_roles:null;
+  for(const [role,label,sensor,control] of [["heat","Heating target",c.heat,heatControl],["cool","Cooling target",c.cool,coolControl]]){
    if(!sensor&&!control)continue;
-   const box=E("div",undefined,"target"),current=control&&h.states[control];
-   const valid=availableState(current)&&availableState(status)&&hold.control_mode==="standalone"&&hold.dispatch_permission===true;
-   box.append(E("div",label.replace(" target",valid?" temporary adjustment":" recommendation"),"eyebrow"),E("div",format(valid?control:sensor),"value"));
+   if(roles?.length&&!roles.includes(role)){details.append(E("p",label+" · inactive season","muted"));continue}
+   const box=E("div",undefined,"target target-hero"),current=control&&h.states[control];
+   const valid=availableState(current)&&availableState(status)&&hold.control_mode==="standalone"&&hold.dispatch_permission===true&&(!roles||roles.includes(role));
+   const comfort=hold[role==="heat"?"comfort_heat_target":"comfort_cool_target"];
+   const hasComfort=Object.keys(hold).includes(role==="heat"?"comfort_heat_target":"comfort_cool_target");
+   const displayed=hasComfort?(comfort!=null&&Number.isFinite(Number(comfort))?Number(comfort).toFixed(1)+" "+(hold.comfort_unit||temperatureUnit(h)):"—"):hold.native_standby_policy?"—":format(valid?control:sensor);
+   box.append(E("div",roles?.length===1?(hold.dispatch_permission===true?"Current comfort target":"Comfort recommendation"):label,"eyebrow"),E("div",displayed,"value"));
    
    if(control){const buttons=E("div",undefined,"target-buttons");for(const [text,sign] of [["−",-1],["+",1]]){
     const button=E("button",text);button.type="button";button.setAttribute("aria-label",(sign<0?"Decrease ":"Increase ")+label.toLowerCase().replace(" target","")+" target");
@@ -561,13 +581,14 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
      const live=this._hass,state=live.states[control],value=Number(state?.state),step=Number(state?.attributes?.step),min=Number(state?.attributes?.min),max=Number(state?.attributes?.max);
      const liveStatus=live.states[c.status];if(!availableState(liveStatus)||liveStatus.attributes?.dispatch_permission!==true||liveStatus.attributes?.control_mode!=="standalone"||c.master&&live.states[c.master]?.state!=="on")return;
      if(!state||["unknown","unavailable"].includes(state.state)||!Number.isFinite(value)||!Number.isFinite(step)||step<=0||!Number.isFinite(min)||!Number.isFinite(max))return;
-     const next=Math.min(max,Math.max(min,value+sign*step));if(next===value)return;
+     const liveRole=liveStatus.attributes?.comfort_roles;if(Array.isArray(liveRole)&&!liveRole.includes(role))return;
+     const next=Math.min(max,Math.max(min,Number((value+sign*step).toFixed(6))));if(next===value)return;
      this.pendingControls.add(control);this.render();
      try{await live.callService("number","set_value",{entity_id:control,value:next});this.adjustmentMessage="Temperature request submitted. Check the displayed target for acceptance."}catch(err){this.adjustmentMessage=err.message||"Temperature request could not be accepted."}finally{this.pendingControls.delete(control);this.signature=null;this.render()}
     };buttons.append(button)}box.append(buttons)}
    targets.append(box)
   }
-  wrap.append(targets);details.append(note);const policy=holdPolicy(hold);if(policy&&hold.control_mode==="standalone")wrap.append(E("p",policy,"muted"));if(hold.control_mode==="observe"||hold.control_mode==="emergency_only"||hold.control_mode==="compatibility"){const p=E("p","For an everyday temperature change, use the existing controller. Native appliance controls are separate and may be overridden by that controller.","muted");const link=E("a","View appliance controls");link.href="/thermal-rhythm-climate/equipment";details.append(p);wrap.append(link)}if(this.adjustmentMessage){const result=E("p",this.adjustmentMessage,"muted");result.setAttribute("role","status");wrap.append(result)}wrap.append(details);card.append(wrap);root.append(card)
+  details.append(note);const policy=holdPolicy(hold);if(policy&&hold.control_mode==="standalone")wrap.append(E("p",policy,"muted"));if(hold.control_mode==="observe"||hold.control_mode==="emergency_only"||hold.control_mode==="compatibility"){const p=E("p","For an everyday temperature change, use the existing controller. Native appliance controls are separate and may be overridden by that controller.","muted");const link=E("a","View appliance controls");link.href="/thermal-rhythm-climate/equipment";details.append(p);wrap.append(link)}if(this.adjustmentMessage){const result=E("p",this.adjustmentMessage,"muted");result.setAttribute("role","status");wrap.append(result)}wrap.append(details);card.append(wrap);root.append(card)
  }
 }
 if(!customElements.get("thermal-rhythm-household-card"))customElements.define("thermal-rhythm-household-card",ThermalRhythmHouseholdCard);
