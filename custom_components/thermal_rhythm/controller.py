@@ -549,8 +549,13 @@ class ZoneController:
             result=self.coordinator.arm(plan,self._monitor())
             if result and self.coordinator.failover.fixed_heater_parallel and not (self.emergency.armed or self.emergency.arm()):
                 cooling_off=all(self._state(entity)=="off" for entity,roles in self.coordinator.primary_roles.items() if "cool" in roles)
+                reserve_waiting_for_cooling=(self.restart.reported_cooling_allowed
+                    and self.emergency.resume_authorized and self.coordinator.fixed_reserve_off_fresh()
+                    and self.emergency.eligible(require_cooling=False)
+                    and all(self.restart.reported_cooler(entity,self.hass.states.get(entity))
+                            for entity in self.coordinator.cooling_roles))
                 if (not restoring and not self.restart.heat_only_allowed
-                        or not self.coordinator.heat_only and not cooling_off):
+                        or not self.coordinator.heat_only and not cooling_off and not reserve_waiting_for_cooling):
                     self.coordinator.machine.stop("backup_not_armed")
                     self.arm_refused("The stationary reserve could not be armed: "+self.emergency.status.replace("_"," ")+".")
                     result=False
@@ -860,18 +865,23 @@ class ZoneController:
             severity,reason="warning","primary_restart_checkpoint_changed"
         elif severity not in ("critical","emergency") and recovery_waiting:
             severity,reason="warning",("primary_restart_heater_unavailable" if self.restart.unavailable_native_heating()
+                else "primary_restart_waiting_for_cooling_reconciliation" if self.restart.unavailable_reported_cooling()
                 else "primary_restart_"+self.restart.status)
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
             # Working heating in winter is not itself a failure. Keep the
             # limitation visible in the dashboard and preserve real warnings.
             if season=="winter" and severity in ("normal","information"):
                 severity,reason="normal","normal"
-            elif season!="winter":
+            elif season!="winter" and not (self.restart.reported_cooling_allowed and self.restart.recovery_in_progress() and not recovery_waiting):
                 severity,reason="warning","primary_heat_only_recovery"
-        elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.reported_cooling_recovery and self.active_guard.armed:
+        elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.reported_cooling_recovery and self.active_guard.armed and not self.restart.reported_cooling_allowed:
             severity,reason="warning","reported_cooling_recovery"
         elif severity not in ("critical","emergency") and self.restart.durable and self.active_guard.armed and not self.emergency.armed:
-            severity,reason="warning","reserve_not_ready"
+            if not (self.restart.reported_cooling_allowed and self.emergency.resume_authorized
+                    and self.coordinator.fixed_reserve_off_fresh()
+                    and self.coordinator.cooling_conflict()
+                    and self.emergency.eligible(require_cooling=False)):
+                severity,reason="warning","reserve_not_ready"
         if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
             reserve_in_use=(self.emergency.attempt.attempt_recorded or self.emergency.fixed_failover.owned
                             or self.emergency.fixed_failover.start_pending or self.emergency.fixed_failover.stop_pending)
@@ -919,7 +929,7 @@ class ZoneController:
         if (self.restart.durable and not self.restart.stopping and not self.active_guard.armed
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             transient_fault=(self.active_guard.status in ("primary_fault","fault_during_pending_command",
-                "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed")
+                "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed","reported_cooler_unavailable")
                 or self.active_guard.status=="scope_suspended" and (self.monitor.temperature_c is None
                     and base_plan.permits_write or self.restart.auto_requested
                     and not self.coordinator.ownership_conflict())

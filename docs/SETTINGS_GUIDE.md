@@ -41,6 +41,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 | Resume previously armed climate after an HA restart | Off |
 | Allow heating-only recovery without verified cooling shutdown | Off |
 | Allow reported-state emergency cooling recovery | Off |
+| Allow ordinary reported-state cooling recovery (IR) | Off by default. Use only for a verified absolute-command, separate assumed-state cooler with native compressor protection and acceptable undetected overlap. Restores ordinary seasonal cooling and Pet Guard without treating software state as physical feedback. |
 | Control mode | Observe |
 | Equipment configuration (heating / cooling / combined / reversible) | heating |
 | Primary thermostat temperature step (°C) | Not set; enter a verified value only when the device does not report it. |

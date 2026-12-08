@@ -342,7 +342,10 @@ class CoordinatedScope:
                     if stamp is None:
                         break
                     age=(dt_util.utcnow()-stamp).total_seconds()
-                    if not 0<=age<=self.o["activity_max_age_minutes"]*60:
+                    reported=(role=="cool" and self.zone.restart.reported_cooler(getattr(member,"entity_id",None),member))
+                    if role=="cool" and self.zone.restart.reported_cooling_allowed and member.attributes.get("assumed_state") is True and not reported:
+                        break
+                    if age<0 or not reported and age>self.o["activity_max_age_minutes"]*60:
                         break
                     action=member.attributes.get("hvac_action")
                     if action in ("drying","fan"):
@@ -877,6 +880,13 @@ class CoordinatedScope:
             self.machine.quiet_since=None
             if self.machine.pending or self.profile_pending:
                 self.machine.stop("fault_during_pending_command")
+        elif (self.machine.armed and not self.heat_only
+                and self.zone.restart.reported_cooling_allowed and self.zone.restart.unavailable_reported_cooling()):
+            # A lost cooler that could not safely narrow to heat-only is a
+            # recoverable communication fault, not a new ownership decision.
+            self.machine.stop("reported_cooler_unavailable")
+            fail.phase="suspect"
+            suspended=True
         elif fail.configured and any(v.state=="suspect" and v.reason=="unavailable" for k,v in health.status.items() if k.startswith("primary_")):
             # Preserve a previously granted session during the failure-detection
             # grace period, but never dispatch or retry while state is unknown.
@@ -1011,6 +1021,7 @@ class CoordinatedScope:
             "native_standby_policy":advice.reason.removeprefix("native_standby_") if standby else None,
             "heat_only_recovery":self.heat_only and self.machine.armed,
             "reported_cooling_recovery":self.reported_cooling_recovery and self.machine.armed,
+            "reported_cooling_policy":self.zone.restart.reported_cooling_allowed,
             "heat_start_threshold_c":self.heat_start_threshold_c,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
             "comfort_targets":self.comfort_targets,"comfort_roles":self.comfort_roles,
