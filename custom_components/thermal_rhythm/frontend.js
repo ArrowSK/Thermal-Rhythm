@@ -504,7 +504,11 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const desired={heat:"Heating",cool:"Cooling",idle:"No heating or cooling"}[hold.requested_hvac_mode];
   if(desired)details.append(E("p","Thermal Rhythm request: "+desired+" (not confirmed equipment activity).","muted"));
   const localStamp=value=>new Date(Number(value)*1000).toLocaleString(undefined,h.config?.time_zone?{timeZone:h.config.time_zone}:undefined);
-  if(hold.next_schedule_point!=null&&Number.isFinite(Number(hold.next_schedule_point))&&hold.control_mode!=="observe"&&hold.control_mode!=="emergency_only")wrap.append(E("p","Next configured schedule point: "+localStamp(hold.next_schedule_point)+". Equipment timing depends on demand and safety checks.","muted"));
+  if(hold.next_schedule_point!=null&&Number.isFinite(Number(hold.next_schedule_point))&&hold.control_mode!=="observe"&&hold.control_mode!=="emergency_only"){
+   const unit=temperatureUnit(h),next=hold.next_schedule_targets_c||{},roles=hold.comfort_roles;
+   const values=[["heat","Heating"],["cool","Cooling"]].filter(([role])=>(!Array.isArray(roles)||!roles.length||roles.includes(role))&&next[role]!=null&&Number.isFinite(Number(next[role]))).map(([role,label])=>label+" "+displayTemperature(Number(next[role]),unit)+" "+unit);
+   wrap.append(E("p","Next configured schedule point: "+localStamp(hold.next_schedule_point)+(values.length?" · "+values.join(" / "):"")+". Equipment timing depends on demand and safety checks.","muted"));
+  }
   const master=c.master&&h.states[c.master];
   if(c.master){const permission=master?.state==="on"?"Automatic control permitted globally — not proof of an armed zone":master?.state==="off"?"Automatic control paused":"Automatic control permission unknown";(master?.state==="on"?details:wrap).append(E("p",permission,"muted"))}
   if(fallback)wrap.append(E("p","Using the backup room temperature sensor because the primary sensor is unavailable or stale.","muted"));

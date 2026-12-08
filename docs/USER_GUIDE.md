@@ -6,10 +6,10 @@ This is the guide for people who live in the home, not people who maintain Home 
 
 Open **Climate Control** in the Home Assistant sidebar or Companion App. The administrator creates this dashboard once.
 
-- **Overview:** room temperature, recommended target, climate status, automatic control and available temperature adjustments.
+- **Overview:** a prominent thermostat card with the effective comfort target, room reading, climate status, and guarded temperature adjustments.
 - **History:** measured and recommended temperatures over the last 24 hours, when Recorder has history.
 - **Health:** equipment problems and alerts. Acknowledge a problem to stop repeated reminders; snooze temporarily postpones noncritical reminders.
-- **Equipment:** direct controls for your appliances. Use this only when you intend to change the appliance itself.
+- **Equipment:** the same everyday thermostat card, followed by separate native appliance controls. Use the native controls only when you intend to change the appliance itself.
 
 **Configuration** is an administrator-only dashboard tab containing the Thermal Rhythm configuration panel, schedule editor, diagnostics and the link to integration settings. The administrator creates the dashboard once from the Thermal Rhythm panel. On Home Assistant startup, the integration refreshes its generated views in place. Views you edit in Lovelace and any extra tabs stay as you configured them. The old sidebar entry is hidden only after the combined configuration tab and bundled resource are verified. The direct administrator panel URL remains available.
 
@@ -33,7 +33,7 @@ You can select a Home Assistant date/time helper as a wake-up alarm during setup
 
 ## I feel too cold or too warm
 
-The Overview climate card displays heating and cooling together. Its adjustment buttons appear only where guarded temporary target entities exist; they remain unavailable while monitoring or when the corresponding control is not eligible. In a simple active, verified heating-only zone, use the temperature dial on Overview. In a coordinated heating or cooling zone, use **Temporary heating target** or **Temporary cooling target** where available. These request a temperature, not an appliance mode. The system can wait for safe conditions before applying it. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
+The thermostat card on Overview and Equipment displays the effective comfort target for the eligible seasonal role, or both heating and cooling targets when both are eligible. The appliance standby setpoint is separate: for example, a 22 °C comfort target can coexist with a 19.5 °C protected standby setpoint. The adjustment buttons use guarded temporary-target entities and the supported device increment; they remain unavailable while monitoring or when the corresponding control is not eligible. Use the card to request a temporary heating or cooling target in a supported, verified, armed zone. The next configured schedule point shows the base schedule temperature where it can be calculated, not a forecast of the actual equipment target. These request a temperature, not an appliance mode. The system can wait for safe conditions before applying it. The wall thermostat can also be used if the administrator has verified it. For example, changing 22 °C to 24 °C can create a temporary hold. By default, the hold ends after three hours or at bedtime, whichever comes first, and returns gradually over 30 minutes. Adjusting it again renews the hold.
 
 These are configurable defaults, and the feature is off until configured. Temperature controls are not available in every equipment configuration. They can become unavailable if automatic control is paused, an equipment command is awaiting confirmation, or protection is active. If the control is missing or a request is rejected, check the room status or ask the administrator. Direct equipment controls are not the same as a temporary adaptive adjustment.
 

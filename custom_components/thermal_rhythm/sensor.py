@@ -358,6 +358,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "heat_start_threshold_c":a.get("heat_start_threshold_c"),
             "native_standby_policy":a.get("native_standby_policy"),
             "next_schedule_point":a.get("next_schedule_point"),
+            "next_schedule_targets_c":a.get("next_schedule_targets_c",{}),
             "independent_temperature_c":a.get("independent_temperature_c"),
             "monitor_status":a.get("monitor_status"),
             "using_fallback_temperature":a.get("using_fallback_temperature"),

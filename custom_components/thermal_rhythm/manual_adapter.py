@@ -2,7 +2,7 @@
 import logging
 from copy import deepcopy
 from time import monotonic
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 from homeassistant.const import UnitOfTemperature
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
@@ -132,6 +132,38 @@ class ManualControl:
             return next_boundary(local,periods)
         except (ValueError,TypeError,KeyError,OverflowError):
             return None
+
+    def next_schedule_targets(self,local,stamp):
+        """Base schedule at the next configured point, not a future demand forecast."""
+        o=self.o
+        if stamp is None or any(o.get(key) for key in ("comfort_temperature_entity","eco_temperature_entity","schedule_entity","schedule_entities")):
+            return {}
+        try:
+            from .advanced import adjusted_temperatures, smooth_weekly_temperatures
+            from .rhythm import smooth_target
+            from .heating import in_period
+            when=datetime.fromtimestamp(stamp,local.tzinfo)
+            adjust=smooth_weekly_temperatures if o["rhythm_enabled"] and o["continuous_curve"] and o["curve_points"] else adjusted_temperatures
+            comfort,eco=adjust(when,o["reference_temperature_c"],o["eco_temperature_c"],o["weekly_adjustments"])
+            if comfort is None or eco is None:
+                return {}
+            if o["rhythm_enabled"]:
+                wake=parse_anchor(self.z._state(o["wake_entity"])) if o.get("wake_entity") else None
+                bed=parse_anchor(self.z._state(o["bed_entity"])) if o.get("bed_entity") else None
+                def target(c,s,cooling):
+                    return smooth_target(when,c,s,time.fromisoformat(o["wake_time"]),time.fromisoformat(o["bed_time"]),o["rise_minutes"],o["fall_minutes"],wake,bed,cooling=cooling,extra_points=o["curve_points"],continuous_curve=o["continuous_curve"])
+                heat,cool=target(comfort,o["sleep_temperature_c"],False),target(o["cool_comfort_c"],o["cool_sleep_c"],True)
+            else:
+                scheduled=not o["daily_schedule"] or in_period(when.time(),time.fromisoformat(o["comfort_start"]),time.fromisoformat(o["comfort_end"]))
+                heat,cool=(comfort,o["cool_comfort_c"]) if scheduled else (eco,o["cool_eco_c"])
+            values={}
+            if o["equipment_mode"]!="cooling" and finite_number(heat) is not None:
+                values["heat"]=heat
+            if o["equipment_mode"]!="heating" and finite_number(cool) is not None:
+                values["cool"]=cool
+            return values
+        except (ValueError,TypeError,KeyError,OverflowError):
+            return {}
 
     def _begin(self,hold,role,value):
         local=dt_util.now()

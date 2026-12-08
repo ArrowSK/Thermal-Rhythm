@@ -867,7 +867,9 @@ class ZoneController:
         if not self.active_guard.armed and self.active_guard.status in ("external_change","ack_timeout","external_hvac_conflict","new_external_dependency") and self.manual.hold.role:
             self.manual.hold.clear("cancelled_control_conflict")
         self.attrs.update(self.manual.details())
-        self.attrs["next_schedule_point"]=self.manual.next_schedule_point(dt_util.now()) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
+        local_now=dt_util.now()
+        self.attrs["next_schedule_point"]=self.manual.next_schedule_point(local_now) if base_plan.permits_write and self.options["control_mode"]!="emergency_only" else None
+        self.attrs["next_schedule_targets_c"]=self.manual.next_schedule_targets(local_now,self.attrs["next_schedule_point"])
         if (self.restart.durable and not self.restart.stopping and not self.active_guard.armed
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             transient_fault=(self.active_guard.status in ("primary_fault","fault_during_pending_command",
