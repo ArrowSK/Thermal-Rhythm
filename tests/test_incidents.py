@@ -56,6 +56,22 @@ class IncidentTests(unittest.TestCase):
         low=SimpleNamespace(status="too_cold",temperature_c=17)
         self.assertEqual(assess(attrs,normal,opts),("warning","primary_temperature_sensor_unavailable_using_fallback",opts["incident_sensor_seconds"]))
         self.assertEqual(assess(attrs,low,opts),("critical","too_cold",0))
+    def test_idle_reserve_warning_is_delayed_but_protection_is_not(self):
+        opts={**DEFAULTS,"pet_guard":True}
+        attrs={"resilience_severity":"warning","resilience_reason":"reserve_not_ready"}
+        self.assertEqual(assess(attrs,SimpleNamespace(status="normal",temperature_c=22),opts),("warning","reserve_not_ready",600))
+        self.assertEqual(assess(attrs,SimpleNamespace(status="too_cold",temperature_c=17),opts),("critical","too_cold",0))
+
+    def test_no_stale_notification_during_clearance(self):
+        incident=Incident()
+        incident.update(0,"warning","primary_restart_checkpoint_changed")
+        incident.record("m",0,"alert")
+        incident.update(3600,"normal","normal")
+        self.assertIsNone(incident.due("m",3600,"warning",False,True))
+        self.assertIsNone(incident.due("new",3600,"warning",False,True))
+        incident.update(3601,"critical","physical_activity_conflict")
+        self.assertEqual(incident.due("m",3601,"warning",False,True),"alert")
+
     def test_confirm_and_deduplicate(self):
         i=Incident()
         i.update(0,"warning","sensor",300)

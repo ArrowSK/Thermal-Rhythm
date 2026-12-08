@@ -174,6 +174,8 @@ class IncidentAdapter:
         if self.o["pet_guard"]:
             msg+=f" Protected range {self.o['protected_min_c']}–{self.o['protected_max_c']} °C."
         if attrs and kind not in ("recovery","digest","test"):
+            if i.reason.startswith("primary_restart_") and attrs.get("restart_wait_detail"):
+                msg+=" Recovery detail: "+str(attrs["restart_wait_detail"])+"."
             inactive=attrs.get("incident_inactive_backup") if i.severity not in ("critical","emergency") else None
             faults=[f"{role.replace('_',' ')}: {v.get('reason','unknown').replace('_',' ')}" for role,v in attrs.get("equipment_health",{}).items() if role!=inactive and v.get("state") in ("failed","suspect")]
             if faults:
