@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.9 — Autonomous native heating recovery
+
+- Adopt fresh native heating mode and setpoint reports after restart instead of treating ordinary drift as lost authorization. Retain ownership and cooling gates, persist the reconciled baseline before dispatch, and recompute the current desired target.
+- Reconcile interrupted absolute native heat commands after the acknowledgement window; never replay an unknown IR command. Retry native entity refreshes once per minute while unavailable.
+- Retry changed dependency checks without discarding the saved authorization. Warn after ten minutes of continuous recovery waiting; working heating-only recovery in winter is not itself a warning. Preserve actual temperature and physical-conflict alerts.
+
 ## 1.2.8 — Household controls and quiet recovery
 
 - Add compact icon-based seasonal strategy, Pet Guard range, cross-season protection, adaptive schedule and room frost preferences on the household card. Use existing config entries, switches and temporary targets; create no extra entities.

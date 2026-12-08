@@ -639,6 +639,7 @@ class ZoneController:
             return
         await self.restart.try_restore()
         await self.restart.try_initial_arm()
+        self.restart.request_refresh()
         emergency_was_armed=self.emergency.armed
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
@@ -847,6 +848,7 @@ class ZoneController:
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
         severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
             season=season,backup_selected=backup_selected)
+        recovery_waiting=self.restart.recovery_waiting(monotonic())
         if self.active_guard.status=="heat_only_cooling_conflict":
             severity,reason="critical","heat_only_cooling_conflict"
         elif self.restart.durable and self.active_guard.status=="restart_storage_unavailable":
@@ -856,11 +858,15 @@ class ZoneController:
         elif (severity not in ("critical","emergency") and self.restart.durable
                 and not self.active_guard.armed and self.restart.status=="checkpoint_changed"):
             severity,reason="warning","primary_restart_checkpoint_changed"
-        elif (severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed
-                and self.restart.status in ("waiting_for_initial_arm","waiting_for_fresh_evidence","waiting_for_cooling_reconciliation","waiting_for_command_reconciliation","waiting_for_checkpoint_match") and monotonic()-self.loaded_at>=max(300,self.options["startup_delay_seconds"])):
+        elif severity not in ("critical","emergency") and recovery_waiting:
             severity,reason="warning","primary_restart_"+self.restart.status
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
-            severity,reason="warning","primary_heat_only_recovery"
+            # Working heating in winter is not itself a failure. Keep the
+            # limitation visible in the dashboard and preserve real warnings.
+            if season=="winter" and severity in ("normal","information"):
+                severity,reason="normal","normal"
+            elif season!="winter":
+                severity,reason="warning","primary_heat_only_recovery"
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.reported_cooling_recovery and self.active_guard.armed:
             severity,reason="warning","reported_cooling_recovery"
         elif severity not in ("critical","emergency") and self.restart.durable and self.active_guard.armed and not self.emergency.armed:
@@ -878,6 +884,16 @@ class ZoneController:
         if (self.options["control_mode"]=="emergency_only" and self.emergency.status=="heat_attempt_unconfirmed"
                 and outlet_evidence=="warm_air_suggested"):
             severity,reason="critical","heat_attempt_warm_air_suggested"
+        # During the retry interval, do not page about ordinary startup or
+        # primary communication/acknowledgement issues. Measured protection
+        # breaches, physical conflicts and unresolved commands retain priority.
+        if (self.restart.auto_requested and not self.active_guard.armed
+                and (self.restart.pending is not None or self.restart.awaiting_initial_arm)
+                and not recovery_waiting and severity in ("warning","information")
+                and reason in ("equipment_failed","equipment_suspect","manual_intervention","health_evidence_unknown",
+                               "command_failed","ack_timeout","fault_during_pending_command","power_interrupted_command",
+                               "primary_fault","startup_grace","power_unknown")):
+            severity,reason="normal","normal"
         self.attrs.update({"equipment_health":self.health.details(),"equipment_evidence":self.health.evidence,
             "power_status":self.health.power_status,
             "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence,

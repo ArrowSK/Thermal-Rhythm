@@ -3,6 +3,7 @@
 No actuator calls. Native absolute heating commands can be reconciled from
 fresh reported state; ambiguous commands never authorize writes or replay.
 """
+import asyncio
 import hashlib
 import json
 import logging
@@ -20,6 +21,8 @@ _LOGGER=logging.getLogger(__name__)
 MAX_AGE_SECONDS=1800
 COMMAND_SETTLE_SECONDS=90
 RESTART_MISMATCH_SETTLE_SECONDS=120
+RECOVERY_WARNING_SECONDS=600
+RECOVERY_REFRESH_SECONDS=60
 
 
 def configuration_fingerprint(options):
@@ -43,6 +46,9 @@ class RestartRestore:
         self.awaiting_initial_arm=False
         self.mismatch_candidate=None
         self.mismatch_since=None
+        self.waiting_since=None
+        self.refresh_at=None
+        self.refresh_task=None
 
     @property
     def auto_mode(self):
@@ -160,6 +166,50 @@ class RestartRestore:
             _LOGGER.exception("Thermal Rhythm blocked Auto state could not be saved")
             return False
 
+    def recovery_waiting(self,now):
+        """Measure continuous failure, not time since HA boot."""
+        waiting=(self.auto_mode and self.auto_requested and not self.z.active_guard.armed
+                 and (self.pending is not None or self.awaiting_initial_arm))
+        if not waiting:
+            self.waiting_since=None
+            return False
+        if self.waiting_since is None:
+            self.waiting_since=now
+        return now-self.waiting_since>=RECOVERY_WARNING_SECONDS
+
+    def request_refresh(self):
+        """Ask HA to refresh native equipment; never issue a blind mode change."""
+        z=self.z
+        now=monotonic()
+        if (not self.auto_mode or not self.auto_requested or not z.dispatch_permitted
+                or z.active_guard.armed or not (self.pending is not None or self.awaiting_initial_arm)
+                or self.refresh_task is not None and not self.refresh_task.done()
+                or self.refresh_at is not None and now-self.refresh_at<RECOVERY_REFRESH_SECONDS):
+            return
+        scope=z.coordinator
+        entities=[]
+        for entity in scope.heating_roles:
+            state=z.hass.states.get(entity)
+            if state is not None and state.attributes.get("assumed_state") is True:
+                continue
+            report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+            if (state is None or state.state in ("unknown","unavailable") or state.attributes.get("restored") is True
+                    or report is None or (dt_util.utcnow()-report).total_seconds()>z.options["activity_max_age_minutes"]*60):
+                entities.append(entity)
+        if not entities or not z.hass.services.has_service("homeassistant","update_entity"):
+            return
+        self.refresh_at=now
+        generation=self.generation
+        async def refresh():
+            try:
+                if generation!=self.generation or not z.dispatch_permitted or not self.auto_requested:
+                    return
+                async with asyncio.timeout(15):
+                    await z.hass.services.async_call("homeassistant","update_entity",{"entity_id":entities},blocking=True)
+            except Exception:
+                _LOGGER.debug("Native heating refresh did not complete; recovery will retry",exc_info=True)
+        self.refresh_task=z.hass.async_create_task(refresh())
+
     async def try_initial_arm(self):
         """Re-evaluate an explicitly enabled but not yet started zone."""
         z=self.z
@@ -228,6 +278,9 @@ class RestartRestore:
                     await self.store.async_save({})
                     return
                 if explicit and value.get("auto_blocked") is True:
+                    # Older releases conflated settled drift, interrupted
+                    # command divergence and changed dependencies. Do not
+                    # silently grant new authority from that lossy record.
                     self.status=value.get("blocked_reason") or "auto_review_required"
                     return
                 if explicit and value.get("awaiting_initial_arm") is True and "equipment" not in value:
@@ -420,6 +473,19 @@ class RestartRestore:
         self.mismatch_candidate=None
         self.mismatch_since=None
 
+    def _native_heating_drift(self,saved,evidence):
+        """Only native heat-only members may differ from a settled journal.
+
+        Ownership, cooling and pending unknown actions remain independent gates.
+        The fresh snapshot has already excluded restored/assumed heater reports.
+        """
+        if not self.auto_mode or not self.auto_requested:
+            return False
+        if set(saved)!=set(evidence):
+            return False
+        changed={entity for entity in evidence if evidence[entity]!=saved[entity]}
+        return bool(changed and changed<=set(self.z.coordinator.heating_roles))
+
     async def _confirm_mismatch(self,kind,evidence):
         """Keep the original journal while startup reports settle; no writes."""
         if not self.durable:
@@ -432,7 +498,12 @@ class RestartRestore:
             self.mismatch_since=now
         self.status="waiting_for_checkpoint_match"
         if now-self.mismatch_since>=RESTART_MISMATCH_SETTLE_SECONDS:
-            await self._reject("checkpoint_changed")
+            if kind=="dependencies":
+                # Keep the original ownership baseline and retry indefinitely.
+                # A changed dependency is not permission to adopt new owners.
+                self.status="waiting_for_ownership"
+            else:
+                await self._reject("checkpoint_changed")
 
     async def try_restore(self):
         z=self.z
@@ -497,10 +568,18 @@ class RestartRestore:
                 if self._snapshot(after=settled,heat_only=heat_only)!=saved:
                     self.status="waiting_for_command_reconciliation"
                     return
+            elif self._native_heating_drift(saved,evidence):
+                # An absolute native command is safe to reconcile from a new
+                # report after its acknowledgement window. Do not replay the
+                # old intent: the ordinary controller recalculates demand.
+                settled=max(after,record["at"]+COMMAND_SETTLE_SECONDS)
+                if self._snapshot(after=settled,heat_only=heat_only)!=evidence:
+                    self.status="waiting_for_command_reconciliation"
+                    return
             else:
                 await self._reject("checkpoint_changed")
                 return
-        elif evidence!=saved:
+        elif evidence!=saved and not self._native_heating_drift(saved,evidence):
             await self._confirm_mismatch("equipment",evidence)
             return
         self._clear_mismatch()
@@ -518,6 +597,15 @@ class RestartRestore:
             scope.heat_only_since=dt_util.utcnow().timestamp() if heat_only else None
         if z.arm(restoring=True):
             self.pending=None
+            if self.durable:
+                # Persist the new baseline before allowing the normal planner
+                # to dispatch any recalculated target.
+                generation=self.generation
+                if not await self.checkpoint() or generation!=self.generation or not z.dispatch_permitted:
+                    z.active_guard.stop("restart_storage_unavailable")
+                    if generation==self.generation:
+                        await self.block_auto("storage_unavailable")
+                    return
             self.status="restored_heat_only" if heat_only else "restored"
         elif scope is not None:
             scope.heat_only=False
