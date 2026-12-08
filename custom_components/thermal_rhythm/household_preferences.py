@@ -103,9 +103,18 @@ async def apply_preferences(z,original,patch):
         # All existing adapters reference the same dictionary. The update
         # listener recognises this exact applied configuration and skips reload.
         new_options={**z.entry.options,**changes}
-        z.hass.config_entries.async_update_entry(z.entry,options=new_options)
+        previous_values={key:z.options[key] for key in changes}
+        previous_configuration=z.loaded_configuration
+        # HA may eagerly invoke an update listener inside async_update_entry.
+        # Publish the exact intended snapshot first, with no intervening await.
         z.options.update(changes)
-        z.loaded_configuration=(deepcopy(dict(z.entry.data)),deepcopy(dict(z.entry.options)))
+        z.loaded_configuration=(deepcopy(dict(z.entry.data)),deepcopy(new_options))
+        try:
+            z.hass.config_entries.async_update_entry(z.entry,options=new_options)
+        except Exception:
+            z.options.update(previous_values)
+            z.loaded_configuration=previous_configuration
+            raise
         ok=True
         if emergency.resume_authorized:
             ok=await emergency.persist()

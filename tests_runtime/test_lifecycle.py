@@ -1400,7 +1400,8 @@ async def test_guarded_native_number_service_and_read_only_permissions(hass:Home
     number=entity(hass,e,"number","temporary_target_cool")
     assert float(hass.states.get(number).state)==25
     cards = [card for section in dashboard_spec(hass)["views"][0]["sections"] for card in section["cards"]]
-    assert any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
+    assert any(card.get("heat_control")==number or card.get("cool_control")==number for card in cards if card.get("type")=="custom:thermal-rhythm-household-card")
+    assert not any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
     await client.send_json_auto_id({"type":"call_service","domain":"number","service":"set_value",
         "service_data":{"entity_id":number,"value":26}})
