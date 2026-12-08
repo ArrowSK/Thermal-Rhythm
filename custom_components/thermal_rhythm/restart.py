@@ -173,6 +173,14 @@ class RestartRestore:
             if (not self.heat_only_allowed or scope.cooling_conflict()
                     or not scope.cooling_reported_quiet() or self._snapshot(heat_only=True) is None):
                 return
+            # Unlike recovery from a settled journal, initial arming has
+            # no earlier quiet checkpoint. Require a current reported OFF.
+            for entity in scope.cooling_roles:
+                state=z.hass.states.get(entity)
+                report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
+                if (state is None or state.attributes.get("restored") is True
+                        or report is None or not 0<=dt_util.utcnow().timestamp()-report.timestamp()<=z.options["activity_max_age_minutes"]*60):
+                    return
             scope.heat_only=True
             scope.heat_only_since=dt_util.utcnow().timestamp()
         if z.arm(restoring=True):

@@ -442,6 +442,12 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
                 assert z.active_guard.armed and not z.coordinator.heat_only
                 assert z.attrs["reported_cooling_recovery"]
                 m=z.coordinator.machine
+                # A new report after the OFF command establishes the quiet
+                # interval; do not rely on sub-millisecond clock alignment
+                # between the mock service acknowledgement and monotonic time.
+                hass.states.async_set("climate.test","off",{**attrs,"hvac_action":"off"})
+                z.request()
+                await hass.async_block_till_done()
                 assert m.quiet_since is not None
                 m.quiet_since-=max(z.options["changeover_minutes"],z.options["compressor_off_minutes"])*60+1
                 if m.sent is not None:
