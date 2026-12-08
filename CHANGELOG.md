@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.11 — Reported-state cooling recovery
+
+- Add a separate, disabled-by-default consent for ordinary seasonal cooling and Pet Guard with an assumed-state IR cooler. Retain the existing emergency-only option.
+- Retain reported cooling state in the durable Auto journal, reconcile interrupted absolute cooler requests after the settlement window, and restore the combined scope without requiring physical IR feedback. Preserve native heating and reserve shutdown checks, ownership and compressor dwell.
+- Keep an authorised fixed reserve available for later heating while cooling is active. Retry communication loss and keep ordinary reported-state limitations in diagnostics.
+- Preserve existing authorization fingerprints when the new option is disabled.
+
 ## 1.2.10 — Household experience and status consistency
 
 - Compact horizontal thermostat controls, distinct target context and concise room/standby status.

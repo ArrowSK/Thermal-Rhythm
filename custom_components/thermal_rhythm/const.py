@@ -51,6 +51,7 @@ DEFAULTS = {
     "resume_after_restart": False,
     "allow_heat_only_recovery": False,
     "allow_reported_emergency_recovery": False,
+    "allow_reported_cooling_recovery": False,
     "additional_cooling_entities": [],
     "cool_comfort_c": 25.0,
     "cool_sleep_c": 23.0,

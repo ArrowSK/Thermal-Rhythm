@@ -27,7 +27,12 @@ RECOVERY_REFRESH_SECONDS=60
 
 def configuration_fingerprint(options):
     """Bind the permission to the effective configuration, not just an entity."""
-    payload=json.dumps(options,sort_keys=True,separators=(",",":"),allow_nan=False)
+    # The disabled new option must not invalidate an existing v1.2.10
+    # authorization. Enabling it deliberately changes the fingerprint.
+    effective=dict(options)
+    if effective.get("allow_reported_cooling_recovery") is False:
+        effective.pop("allow_reported_cooling_recovery")
+    payload=json.dumps(effective,sort_keys=True,separators=(",",":"),allow_nan=False)
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -93,6 +98,26 @@ class RestartRestore:
             and o.get("fixed_backup_reported_activity") and o.get("pet_guard_cross_season")
             and not o.get("cool_activity_entity") and len(scope.cooling_roles)==1
             and not any(o.get(k) for k in ("profile_script","profile_fan","profile_swing","profile_preset")))
+
+    @property
+    def reported_cooling_allowed(self):
+        """Explicit ordinary (not just emergency) assumed-state consent."""
+        o=self.z.options
+        scope=self.z.coordinator
+        return bool(self.heat_only_allowed and o.get("allow_reported_cooling_recovery") is True
+            and o.get("fixed_backup_reported_activity") and o.get("pet_guard_cross_season")
+            and not o.get("cool_activity_entity") and len(scope.cooling_roles)==1
+            and not any(o.get(k) for k in ("profile_script","profile_fan","profile_swing","profile_preset")))
+
+    def reported_cooler(self,entity,state):
+        """A usable software state, never independent physical evidence."""
+        return bool(self.reported_cooling_allowed and entity in self.z.coordinator.cooling_roles
+            and state is not None and state.state in ("off","cool")
+            and state.attributes.get("assumed_state") is True
+            and state.attributes.get("restored") is not True
+            and state.attributes.get("hvac_action") not in ("heating","drying","fan")
+            and not (state.state=="off" and state.attributes.get("hvac_action")=="cooling")
+            and (state.state=="off" or finite_number(state.attributes.get("temperature")) is not None))
 
     def _valid_record(self,value):
         return (isinstance(value,dict) and value.get("authorized") is True
@@ -174,11 +199,23 @@ class RestartRestore:
         return [entity for entity in scope.heating_roles
                 if (state:=self.z.hass.states.get(entity)) is None or state.state in ("unknown","unavailable")]
 
+    def unavailable_reported_cooling(self):
+        scope=self.z.coordinator
+        if not self.reported_cooling_allowed:
+            return []
+        season,_,cool=scope._season()
+        if not (cool and season!="winter" or self.z.monitor.temperature_c is not None
+                and self.z.monitor.temperature_c>self.z.options["protected_max_c"]):
+            return []
+        return [entity for entity in scope.cooling_roles
+                if (state:=self.z.hass.states.get(entity)) is None or state.state in ("unknown","unavailable")
+                or state.attributes.get("restored") is True]
+
     def recovery_in_progress(self):
         z=self.z
         return bool(self.auto_mode and self.auto_requested and z.master_enabled and z.configuration_current
             and (not z.active_guard.armed and (self.pending is not None or self.awaiting_initial_arm)
-                 or z.active_guard.armed and self.unavailable_native_heating()))
+                 or z.active_guard.armed and (self.unavailable_native_heating() or self.unavailable_reported_cooling())))
 
     def recovery_waiting(self,now):
         """Measure continuous failure, not time since HA boot."""
@@ -200,9 +237,9 @@ class RestartRestore:
             return
         scope=z.coordinator
         entities=[]
-        for entity in scope.heating_roles:
+        for entity in set(scope.heating_roles)|set(self.unavailable_reported_cooling()):
             state=z.hass.states.get(entity)
-            if state is not None and state.attributes.get("assumed_state") is True:
+            if entity in scope.heating_roles and state is not None and state.attributes.get("assumed_state") is True:
                 continue
             report=getattr(state,"last_reported",None) or getattr(state,"last_updated",None)
             if (state is None or state.state in ("unknown","unavailable") or state.attributes.get("restored") is True
@@ -381,7 +418,8 @@ class RestartRestore:
             state=z.hass.states.get(entity)
             # An assumed IR mode does not establish physical shutdown after
             # an outage. Only independent, fresh inactive evidence can do so.
-            assumed_allowed=(self.durable and allowed==frozenset(("cool",))
+            reported=self.reported_cooler(entity,state)
+            assumed_allowed=reported or (self.durable and allowed==frozenset(("cool",))
                 and state is not None and state.state=="off"
                 and scope is not None and scope.independent_cooling_off(after))
             if (state is None or state.state not in ("off",*allowed)
@@ -392,8 +430,12 @@ class RestartRestore:
             if report is None:
                 return None
             stamp=report.timestamp()
-            if (not 0<=dt_util.utcnow().timestamp()-stamp<=z.options["activity_max_age_minutes"]*60
-                    or after is not None and stamp<after):
+            age=dt_util.utcnow().timestamp()-stamp
+            # A one-way controller need not periodically re-report unchanged
+            # software state. Retain its real timestamp; native evidence
+            # and independent sensors still require fresh reports.
+            if age<0 or (not reported and (age>z.options["activity_max_age_minutes"]*60
+                    or after is not None and stamp<after)):
                 return None
             target=finite_number(state.attributes.get("temperature")) if state.state!="off" else None
             if state.state!="off" and target is None:
@@ -416,28 +458,32 @@ class RestartRestore:
             return False
         entity=intent.get("entity")
         expected=intent.get("expected")
-        return (isinstance(entity,str) and entity in scope.heating_roles
+        role=("heat" if entity in scope.heating_roles else "cool" if self.reported_cooling_allowed and entity in scope.cooling_roles
+              and intent.get("reported_absolute") is True else None) if isinstance(entity,str) else None
+        return (role is not None
             and entity in record["equipment"] and isinstance(expected,dict)
             and set(expected)=={"mode","target"}
             and (expected["mode"]=="off" and expected["target"] is None
-                 or expected["mode"]=="heat" and finite_number(expected["target"]) is not None))
+                 or expected["mode"]==role and finite_number(expected["target"]) is not None))
 
     def _command_intent(self,command,evidence):
         if not command or not self.z.coordinator:
             return None
         domain,service,data=command
         entity=data.get("entity_id")
-        if (domain!="climate" or not isinstance(entity,str)
-                or entity not in self.z.coordinator.heating_roles or entity not in evidence):
+        if domain!="climate" or not isinstance(entity,str) or entity not in evidence:
+            return None
+        role="heat" if entity in self.z.coordinator.heating_roles else "cool" if self.reported_cooler(entity,self.z.hass.states.get(entity)) else None
+        if role is None:
             return None
         if service=="set_hvac_mode" and data.get("hvac_mode")=="off":
             expected={"mode":"off","target":None}
-        elif (service=="set_temperature" and data.get("hvac_mode",evidence[entity]["mode"])=="heat"
+        elif (service=="set_temperature" and data.get("hvac_mode",evidence[entity]["mode"])==role
                 and finite_number(data.get("temperature")) is not None):
-            expected={"mode":"heat","target":finite_number(data["temperature"])}
+            expected={"mode":role,"target":finite_number(data["temperature"])}
         else:
             return None
-        return {"entity":entity,"expected":expected}
+        return {"entity":entity,"expected":expected,**({"reported_absolute":True} if role=="cool" else {})}
 
     def _dependencies(self):
         audit=live_dependencies(self.z.hass,_claims(self.z.options))
@@ -516,7 +562,7 @@ class RestartRestore:
                    for entity,consumer,state in current)
 
     def wait_detail(self):
-        missing=self.unavailable_native_heating()
+        missing=self.unavailable_native_heating()+self.unavailable_reported_cooling()
         if missing:
             return "No current report from "+", ".join(missing)
         if self.mismatch_candidate and self.mismatch_candidate[0]=="dependencies":
@@ -525,7 +571,7 @@ class RestartRestore:
             changed=[f"{row[1]} ({row[2]})" for row in current if row not in saved]
             return "Changed dependencies: "+", ".join(changed[:4]) if changed else "Waiting for dependency reconciliation"
         if self.status=="waiting_for_command_reconciliation":
-            return "Waiting for a fresh native heating report after the command acknowledgement window"
+            return "Waiting for equipment reports and the command settlement window"
         return self.z.last_arm_failure
 
     def _native_heating_drift(self,saved,evidence):
@@ -539,7 +585,9 @@ class RestartRestore:
         if set(saved)!=set(evidence):
             return False
         changed={entity for entity in evidence if evidence[entity]!=saved[entity]}
-        return bool(changed and changed<=set(self.z.coordinator.heating_roles))
+        allowed=set(self.z.coordinator.heating_roles)
+        allowed.update(e for e in self.z.coordinator.cooling_roles if self.reported_cooler(e,self.z.hass.states.get(e)))
+        return bool(changed and changed<=allowed)
 
     async def _confirm_mismatch(self,kind,evidence):
         """Keep the original journal while startup reports settle; no writes."""
@@ -581,6 +629,11 @@ class RestartRestore:
         after=max(record["at"],finite_number(record.get("evidence_not_before")) or record["at"])
         evidence=None if heat_only else self._snapshot(after=after)
         saved=record["equipment"]
+        if evidence is None and record.get("command_pending") and record.get("command_intent",{}).get("reported_absolute"):
+            # Never narrow away an interrupted cooler command. Wait for its
+            # software state and reconcile the absolute request first.
+            self.status="waiting_for_cooling_reconciliation"
+            return
         if heat_only or evidence is None and self.heat_only_allowed:
             if not self.heat_only_allowed:
                 await self._reject("checkpoint_rejected")
@@ -614,7 +667,17 @@ class RestartRestore:
                 return
             intent=record["command_intent"]
             expected={**saved,intent["entity"]:intent["expected"]}
-            if evidence==expected:
+            if intent.get("reported_absolute"):
+                # The IR result is not physically acknowledged. Wait out the
+                # normal settlement window and recalculate from the current
+                # software state. Do not replay old commands or toggle power.
+                if dt_util.utcnow().timestamp()<record["at"]+COMMAND_SETTLE_SECONDS:
+                    self.status="waiting_for_command_reconciliation"
+                    return
+                if not self.reported_cooler(intent["entity"],z.hass.states.get(intent["entity"])) or not self._native_heating_drift(saved,evidence) and evidence not in (saved,expected):
+                    self.status="waiting_for_cooling_reconciliation"
+                    return
+            elif evidence==expected:
                 # The native equipment reports the journaled result. Adopt the
                 # observed baseline, never resend the interrupted command.
                 pass
@@ -682,6 +745,12 @@ class RestartRestore:
         heat_only=bool(scope and scope.heat_only)
         evidence=self._snapshot(baseline=not command_pending,heat_only=heat_only)
         if evidence is None and not heat_only and self.heat_only_allowed:
+            # Do not silently drop a pending cooler command or an active
+            # cooling baseline from a full reported-state checkpoint.
+            if self.reported_cooling_allowed and (command_pending and command and command[2].get("entity_id") in scope.cooling_roles
+                    or not scope.cooling_reported_quiet(baseline=not command_pending)):
+                self.status="checkpoint_evidence_unavailable"
+                return False
             evidence=self._snapshot(baseline=not command_pending,heat_only=True)
             heat_only=True
         dependencies=self._dependencies()

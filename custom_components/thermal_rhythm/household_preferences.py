@@ -41,10 +41,10 @@ def validate_preferences(z,patch):
     if o["frost_temperature_c"]!=z.options["frost_temperature_c"] and o["equipment_mode"]=="cooling":
         raise ValueError("Frost protection requires heating equipment")
     if not o["pet_guard"] and (o["control_mode"]=="emergency_only" or o["emergency_fixed_heater"]
-            or o["allow_heat_only_recovery"] or o["allow_reported_emergency_recovery"]
+            or o["allow_heat_only_recovery"] or o["allow_reported_emergency_recovery"] or o["allow_reported_cooling_recovery"]
             or any(o[role+"_standby_policy"]=="protected" for role in ("heat","cool"))):
         raise ValueError("Pet Guard is required by the configured reserve, recovery or standby policy. Review advanced settings first.")
-    if o["allow_reported_emergency_recovery"] and not o["pet_guard_cross_season"]:
+    if (o["allow_reported_emergency_recovery"] or o["allow_reported_cooling_recovery"]) and not o["pet_guard_cross_season"]:
         raise ValueError("Cross-season Pet Guard is required by reported-state emergency recovery")
     if o["season_strategy"]=="auto" and (o["equipment_mode"]!="heating" or o["heating_demand_control"]
             or o["shared_heat_room_entities"]) and o["control_mode"]!="emergency_only" and not o.get("outdoor_temperature_entity"):

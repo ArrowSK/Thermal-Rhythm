@@ -116,7 +116,9 @@ class EmergencyIR:
                 if reported is None:
                     return False
                 age=(dt_util.utcnow()-reported).total_seconds()
-                return 0<=age<=self.o.get("activity_max_age_minutes",10)*60
+                restart=getattr(self.z,"restart",None)
+                return 0<=age and (age<=self.o.get("activity_max_age_minutes",10)*60
+                    or restart is not None and restart.reported_cooler(entity,current))
             cooling_safe=cooling_safe and all(reported_off(entity)
                 for entity,roles in scope.primary_roles.items() if "cool" in roles)
             # Explicit degraded-heating consent also permits an independently

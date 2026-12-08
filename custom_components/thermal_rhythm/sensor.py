@@ -366,6 +366,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "persistent_auto":z.restart.auto_mode,
             "heat_only_recovery":a.get("heat_only_recovery",False),
             "reported_cooling_recovery":a.get("reported_cooling_recovery",False),
+            "reported_cooling_policy":z.restart.reported_cooling_allowed,
             "native_continuity_attention":z.native_continuity() if not z.active_guard.armed or not z.dispatch_permitted else [],
             "presence_waits":a.get("presence_waits",[]),"last_arm_failure":z.last_arm_failure,
             "temporary_target_c":hold.target,"temporary_role":hold.role,"hold_until":hold.until,

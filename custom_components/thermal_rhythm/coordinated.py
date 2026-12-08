@@ -342,7 +342,8 @@ class CoordinatedScope:
                     if stamp is None:
                         break
                     age=(dt_util.utcnow()-stamp).total_seconds()
-                    if not 0<=age<=self.o["activity_max_age_minutes"]*60:
+                    reported=(role=="cool" and self.zone.restart.reported_cooler(member.entity_id,member))
+                    if age<0 or not reported and age>self.o["activity_max_age_minutes"]*60:
                         break
                     action=member.attributes.get("hvac_action")
                     if action in ("drying","fan"):
@@ -1011,6 +1012,7 @@ class CoordinatedScope:
             "native_standby_policy":advice.reason.removeprefix("native_standby_") if standby else None,
             "heat_only_recovery":self.heat_only and self.machine.armed,
             "reported_cooling_recovery":self.reported_cooling_recovery and self.machine.armed,
+            "reported_cooling_policy":self.zone.restart.reported_cooling_allowed,
             "heat_start_threshold_c":self.heat_start_threshold_c,
             "heating_targets":heat,"cooling_targets":cool,"scope_valid":valid,
             "comfort_targets":self.comfort_targets,"comfort_roles":self.comfort_roles,
