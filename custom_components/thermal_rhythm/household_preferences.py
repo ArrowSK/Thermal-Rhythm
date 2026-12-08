@@ -81,7 +81,7 @@ async def apply_preferences(z,original,patch):
         emergency=z.emergency
         scope=z.coordinator
         reserve=emergency.fixed_failover
-        if (z.active_guard.pending is not None or restart.pending is not None or restart.journal_pending
+        if (getattr(z.active_guard,"pending",None) is not None or restart.pending is not None or restart.journal_pending
                 or restart.auto_requested and not z.active_guard.armed
                 or emergency.attempt.attempt_recorded or reserve.owned or reserve.start_pending or reserve.stop_pending
                 or z.circulation.armed or z.trv.guard.armed or z.bridge and z.active_guard.armed
@@ -109,8 +109,11 @@ async def apply_preferences(z,original,patch):
         ok=True
         if emergency.resume_authorized:
             ok=await emergency.persist()
-        if ok and rebind and generation==restart.generation and z.dispatch_permitted and z.active_guard.armed:
-            ok=await restart.checkpoint()
+        if ok and rebind:
+            ok=(generation==restart.generation and z.dispatch_permitted and z.active_guard.armed
+                and await restart.checkpoint())
+        if rebind and not z.dispatch_permitted:
+            ok=False
         if generation!=restart.generation or not z.configuration_current:
             # An OFF/master pause or an external configuration update won.
             await restart.revoke()

@@ -461,8 +461,10 @@ function householdPreferences(owner,hold,h){
  const title=E("h3","Season & protection");card.append(title);
  const entry=hold.preferences_entry_id,signature=JSON.stringify(saved);
  if(owner.preferenceEntry!==entry||!owner.preferenceOriginal){
-  owner.preferenceEntry=entry;owner.preferenceOriginal={...saved};owner.preferenceDraft={...saved};owner.preferenceMessage="";
- }else if(JSON.stringify(owner.preferenceOriginal)!==signature&&!owner.preferenceSaving){
+  owner.preferenceEntry=entry;owner.preferenceOriginal={...saved};owner.preferenceDraft={...saved};owner.preferenceMessage="";owner.preferenceAwaiting=null;
+ }
+ if(owner.preferenceAwaiting&&signature!==owner.preferenceAwaiting.before)owner.preferenceAwaiting=null;
+ if(JSON.stringify(owner.preferenceOriginal)!==signature&&!owner.preferenceSaving&&!owner.preferenceAwaiting){
   if(JSON.stringify(owner.preferenceDraft)===JSON.stringify(owner.preferenceOriginal)){
    owner.preferenceOriginal={...saved};owner.preferenceDraft={...saved};
   }else owner.preferenceMessage="Settings changed elsewhere. Cancel to load the latest settings.";
@@ -474,12 +476,12 @@ function householdPreferences(owner,hold,h){
  const seasons=E("div",undefined,"season-segments");seasons.setAttribute("role","group");seasons.setAttribute("aria-label","Seasonal strategy");
  for(const [key,label,icon] of seasonChoices){
   const button=E("button");button.type="button";button.append(glyph(icon),E("span",label));button.setAttribute("aria-label",label+" season");button.setAttribute("aria-pressed",String(draft.season_strategy===key));
-  button.disabled=!editable||!!owner.preferenceSaving;button.onclick=()=>select("season_strategy",key);seasons.append(button)
+  button.disabled=!editable||!!owner.preferenceSaving||!!owner.preferenceAwaiting;button.onclick=()=>{if(!button.disabled)select("season_strategy",key)};seasons.append(button)
  }
  card.append(E("div","Seasonal strategy","eyebrow"),seasons,E("p","Effective season: "+readable(hold.effective_season||"unknown"),"muted"));
  const toggle=(key,label,icon)=>{
   const row=E("label",undefined,"quick-toggle"),name=E("span");name.append(glyph(icon),E("span",label));
-  const input=E("input");input.type="checkbox";input.checked=draft[key]===true;input.disabled=!editable||!!owner.preferenceSaving;
+  const input=E("input");input.type="checkbox";input.checked=draft[key]===true;input.disabled=!editable||!!owner.preferenceSaving||!!owner.preferenceAwaiting;
   input.setAttribute("aria-label",label);input.onchange=()=>select(key,input.checked);row.append(name,input);return row
  };
  card.append(toggle("pet_guard","Pet Guard","mdi:paw"));
@@ -490,8 +492,8 @@ function householdPreferences(owner,hold,h){
   if(editable){const controls=E("div",undefined,"target-buttons");for(const [labelText,sign] of [["−",-1],["+",1]]){
    const b=E("button",labelText);b.type="button";b.setAttribute("aria-label",(sign<0?"Decrease ":"Increase ")+label.toLowerCase());
    const next=Math.max(5,Math.min(40,Number((draft[key]+sign*(unit==="°F"?5/9:.5)).toFixed(4))));
-   b.disabled=!!owner.preferenceSaving||next===draft[key]||key==="protected_min_c"&&next>=draft.protected_max_c||key==="protected_max_c"&&next<=draft.protected_min_c;
-   b.onclick=()=>select(key,next);controls.append(b)
+   b.disabled=!!owner.preferenceSaving||!!owner.preferenceAwaiting||next===draft[key]||key==="protected_min_c"&&next>=draft.protected_max_c||key==="protected_max_c"&&next<=draft.protected_min_c;
+   b.onclick=()=>{if(!b.disabled)select(key,next)};controls.append(b)
   }field.append(controls)}
   return field
  }
@@ -509,12 +511,13 @@ function householdPreferences(owner,hold,h){
  const link=E("a","All climate settings");link.href="/thermal-rhythm-climate/configuration";advanced.append(link);card.append(advanced);
  if(editable){
   const actions=E("div",undefined,"actions"),apply=E("button",owner.preferenceSaving?"Saving…":"Apply changes","primary"),cancel=E("button","Cancel");
-  apply.type=cancel.type="button";apply.disabled=!dirty||!!owner.preferenceSaving||JSON.stringify(owner.preferenceOriginal)!==signature;cancel.disabled=!!owner.preferenceSaving||!dirty;
+  apply.type=cancel.type="button";apply.disabled=!dirty||!!owner.preferenceSaving||!!owner.preferenceAwaiting||JSON.stringify(owner.preferenceOriginal)!==signature;cancel.disabled=!!owner.preferenceSaving||!!owner.preferenceAwaiting||!dirty;
   cancel.onclick=()=>{owner.preferenceOriginal={...saved};owner.preferenceDraft={...saved};owner.preferenceMessage="";redraw()};
-  apply.onclick=async()=>{if(owner.preferenceSaving||!dirty||JSON.stringify(owner.preferenceOriginal)!==signature)return;
+  apply.onclick=async()=>{if(owner.preferenceSaving||owner.preferenceAwaiting||!dirty||JSON.stringify(owner.preferenceOriginal)!==signature)return;
    owner.preferenceSaving=true;redraw();
    try{const patch=Object.fromEntries(Object.entries(draft).filter(([k,v])=>v!==owner.preferenceOriginal[k]));
     const result=await owner._hass.callWS({type:"thermal_rhythm/save_preferences",entry_id:entry,original:owner.preferenceOriginal,patch});
+    owner.preferenceAwaiting={before:signature};
     owner.preferenceOriginal={...result.settings};owner.preferenceDraft={...result.settings};owner.preferenceMessage="Preferences saved. Equipment requests remain subject to safety checks.";
    }catch(err){owner.preferenceMessage=err.message||"Preferences could not be saved."}finally{owner.preferenceSaving=false;redraw()}
   };actions.append(apply,cancel);card.append(actions)
@@ -536,7 +539,7 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   const signature=JSON.stringify([c.name,h.user?.is_admin,[...this.pendingControls],... [c.master,c.indoor,c.status,c.heat,c.cool,heatControl,coolControl,resume,c.source,zoneControl,...(c.cool_sources||[])].map(id=>id&&h.states[id])]);
   if(signature===this.signature)return;this.signature=signature;
   root.replaceChildren(E("style",style+
-   "ha-card{display:block;overflow:hidden}.climate{padding:clamp(20px,3vw,28px)}.climate h2{font-size:20px;margin-top:4px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(42px,7vw,56px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:8px 0 10px}.status{display:inline-block;color:var(--primary-text-color);background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:999px;font-size:13px;line-height:1.3;padding:6px 12px;margin:0 0 6px}.climate>p.muted{margin:8px 0;font-variant-numeric:tabular-nums}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:12px}.target{background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:12px}.value{font-size:clamp(38px,6vw,52px);line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums;margin:8px 0 0}.target-buttons{display:flex;gap:8px;margin-top:12px}.target-buttons button{flex:1;min-width:44px;min-height:48px;font-size:26px}.climate .room-reading{font-size:18px;font-weight:500;margin:8px 0}.climate .targets{margin:8px 0 16px}.target-hero{padding:18px;text-align:center}.target-hero .target-buttons{justify-content:center}.target-hero .target-buttons button{max-width:96px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.5;margin:18px 0 0}.quick-settings{border-top:1px solid var(--divider-color);margin-top:20px;padding-top:16px}.quick-settings h3{font-size:18px;font-weight:600;margin:0 0 16px}.season-segments{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:4px;margin-top:8px}.season-segments button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;padding:8px 4px;font-size:12px;border-radius:16px}.season-segments button[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:transparent}.quick-toggle{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:48px}.quick-toggle>span{display:flex;align-items:center;gap:10px}.quick-toggle ha-icon{color:var(--secondary-text-color)}.quick-toggle input{width:24px;min-height:24px;accent-color:var(--primary-color)}.protection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.protection-tile{padding:12px;border:1px solid var(--divider-color);border-radius:16px;background:var(--secondary-background-color,var(--card-background-color));min-width:0}.limit-value{display:block;font-size:24px;font-weight:500;line-height:1.3;margin:6px 0;font-variant-numeric:tabular-nums}.protection-track{height:8px;background:var(--divider-color);border-radius:8px;position:relative;margin:12px 8px}.protection-track span{position:absolute;width:3px;height:18px;top:-5px;background:var(--primary-color);border-radius:2px}.quick-settings button{min-height:48px}.quick-settings .target-buttons button{font-size:22px;min-width:0}.quick-settings .actions{margin-bottom:0}"));
+   "ha-card{display:block;overflow:hidden}.climate{padding:clamp(20px,3vw,28px)}.climate h2{font-size:20px;margin-top:4px}.eyebrow{color:var(--secondary-text-color);font-size:13px;font-weight:500}.temperature{font-size:clamp(42px,7vw,56px);font-weight:500;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;margin:8px 0 10px}.status{display:inline-block;color:var(--primary-text-color);background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:999px;font-size:13px;line-height:1.3;padding:6px 12px;margin:0 0 6px}.climate>p.muted{margin:8px 0;font-variant-numeric:tabular-nums}.targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:12px}.target{background:var(--secondary-background-color,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:12px}.value{font-size:clamp(38px,6vw,52px);line-height:1.1;font-weight:500;font-variant-numeric:tabular-nums;margin:8px 0 0}.target-buttons{display:flex;gap:8px;margin-top:12px}.target-buttons button{flex:1;min-width:44px;min-height:48px;font-size:26px}.climate .room-reading{font-size:18px;font-weight:500;margin:8px 0}.climate .targets{margin:8px 0 16px}.target-hero{padding:18px;text-align:center}.target-hero .target-buttons{justify-content:center}.target-hero .target-buttons button{max-width:96px}.note{font-size:13px;color:var(--secondary-text-color);line-height:1.5;margin:18px 0 0}.quick-settings{border-top:1px solid var(--divider-color);margin-top:20px;padding-top:16px}.quick-settings h3{font-size:18px;font-weight:600;margin:0 0 16px}.season-segments{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:4px;margin-top:8px}.season-segments button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;padding:8px 4px;font-size:12px;border-radius:16px}.season-segments button[aria-pressed=true]{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:transparent}.quick-toggle{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:48px}.quick-toggle>span{display:flex;align-items:center;gap:10px}.quick-toggle ha-icon{color:var(--secondary-text-color)}.quick-toggle input{width:24px;min-height:24px;accent-color:var(--primary-color)}.protection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.protection-tile{padding:12px;border:1px solid var(--divider-color);border-radius:16px;background:var(--secondary-background-color,var(--card-background-color));min-width:0}.limit-value{display:block;font-size:24px;font-weight:500;line-height:1.3;margin:6px 0;font-variant-numeric:tabular-nums}.protection-track{height:8px;background:var(--divider-color);border-radius:8px;position:relative;margin:12px 8px}.protection-track span{position:absolute;width:3px;height:18px;top:-5px;background:var(--primary-color);border-radius:2px}.quick-settings button{min-height:48px}.quick-settings .target-buttons button{font-size:22px;min-width:0}.quick-settings .actions{margin-bottom:0}.auto-toggle{display:flex;align-items:center;gap:8px;min-height:48px;width:100%;margin-top:8px}.auto-toggle ha-icon{color:var(--primary-color);--mdc-icon-size:28px}"));
   const card=E("ha-card"),wrap=E("section",undefined,"climate"),details=disclosure(this,"climateDetails","More about the mode and equipment");details.className="disclosure climate-details";
   wrap.append(E("div","Your climate","eyebrow"),E("h2",c.name||"Home"));
   const format=id=>{const state=id&&h.states[id];if(!state||["unknown","unavailable"].includes(state.state))return "—";return state.state+(state.attributes.unit_of_measurement?" "+state.attributes.unit_of_measurement:"")};
@@ -568,9 +571,9 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
      const live=this._hass,latest=live.states[c.status]?.attributes?.zone_control_entity||c.zone_control;
      if(latest!==zoneControl||!availableState(live.states[zoneControl]))return;
      this.dispatchEvent(new CustomEvent("hass-more-info",{detail:{entityId:zoneControl},bubbles:true,composed:true}));
-    };permission.append(button);
+    };(hold.household_preferences?details:permission).append(button);
     if(hold.household_preferences){
-     const toggle=E("button",zone.state==="on"?"Turn automatic control off":"Enable automatic control");toggle.type="button";toggle.disabled=this.pendingControls.size>0;
+     const toggle=E("button",undefined,"auto-toggle");toggle.append(glyph(zone.state==="on"?"mdi:toggle-switch":"mdi:toggle-switch-off-outline"),E("span",zone.state==="on"?"Auto on · Turn off":"Auto off · Enable"));toggle.type="button";toggle.disabled=this.pendingControls.size>0;
      toggle.setAttribute("aria-pressed",String(zone.state==="on"));toggle.onclick=async()=>{
       const live=this._hass,latest=live.states[c.status]?.attributes?.zone_control_entity||c.zone_control,current=live.states[zoneControl];
       if(this.pendingControls.size||latest!==zoneControl||!availableState(current))return;
