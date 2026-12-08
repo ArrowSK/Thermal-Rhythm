@@ -20,6 +20,19 @@ from custom_components.thermal_rhythm.incidents import Incident,assess
 from custom_components.thermal_rhythm.const import DEFAULTS
 
 class IncidentTests(unittest.TestCase):
+    def test_restart_checkpoint_mismatch_is_not_itself_a_critical_temperature_alert(self):
+        opts={**DEFAULTS,"pet_guard":True}
+        attrs={"resilience_reason":"primary_restart_checkpoint_changed","resilience_severity":"warning"}
+        self.assertEqual(assess(attrs,SimpleNamespace(status="normal",temperature_c=22),opts),
+            ("warning","primary_restart_checkpoint_changed",opts["incident_sensor_seconds"]))
+        self.assertEqual(assess(attrs,SimpleNamespace(status="sensor_unavailable",temperature_c=None),opts),
+            ("warning","temperature_monitor_unavailable",opts["incident_sensor_seconds"]))
+        self.assertEqual(assess(attrs,SimpleNamespace(status="too_cold",temperature_c=17),opts),
+            ("critical","too_cold",0))
+        self.assertEqual(assess({"resilience_reason":"physical_activity_conflict","resilience_severity":"critical"},
+            SimpleNamespace(status="sensor_unavailable",temperature_c=None),opts),
+            ("critical","physical_activity_conflict",0))
+
     def test_always_frost_warns_even_without_pet_guard(self):
         opts={**DEFAULTS,"frost_always_enabled":True,"frost_temperature_c":7,"pet_guard":False}
         self.assertEqual(assess({},SimpleNamespace(status="normal",temperature_c=6),opts),("critical","frost_room_temperature_low",0))

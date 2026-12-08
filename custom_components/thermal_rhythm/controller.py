@@ -851,11 +851,14 @@ class ZoneController:
             severity,reason="critical","heat_only_cooling_conflict"
         elif self.restart.durable and self.active_guard.status=="restart_storage_unavailable":
             severity,reason="critical","primary_restart_storage_unavailable"
-        elif severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","checkpoint_changed","storage_unavailable"):
+        elif severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed and self.restart.status in ("unresolved_command","unresolved_recovery","storage_unavailable"):
             severity,reason="critical","primary_restart_"+self.restart.status
+        elif (severity not in ("critical","emergency") and self.restart.durable
+                and not self.active_guard.armed and self.restart.status=="checkpoint_changed"):
+            severity,reason="warning","primary_restart_checkpoint_changed"
         elif (severity not in ("critical","emergency") and self.restart.durable and not self.active_guard.armed
-                and self.restart.status in ("waiting_for_fresh_evidence","waiting_for_cooling_reconciliation","waiting_for_command_reconciliation") and monotonic()-self.loaded_at>=1800):
-            severity,reason="critical","primary_restart_"+self.restart.status
+                and self.restart.status in ("waiting_for_initial_arm","waiting_for_fresh_evidence","waiting_for_cooling_reconciliation","waiting_for_command_reconciliation","waiting_for_checkpoint_match") and monotonic()-self.loaded_at>=max(300,self.options["startup_delay_seconds"])):
+            severity,reason="warning","primary_restart_"+self.restart.status
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
             severity,reason="warning","primary_heat_only_recovery"
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.reported_cooling_recovery and self.active_guard.armed:

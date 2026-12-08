@@ -19,6 +19,7 @@ from .heating import same
 _LOGGER=logging.getLogger(__name__)
 MAX_AGE_SECONDS=1800
 COMMAND_SETTLE_SECONDS=90
+RESTART_MISMATCH_SETTLE_SECONDS=120
 
 
 def configuration_fingerprint(options):
@@ -40,6 +41,8 @@ class RestartRestore:
         # command journal. Only an explicit switch action grants new authority.
         self.auto_requested=False
         self.awaiting_initial_arm=False
+        self.mismatch_candidate=None
+        self.mismatch_since=None
 
     @property
     def auto_mode(self):
@@ -94,6 +97,7 @@ class RestartRestore:
                 and type(value.get("command_pending")) is bool)
 
     async def _prepare_durable_recovery(self,value,*,after_fault=False):
+        self._clear_mismatch()
         if not self._valid_record(value):
             if value:
                 await self._reject("checkpoint_rejected")
@@ -256,6 +260,7 @@ class RestartRestore:
             _LOGGER.exception("Thermal Rhythm restart checkpoint unavailable")
 
     def cancel(self):
+        self._clear_mismatch()
         self.generation+=1
         if self.pending is not None:
             self.pending=None
@@ -411,6 +416,24 @@ class RestartRestore:
                 self.status="storage_unavailable"
                 _LOGGER.exception("Thermal Rhythm restart checkpoint could not be saved")
 
+    def _clear_mismatch(self):
+        self.mismatch_candidate=None
+        self.mismatch_since=None
+
+    async def _confirm_mismatch(self,kind,evidence):
+        """Keep the original journal while startup reports settle; no writes."""
+        if not self.durable:
+            await self._reject("checkpoint_changed")
+            return
+        candidate=(kind,evidence)
+        now=monotonic()
+        if candidate!=self.mismatch_candidate:
+            self.mismatch_candidate=candidate
+            self.mismatch_since=now
+        self.status="waiting_for_checkpoint_match"
+        if now-self.mismatch_since>=RESTART_MISMATCH_SETTLE_SECONDS:
+            await self._reject("checkpoint_changed")
+
     async def try_restore(self):
         z=self.z
         record=self.pending
@@ -447,12 +470,14 @@ class RestartRestore:
             evidence=self._snapshot(after=after,heat_only=True)
         self.status="waiting_for_fresh_evidence"
         if evidence is None:
+            self._clear_mismatch()
             return
         dependencies=self._dependencies()
         if dependencies is None:
+            self._clear_mismatch()
             return
         if dependencies!=record["dependencies"]:
-            await self._reject("checkpoint_changed")
+            await self._confirm_mismatch("dependencies",dependencies)
             return
         if record.get("command_pending") is True:
             if not self._valid_intent(record):
@@ -476,8 +501,9 @@ class RestartRestore:
                 await self._reject("checkpoint_changed")
                 return
         elif evidence!=saved:
-            await self._reject("checkpoint_changed")
+            await self._confirm_mismatch("equipment",evidence)
             return
+        self._clear_mismatch()
         if self.durable:
             z._refresh_monitor()
         room=z.hass.states.get(z.monitor_source) if z.monitor_source else None

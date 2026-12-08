@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.8 — Quiet restart recovery
+
+- Retain the recovery journal while a transient equipment or ownership mismatch settles; never dispatch until reconciliation passes.
+- Treat a confirmed checkpoint mismatch as a delayed warning, not a critical incident by itself. Report prolonged waiting as a warning after startup. Preserve measured protection breaches, physical conflicts and unresolved-command safeguards.
+
 ## 1.2.7 — Everyday thermostat
 
 - Put the effective seasonal comfort target and guarded adjustment controls first on Overview and Equipment. Keep appliance standby targets separate from comfort targets.

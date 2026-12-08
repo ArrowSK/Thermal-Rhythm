@@ -288,7 +288,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","startup_target_transient","startup_target_persistent","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -353,7 +353,7 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         hass.states.async_set("climate.ac","off",cooler)
     if outcome=="native_command_applied":
         hass.states.async_set("climate.test","off",attrs)
-    elif outcome=="native_command_diverged":
+    elif outcome in ("native_command_diverged","startup_target_transient","startup_target_persistent"):
         hass.states.async_set("climate.test","heat",{**attrs,"temperature":24})
     else:
         hass.states.async_set("climate.test","heat",attrs)
@@ -361,6 +361,24 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
     z=e.runtime_data
+    if outcome.startswith("startup_target_"):
+        assert not z.active_guard.armed
+        assert z.restart.pending is not None
+        assert z.restart.status=="waiting_for_checkpoint_match"
+        assert z.attrs["resilience_severity"] not in ("critical","emergency")
+        if outcome=="startup_target_transient":
+            hass.states.async_set("climate.test","heat",attrs)
+            await hass.async_block_till_done()
+            assert z.active_guard.armed
+        else:
+            z.restart.mismatch_since-=121
+            z.request()
+            await hass.async_block_till_done()
+            assert not z.active_guard.armed and z.restart.pending is None
+            assert z.restart.status=="checkpoint_changed"
+            assert z.attrs["resilience_severity"]=="warning"
+        await hass.config_entries.async_unload(e.entry_id)
+        return
     assert z.active_guard.armed is (outcome not in ("active","disarm","interrupted","native_command_diverged")), (z.restart.status,z.last_arm_failure)
     if z.active_guard.armed:
         assert z.coordinator.heat_only
