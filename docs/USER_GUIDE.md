@@ -91,3 +91,7 @@ In **Equipment** settings, choose standby separately for heating and cooling. Th
 ### Recover after maintenance or reload
 
 Before saving settings or restarting HA, check that the seasonal primary appliance has a suitable native mode and setpoint, with no conflicting equipment or controller. Saving settings may disarm the zone and reserve. On Overview, **Zone automatic control** opens the actual native switch (including renamed entities); the global switch alone does not arm it. A known presence qualification delay is displayed separately from unavailable recommendations. Do not repeatedly reload to clear the delay. Check the last rearm error, restore a suitable native appliance setting if required, and explicitly rearm only once the existing checks pass. The continuity notice is advisory and does not change an appliance, authorize backup or guarantee physical protection.
+
+### Auto permission and waiting states
+
+In supported standalone stationary-reserve zones with automatic restart recovery enabled, the zone switch stays ON while Auto is requested, even if equipment is temporarily unavailable. The card reports actual runtime readiness separately. OFF cancels permission; Auto does not bypass safety or ownership checks. If review is required, resolve the reported problem before turning the zone OFF and ON. Other equipment configurations retain their existing explicit arming behavior.

@@ -6,7 +6,9 @@
 - Reuse the existing manual hold policy, including Resume schedule, for supported single-device heating and cooling roles. Preserve permission and equipment checks.
 - Explain restart recovery status in household diagnostics; preserve custom dashboard views and legacy frontend resources.
 
-Controlled-testing candidate. No change to restart authorization or equipment dispatch policy.
+- Separate persistent Auto permission from runtime arming in supported stationary-reserve recovery zones. Retry initial readiness and recoverable faults without requiring an operator. Preserve manual-review blocks and the existing actuator safeguards.
+
+Controlled-testing candidate; physical installation acceptance remains separate.
 
 ## 1.2.6 — Independent primary recovery
 

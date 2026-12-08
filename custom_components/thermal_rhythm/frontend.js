@@ -490,8 +490,9 @@ class ThermalRhythmHouseholdCard extends HTMLElement{
   if(continuity){const warning=E("section",undefined,"notice");warning.setAttribute("role","status");warning.append(E("strong","Check native temperature protection"),E("p",continuity));const link=E("a","Open Equipment");link.href="/thermal-rhythm-climate/equipment";warning.append(link);wrap.append(warning)}
   if(hold.control_mode==="standalone"||hold.control_mode==="emergency_only"||hold.control_mode==="compatibility"){
    const zone=zoneControl&&h.states[zoneControl],permission=E("section",undefined,"target");
-   permission.append(E("strong","Zone automatic control"),E("p",zone?.state==="on"?"Armed":zone?.state==="off"?"Not armed":"Permission unavailable"));
-   if(zone?.state==="off"&&hold.last_arm_failure)permission.append(E("p","Last rearm attempt: "+hold.last_arm_failure,"muted"));
+   const permissionText=hold.persistent_auto===true&&zone?.state==="on"?(hold.automatic_control?"Auto · Active":"Auto · Waiting or blocked"):zone?.state==="on"?"Armed":zone?.state==="off"?"Off":"Permission unavailable";
+   permission.append(E("strong","Zone automatic control"),E("p",permissionText));
+   if(!hold.automatic_control&&hold.last_arm_failure)permission.append(E("p","Last rearm attempt: "+hold.last_arm_failure,"muted"));
    if(typeof zoneControl==="string"&&zoneControl.startsWith("switch.")&&availableState(zone)){
     const button=E("button","Open zone control");button.type="button";button.onclick=()=>{
      const live=this._hass,latest=live.states[c.status]?.attributes?.zone_control_entity||c.zone_control;

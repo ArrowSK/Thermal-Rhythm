@@ -610,7 +610,10 @@ class ZoneController:
                 except Exception:
                     self.active_guard.stop("evaluation_failed")
                     self.emergency.stop("evaluation_failed")
-                    await self.restart.revoke()
+                    if self.restart.auto_requested:
+                        await self.restart.block_auto("evaluation_failed")
+                    else:
+                        await self.restart.revoke()
                     await self._revoke_emergency_resume()
                     self.trv.stop()
                     self.circulation.stop()
@@ -635,6 +638,7 @@ class ZoneController:
         if self.restart.stopping:
             return
         await self.restart.try_restore()
+        await self.restart.try_initial_arm()
         emergency_was_armed=self.emergency.armed
         if not self.master_enabled:
             self.active_guard.stop("master_paused")
@@ -874,12 +878,18 @@ class ZoneController:
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             transient_fault=(self.active_guard.status in ("primary_fault","fault_during_pending_command",
                 "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed")
-                or self.active_guard.status=="scope_suspended" and self.monitor.temperature_c is None
-                    and base_plan.permits_write)
-            if not (transient_fault and self.dispatch_permitted
+                or self.active_guard.status=="scope_suspended" and (self.monitor.temperature_c is None
+                    and base_plan.permits_write or self.restart.auto_requested
+                    and not self.coordinator.ownership_conflict())
+                or self.restart.auto_requested and self.active_guard.status in ("custom_condition_blocked","manual_hold"))
+            if not (transient_fault and (self.dispatch_permitted or self.restart.auto_requested
+                    and self.master_enabled and self.configuration_current and self.external_controller_clear())
                     and not self.coordinator.ownership_conflict()
                     and await self.restart.defer_after_fault()):
-                await self.restart.revoke()
+                if self.restart.auto_requested and self.master_enabled and self.configuration_current:
+                    await self.restart.block_auto(self.active_guard.status)
+                else:
+                    await self.restart.revoke()
         await self.manual.save()
         for listener in tuple(self.listeners):
             try:

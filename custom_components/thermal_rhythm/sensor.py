@@ -160,6 +160,9 @@ _CONTROL_EXPLANATIONS={
     "stopping_cool":"Cooling shutdown requested; awaiting equipment acknowledgement.",
 }
 _RESTART_EXPLANATIONS={
+    "waiting_for_initial_arm":"Auto is enabled. Waiting for equipment, sensors and safety checks before starting.",
+    "auto_review_required":"Auto is enabled but manual safety review is required. Turn Auto off and on after resolving the issue.",
+    "evaluation_failed":"Automatic control stopped after an evaluation error. Review Health before turning Auto off and on.",
     "disabled":"Automatic restart recovery is disabled.",
     "unsupported":"This equipment configuration does not support automatic restart recovery.",
     "no_checkpoint":"No saved automatic control authorization was found. Arm the zone once after configuring recovery.",
@@ -258,6 +261,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         if z.options["control_mode"]=="emergency_only":
             return "Emergency backup armed" if z.emergency.armed else "Emergency backup not armed"
         if not z.active_guard.armed:
+            if z.restart.auto_requested:
+                return "Auto enabled — waiting for safety checks" if z.restart.status.startswith("waiting_for_") else "Auto enabled — review required"
             if z.restart.status.startswith("waiting_for_"):
                 return "Waiting for safe restart checks"
             return "Automatic control not active"
@@ -343,6 +348,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "comfort_heat_target":boundary("heat"),"comfort_cool_target":boundary("cool"),
             "comfort_roles":a.get("comfort_roles",[]),"comfort_unit":str(z.unit),
             "restart_resume_status":z.restart.status,"restart_explanation":_RESTART_EXPLANATIONS.get(z.restart.status),
+            "auto_requested":z.restart.auto_requested if z.restart.auto_mode else z.active_guard.armed,
+            "persistent_auto":z.restart.auto_mode,
             "heat_only_recovery":a.get("heat_only_recovery",False),
             "reported_cooling_recovery":a.get("reported_cooling_recovery",False),
             "native_continuity_attention":z.native_continuity() if not z.active_guard.armed or not z.dispatch_permitted else [],

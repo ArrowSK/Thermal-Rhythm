@@ -36,6 +36,14 @@ class RestartRestore:
         self.generation=0
         self.status="disabled"
         self.journal_pending=False
+        # The user's permission is independent of the runtime guard and
+        # command journal. Only an explicit switch action grants new authority.
+        self.auto_requested=False
+        self.awaiting_initial_arm=False
+
+    @property
+    def auto_mode(self):
+        return self.enabled and self.supported and self.durable
 
     @property
     def enabled(self):
@@ -107,6 +115,73 @@ class RestartRestore:
         self.status="waiting_for_fresh_evidence"
         return True
 
+    async def begin_auto(self):
+        """Persist Auto before an initial arm; no actuator can run yet."""
+        if not self.auto_mode or self.store is None:
+            return False
+        if self.auto_requested:
+            return True
+        try:
+            await self.store.async_save({"auto_requested":True,"awaiting_initial_arm":True,
+                "configuration":configuration_fingerprint(self.z.options)})
+            self.auto_requested=True
+            self.awaiting_initial_arm=True
+            self.status="waiting_for_initial_arm"
+            return True
+        except Exception:
+            self.status="storage_unavailable"
+            _LOGGER.exception("Thermal Rhythm Auto permission could not be saved")
+            return False
+
+    async def block_auto(self,status):
+        """Keep the visible permission, but require explicit OFF/ON review.
+
+        Never discard an interrupted command and then infer a clean initial arm.
+        """
+        self.cancel()
+        self.awaiting_initial_arm=False
+        if not self.auto_requested:
+            return await self.revoke()
+        try:
+            await self.store.async_save({"auto_requested":True,"auto_blocked":True,
+                "configuration":configuration_fingerprint(self.z.options),"blocked_reason":status})
+            self.status=status
+            return True
+        except Exception:
+            self.status="storage_unavailable"
+            _LOGGER.exception("Thermal Rhythm blocked Auto state could not be saved")
+            return False
+
+    async def try_initial_arm(self):
+        """Re-evaluate an explicitly enabled but not yet started zone."""
+        z=self.z
+        if (not self.auto_mode or not self.auto_requested or not self.awaiting_initial_arm
+                or self.pending is not None or z.active_guard.armed or not z.dispatch_permitted
+                or monotonic()-z.loaded_at<z.options["startup_delay_seconds"]):
+            return
+        scope=z.coordinator
+        z._refresh_monitor()
+        if not z._monitor_allows_write(z._monitor()):
+            return
+        if self._snapshot() is None:
+            # Unknown cooling is not proof of OFF. A new authorization may
+            # narrow only on explicitly accepted and fresh reported quiet.
+            if (not self.heat_only_allowed or scope.cooling_conflict()
+                    or not scope.cooling_reported_quiet() or self._snapshot(heat_only=True) is None):
+                return
+            scope.heat_only=True
+            scope.heat_only_since=dt_util.utcnow().timestamp()
+        if z.arm(restoring=True):
+            if not await self.checkpoint():
+                z.active_guard.stop("restart_storage_unavailable")
+                await self.block_auto(self.status)
+            else:
+                self.awaiting_initial_arm=False
+                self.status="checkpoint_saved"
+        elif scope.heat_only:
+            scope.heat_only=False
+            scope.heat_only_since=None
+
     async def defer_after_fault(self):
         """Retain a settled authorization through a recoverable live fault."""
         if not (self.enabled and self.durable and self.supported and self.store):
@@ -130,10 +205,20 @@ class RestartRestore:
             value=await self.store.async_load()
             if self.durable:
                 self.status="no_checkpoint"
-                if not first_setup:
+                matching=isinstance(value,dict) and value.get("configuration")==configuration_fingerprint(self.z.options)
+                explicit=matching and value.get("auto_requested") is True
+                self.auto_requested=bool(explicit or first_setup and self._valid_record(value))
+                if not matching or not first_setup and not explicit:
                     await self.store.async_save({})
                     return
-                await self._prepare_durable_recovery(value)
+                if explicit and value.get("auto_blocked") is True:
+                    self.status=value.get("blocked_reason") or "auto_review_required"
+                    return
+                if explicit and value.get("awaiting_initial_arm") is True and "equipment" not in value:
+                    self.awaiting_initial_arm=True
+                    self.status="waiting_for_initial_arm"
+                    return
+                await self._prepare_durable_recovery(value,after_fault=not first_setup)
                 return
             if value is not None:
                 # Consume the checkpoint BEFORE considering any command.
@@ -167,6 +252,8 @@ class RestartRestore:
     async def revoke(self):
         """Explicit pause/disarm can invalidate a checkpoint during shutdown."""
         self.cancel()
+        self.auto_requested=False
+        self.awaiting_initial_arm=False
         if (self.stopping or self.durable) and self.store is not None:
             try:
                 await self.store.async_save({})
@@ -181,7 +268,9 @@ class RestartRestore:
     async def _reject(self,status):
         # A rejected journal must not regain authorization on a later reboot
         # merely because external equipment or dependencies revert.
-        if await self.revoke():
+        if self.auto_requested and self.z.master_enabled and self.z.configuration_current:
+            await self.block_auto(status)
+        elif await self.revoke():
             self.status=status
 
     def _snapshot(self,after=None,*,baseline=False,heat_only=False):
@@ -415,7 +504,7 @@ class RestartRestore:
             self.status="checkpoint_evidence_unavailable"
             return False
         try:
-            record={"authorized":True,"command_pending":command_pending,
+            record={"authorized":True,"auto_requested":self.auto_requested,"command_pending":command_pending,
                 "at":dt_util.utcnow().timestamp(),"configuration":configuration_fingerprint(z.options),
                 "equipment":evidence,"dependencies":dependencies}
             if heat_only:
@@ -427,6 +516,7 @@ class RestartRestore:
                 if intent is not None:
                     record["command_intent"]=intent
             await self.store.async_save(record)
+            self.awaiting_initial_arm=False
             self.journal_pending=command_pending
             self.status="command_pending" if command_pending else "checkpoint_saved"
             return True

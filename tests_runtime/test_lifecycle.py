@@ -1569,3 +1569,49 @@ async def test_standalone_retains_owned_backup_when_room_sensor_disappears(hass:
     await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
     assert not zone.emergency.armed and not zone.emergency.restored_session
     assert await hass.config_entries.async_unload(e.entry_id)
+
+
+@pytest.mark.parametrize("restart_while_waiting",[False,True])
+async def test_auto_permission_waits_for_boiler_and_respects_off(hass:HomeAssistant,restart_while_waiting):
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)}
+    hass.states.async_set("climate.test","unavailable",attrs)
+    hass.states.async_set("climate.backup","off",{**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("binary_sensor.heat","off")
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"backup_heat_entity":"climate.backup",
+        "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
+        "resume_after_restart":True,"failover_policy":"automatic","pet_guard":True,
+        "room_temperature_entity":"sensor.room","heat_activity_entity":"binary_sensor.heat",
+        "space_heating_off_safe":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    z=e.runtime_data
+    assert z.restart.auto_requested and not z.active_guard.armed
+    assert hass.states.get(switch).state=="on"
+    assert hass.states.get(switch).attributes["runtime_armed"] is False
+    if restart_while_waiting:
+        z.restart.stopping=True
+        hass.data["thermal_rhythm_master"].started_entries.clear()
+        assert await hass.config_entries.async_reload(e.entry_id)
+        await hass.async_block_till_done()
+        z=e.runtime_data
+        assert z.restart.auto_requested and not z.active_guard.armed
+    hass.states.async_set("climate.test","off",attrs)
+    await hass.async_block_till_done()
+    assert z.active_guard.armed and z.restart.auto_requested
+    assert hass.states.get(switch).attributes["runtime_armed"] is True
+    await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    assert not z.restart.auto_requested and not z.active_guard.armed
+    hass.states.async_set("climate.test","unavailable",{})
+    hass.states.async_set("climate.test","off",attrs)
+    await hass.async_block_till_done()
+    assert not z.active_guard.armed and hass.states.get(switch).state=="off"
+    await hass.config_entries.async_unload(e.entry_id)
