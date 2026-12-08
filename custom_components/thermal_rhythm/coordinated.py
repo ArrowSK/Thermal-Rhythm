@@ -342,7 +342,7 @@ class CoordinatedScope:
                     if stamp is None:
                         break
                     age=(dt_util.utcnow()-stamp).total_seconds()
-                    reported=(role=="cool" and self.zone.restart.reported_cooler(member.entity_id,member))
+                    reported=(role=="cool" and self.zone.restart.reported_cooler(getattr(member,"entity_id",None),member))
                     if age<0 or not reported and age>self.o["activity_max_age_minutes"]*60:
                         break
                     action=member.attributes.get("hvac_action")
