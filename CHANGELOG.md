@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.10 — Household experience and status consistency
+
+- Compact horizontal thermostat controls, distinct target context and concise room/standby status.
+- Collapsible seasonal and Pet Guard preferences, accessible switches and save actions only when needed. Preserve existing entities and advanced configuration.
+- Keep routine standby, away, authorised reserve and winter-only recovery out of warning-heavy everyday presentation. Ignore inactive-role missing recommendations; keep real safety alerts and detailed diagnostics.
+- Close obsolete routine recovery warnings when current operation and monitoring are normal, while preserving confirmation timing for genuine faults.
+- Update bundled frontend resources with backward-compatible aliases.
+
 ## 1.2.9 — Autonomous native heating recovery
 
 - Adopt fresh native heating mode and setpoint reports after restart instead of treating ordinary drift as lost authorization. Retain ownership and cooling gates, persist the reconciled baseline before dispatch, and recompute the current desired target.
