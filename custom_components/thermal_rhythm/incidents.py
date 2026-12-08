@@ -102,6 +102,10 @@ class Incident:
         if self.recovery:
             return "recovery" if notify_recovery and minimum!="off" and not quiet and previous.get("rank",0)>0 and not previous.get("recovery") else None
         rank=RANK[self.severity]
+        # An incident awaiting confirmation of clearance must not send another
+        # stale alert/reminder while current evidence says the issue is gone.
+        if self.clear_since is not None:
+            return None
         if rank<RANK.get(minimum,4) or rank==0:
             return None
         if quiet and rank<3:
@@ -247,7 +251,8 @@ def assess(attrs,monitor,options):
     if reason=="startup_grace":
         return "normal","normal",0
     if health=="warning":
-        return "warning",reason,options["incident_sensor_seconds"] if reason=="power_unknown" or reason=="primary_restart_checkpoint_changed" else 0
+        delay=600 if reason=="reserve_not_ready" else options["incident_sensor_seconds"] if reason in ("power_unknown","primary_restart_checkpoint_changed") else 0
+        return "warning",reason,delay
     if health=="information" or attrs.get("ventilation_suspected"):
         return "advisory",reason if health=="information" else "suspected_ventilation",0
     return "normal","normal",0

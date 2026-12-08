@@ -5,7 +5,7 @@
 - Adopt fresh native heating mode and setpoint reports after restart instead of treating ordinary drift as lost authorization. Retain ownership and cooling gates, persist the reconciled baseline before dispatch, and recompute the current desired target.
 - Reconcile interrupted absolute native heat commands after the acknowledgement window; never replay an unknown IR command. Retry native entity refreshes once per minute while unavailable.
 - Retry changed dependency checks without discarding the saved authorization; inactive dependency changes no longer constitute active competition. Safely requalify previously blocked mismatch records where no potentially active dependencies remain.
-- Refresh native heating equipment during both initial recovery and live availability loss. Warn after ten minutes of continuous recovery waiting; working heating-only recovery in winter is not itself a warning. Preserve actual temperature and physical-conflict alerts.
+- Refresh native heating equipment during both initial recovery and live availability loss. Warn after ten minutes of continuous recovery waiting; working heating-only recovery in winter is not itself a warning. Idle reserve readiness warnings also require sustained failure. Suppress stale incident reminders during confirmed clearance. Preserve actual temperature and physical-conflict alerts.
 
 ## 1.2.8 — Household controls and quiet recovery
 

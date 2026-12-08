@@ -643,9 +643,11 @@ class RestartRestore:
         if self.durable:
             z._refresh_monitor()
         room=z.hass.states.get(z.monitor_source) if z.monitor_source else None
+        # A valid independent room sample need not be newer than a boiler
+        # command failure: the monitor already rejects restored/stale samples.
+        # The equipment itself must still report after the journal/fault.
         if self.durable and (room is None or room.attributes.get("restored") is True
-                or record.get("evidence_not_before") is not None
-                and (z.monitor_report is None or z.monitor_report<after)):
+                or z.monitor_report is None):
             return
         if not z._monitor_allows_write(z._monitor()):
             return

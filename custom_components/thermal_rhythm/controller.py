@@ -873,7 +873,16 @@ class ZoneController:
         elif severity not in ("critical","emergency") and self.restart.durable and self.active_guard.armed and not self.emergency.armed:
             severity,reason="warning","reserve_not_ready"
         if (self.options["control_mode"]=="emergency_only" or self.coordinator and self.coordinator.failover.fixed_heater_parallel) and self.emergency.status in ("inputs_unknown","off_attempt_unconfirmed","heat_attempt_unconfirmed","stop_attempt_unconfirmed","previous_attempt_unconfirmed","emergency_external_change","emergency_attempt_expired","emergency_command_failed","emergency_conditions_unavailable","storage_unavailable","unsupported_backup_target"):
-            severity,reason="critical",self.emergency.status
+            reserve_in_use=(self.emergency.attempt.attempt_recorded or self.emergency.fixed_failover.owned
+                            or self.emergency.fixed_failover.start_pending or self.emergency.fixed_failover.stop_pending)
+            idle_reserve_unavailable=(self.restart.auto_requested and self.restart.durable
+                and self.emergency.status in ("inputs_unknown","emergency_conditions_unavailable")
+                and not reserve_in_use)
+            if idle_reserve_unavailable:
+                if severity not in ("critical","emergency"):
+                    severity,reason="warning","reserve_not_ready"
+            else:
+                severity,reason="critical",self.emergency.status
         outlet_evidence="not_configured"
         if self.options.get("backup_outlet_temperature_entity"):
             from .resilience import outlet_heat_evidence

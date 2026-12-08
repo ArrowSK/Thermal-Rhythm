@@ -394,8 +394,18 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         if outcome=="startup_heater_unavailable":
             assert not z.active_guard.armed and z.restart.auto_requested
             assert z.restart.pending is not None
+            # Verify a continuous outage is quiet initially, escalates only
+            # after ten minutes, and continues trying without manual rearm.
+            assert z.attrs["resilience_severity"] not in ("critical","emergency")
+            assert z.restart.waiting_since is not None
+            z.restart.waiting_since-=601
+            z.request()
+            await hass.async_block_till_done()
+            assert z.attrs["resilience_reason"]=="primary_restart_heater_unavailable"
+            assert z.restart.pending is not None and z.restart.auto_requested
             hass.states.async_set("climate.test","heat",{**attrs,"temperature":24})
             await hass.async_block_till_done()
+            assert z.restart.waiting_since is None
         assert z.active_guard.armed and z.restart.auto_requested,(z.restart.status,z.last_arm_failure)
         assert z.coordinator.heat_only
         assert z.restart.pending is None
