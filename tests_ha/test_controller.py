@@ -883,6 +883,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 await c._evaluate()
                 call.assert_awaited_once_with("climate","set_temperature",
                     {"entity_id":entity,"temperature":expected},blocking=True)
+                self.assertEqual(c.attrs["comfort_targets"][role][entity],22 if role=="heat" else 25)
 
     async def test_native_standby_preserves_demand_hysteresis_after_ack(self):
         c,states,call,unit=self.coordinated_scope(heat_standby_policy="protected",pet_guard=True)
@@ -1939,6 +1940,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("sensor.target_renamed", rows)
         sections=spec["views"][0]["sections"]
         self.assertEqual(sections[0]["cards"],[thermostat])
+        self.assertEqual(spec["views"][3]["cards"][0],thermostat)
         self.assertIn(master,sections[1]["cards"])
         self.assertTrue(any(row["entity"]=="switch.zone_renamed" for card in sections[1]["cards"] if card["type"]=="entities" for row in card["entities"]))
         self.assertEqual(sections[2]["column_span"],2)

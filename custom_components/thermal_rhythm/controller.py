@@ -756,6 +756,8 @@ class ZoneController:
             "observed_room_temperature": finite_number(attrs.get("current_temperature")),
             "reference_temperature_c": self.options[CONF_REFERENCE_C],
             "requested_temperature_c": plan.target_c,
+            "comfort_targets": {"heat":{self.source:decision.target}} if not self.coordinator and plan.permits_write and decision.target is not None else {},
+            "comfort_roles": ["heat"] if not self.coordinator and plan.permits_write and decision.target is not None else [],
             "pet_guard": self.options["pet_guard"],
             "pet_guard_cross_season": self.options["pet_guard_cross_season"],
             "protected_min_c": self.options["protected_min_c"],

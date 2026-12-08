@@ -145,17 +145,24 @@ class ManualControl:
     def request_entity(self,role):
         """One primary device per role; shared room inputs remain read-only."""
         scope=self.z.coordinator
-        if not self.enabled or not scope:
+        if not self.enabled:
             return None
+        if not scope:
+            return self.z.source if role=="heat" and self.o["equipment_mode"]=="heating" else None
         devices=[entity for entity,roles in scope.primary_roles.items() if role in roles]
         return devices[0] if len(devices)==1 else None
 
     def request_available(self,role):
         scope=self.z.coordinator
-        return bool(self.request_entity(role) and self.z.dispatch_permitted
-            and scope.machine.armed and not scope.machine.pending and not scope.machine.stopping_role
-            and not scope.profile_pending and not scope.failover.selected and scope.failover.phase=="normal"
-            and self.hold.status!="paused")
+        z=self.z
+        if not self.request_entity(role) or not z.dispatch_permitted or self.hold.status=="paused":
+            return False
+        if role not in z.attrs.get("comfort_roles",[]):
+            return False
+        if not scope:
+            return z.guard.armed and z.guard.pending is None and not z.trv.armed
+        return bool(scope.machine.armed and not scope.machine.pending and not scope.machine.stopping_role
+            and not scope.profile_pending and not scope.failover.selected and scope.failover.phase=="normal")
 
     async def request_target(self,role,observed):
         """Native HA number request changes policy only, never dispatches a service."""
@@ -170,7 +177,31 @@ class ManualControl:
             z._environment(state)
             plan=z._policy(apply_rhythm=self.o["equipment_mode"]!="cooling")
             monitor=z._monitor()
-            if not self.permitted(plan,monitor) or not scope.eligible():
+            if not self.permitted(plan,monitor):
+                return False
+            if scope is None:
+                from .coordinated import conflicts
+                value=self.celsius(observed)
+                lo,hi=map(finite_number,(state.attributes.get("min_temp"),state.attributes.get("max_temp"))) if state else (None,None)
+                lower=self.o["protected_min_c"] if self.o["pet_guard"] else 5
+                upper=self.o["protected_max_c"] if self.o["pet_guard"] else 40
+                if (not z._eligible(state) or not z._peer_clear() or not z.health.power_ready
+                        or z.health.failed("heat") or conflicts(z.hass,z.entry,z.options)
+                        or not same(finite_number(state.attributes.get("temperature")),z.guard.baseline)
+                        or value is None or not lower<=value<=upper or lo is None or hi is None or not lo<=observed<=hi):
+                    return False
+                from .heating import Policy
+                if z._recommendation(state,Policy(value,"manual_override",True)).target is None:
+                    return False
+                candidate=deepcopy(self.hold)
+                if not self._begin(candidate,role,value):
+                    return False
+                self.hold=candidate
+                self.entity=entity
+                await self.save()
+                z.request()
+                return True
+            if not scope.eligible():
                 return False
             season,heat,cool=scope._season()
             if season=="unknown" or not (heat if role=="heat" else cool):

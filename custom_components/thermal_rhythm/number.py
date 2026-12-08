@@ -42,7 +42,7 @@ class TemporaryTarget(NumberEntity):
     @property
     def native_value(self):
         entity=self.z.manual.request_entity(self.role)
-        return self.z.attrs.get("heating_targets" if self.role=="heat" else "cooling_targets",{}).get(entity)
+        return self.z.attrs.get("comfort_targets",{}).get(self.role,{}).get(entity)
 
     @property
     def available(self):
