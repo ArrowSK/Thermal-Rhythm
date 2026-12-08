@@ -347,6 +347,19 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         assert record["heat_only"] and record["cooling_reported_quiet"]
     # Reports below belong to the new process, not the old controller.
     z.restart.stopping=True
+    correction_calls=[]
+    if outcome.startswith("startup_") or outcome in ("native_command_diverged","legacy_blocked_mismatch"):
+        async def acknowledge_native(call):
+            data=dict(call.data)
+            correction_calls.append(data)
+            assert data["entity_id"]=="climate.test"
+            device=hass.states.get(data["entity_id"])
+            updated=dict(device.attributes)
+            if "temperature" in data:
+                updated["temperature"]=data["temperature"]
+            hass.states.async_set(device.entity_id,data.get("hvac_mode",device.state),updated)
+        hass.services.async_register("climate","set_temperature",acknowledge_native)
+        hass.services.async_register("climate","set_hvac_mode",acknowledge_native)
     if outcome=="active":
         hass.states.async_set("climate.ac","cool",cooler)
     elif outcome in ("unavailable","reserve_with_unknown_cooler","live_cooler_loss"):
@@ -388,6 +401,8 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         assert z.restart.pending is None
         saved=await z.restart.store.async_load()
         assert saved["authorized"] and saved["auto_requested"]
+        if outcome!="startup_mode_drift":
+            assert correction_calls and hass.states.get("climate.test").attributes["temperature"]==19.5
         assert z.attrs["resilience_severity"] not in ("critical","emergency")
         await hass.config_entries.async_unload(e.entry_id)
         return
@@ -401,6 +416,8 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         z.request()
         await hass.async_block_till_done()
         assert z.active_guard.armed and z.restart.auto_requested
+        assert correction_calls and all(call.get("hvac_mode")!="off" for call in correction_calls)
+        assert hass.states.get("climate.test").attributes["temperature"]==19.5
         await hass.config_entries.async_unload(e.entry_id)
         return
     assert z.active_guard.armed is (outcome not in ("active","disarm","interrupted","native_command_diverged")), (z.restart.status,z.last_arm_failure)
