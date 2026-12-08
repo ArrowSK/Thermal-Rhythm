@@ -265,7 +265,14 @@ class IncidentAdapter:
                     now=local.timestamp()
                     severity,reason,delay=assess(attrs,monitor,self.o)
                     # Candidate timing must not run through an HA outage. Start a new confirmation after loading.
-                    self.incident.update(now,severity,reason,delay,self.o["incident_recovery_seconds"])
+                    # Close routine recovery warnings once normal control and
+                    # monitoring actually return; genuine faults retain clearance timing.
+                    routine_recovered=(severity=="normal" and monitor.status=="normal"
+                        and self.z.active_guard.armed and self.z.dispatch_permitted
+                        and self.incident.severity=="warning"
+                        and (self.incident.reason.startswith("primary_restart_waiting_for_")
+                             or self.incident.reason in ("primary_restart_checkpoint_changed","primary_restart_heater_unavailable","primary_heat_only_recovery")))
+                    self.incident.update(now,severity,reason,delay,0 if routine_recovered else self.o["incident_recovery_seconds"])
                     try:
                         self.local()
                     except Exception:

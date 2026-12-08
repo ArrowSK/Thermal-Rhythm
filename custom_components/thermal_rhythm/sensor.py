@@ -291,6 +291,8 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         if z.attrs.get("hvac_decision_reason") in ("protected_low","protected_high"):
             return "Pet Guard — heating requested" if z.attrs["hvac_decision_reason"]=="protected_low" else "Pet Guard — cooling requested"
         if z.attrs.get("native_standby_policy") and status in ("maintaining_heat","maintaining_cool"):
+            if z.attrs.get("reason")=="away":
+                return "Standby · Away"
             return "Heating thermostat on standby" if status=="maintaining_heat" else "Cooling thermostat on standby"
         return {"away":"Away — saving energy","eco_schedule":"Eco","window_open":"Window open","suspected_ventilation":"Possible open window","manual_override":"Temporary temperature hold","manual_return":"Returning to schedule","forced_comfort":"Comfort override","party":"Party mode"}.get(z.attrs.get("reason"),"Following climate schedule")
 
@@ -353,6 +355,11 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "frost_always_enabled":z.options["frost_always_enabled"],
             "comfort_heat_target":boundary("heat"),"comfort_cool_target":boundary("cool"),
             "comfort_roles":a.get("comfort_roles",[]),"comfort_unit":str(z.unit),
+            "target_context":{"away":"away","eco_schedule":"eco","frost_protection":"frost",
+                "frost_after_absence":"frost","pet_protection_low":"protection","pet_protection_high":"protection",
+                "window_open":"setback","suspected_ventilation":"setback"}.get(a.get("reason"),"comfort"),
+            "current_health":a.get("resilience_severity"),"current_health_reason":a.get("resilience_reason"),
+            "incident_clearing":z.incidents.incident.clear_since is not None,
             "restart_wait_detail":z.restart.wait_detail(),
             "restart_resume_status":z.restart.status,"restart_explanation":_RESTART_EXPLANATIONS.get(z.restart.status) or ("Auto is enabled but automatic control is blocked. Review Health and resolve the reported problem before turning Auto off and on." if z.restart.auto_requested and not z.active_guard.armed else None),
             "auto_requested":z.restart.auto_requested if z.restart.auto_mode else z.active_guard.armed,

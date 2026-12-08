@@ -67,6 +67,10 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             c.attrs.update(reason="comfort_schedule",requested_hvac_mode="cool",failover_phase="normal")
             self.assertEqual(sensor.native_value,expected)
             self.assertTrue(sensor.extra_state_attributes["control_explanation"])
+        c.coordinator.machine.status="maintaining_heat"
+        c.attrs.update(reason="away",native_standby_policy="protected")
+        self.assertEqual(sensor.native_value,"Standby · Away")
+        self.assertEqual(sensor.extra_state_attributes["target_context"],"away")
         c.coordinator.machine.status="idle"
         c.attrs["hvac_decision_reason"]="protection_unserved_high"
         self.assertEqual(sensor.native_value,"Pet Guard — protection demand blocked")
