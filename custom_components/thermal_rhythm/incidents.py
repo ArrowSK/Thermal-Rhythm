@@ -177,6 +177,7 @@ def describe_incident(reason):
         "primary_restart_waiting_for_checkpoint_match":"Automatic recovery is waiting for equipment or ownership reports to settle",
         "primary_restart_waiting_for_initial_arm":"Auto is enabled and recovery checks have not yet passed; retries continue",
         "primary_restart_waiting_for_ownership":"An equipment dependency differs from the authorised ownership record; automatic retries continue but writes remain blocked",
+        "primary_restart_heater_unavailable":"Primary heating has not reported availability for ten minutes; automatic retries continue",
         "primary_restart_storage_unavailable":"Primary restart authorization storage is unavailable",
         "primary_restart_waiting_for_fresh_evidence":"Primary heating is still waiting for fresh restart evidence",
         "primary_restart_waiting_for_cooling_reconciliation":"Primary recovery is waiting for cooling reconciliation; check the cooling appliance",

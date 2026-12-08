@@ -353,6 +353,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "frost_always_enabled":z.options["frost_always_enabled"],
             "comfort_heat_target":boundary("heat"),"comfort_cool_target":boundary("cool"),
             "comfort_roles":a.get("comfort_roles",[]),"comfort_unit":str(z.unit),
+            "restart_wait_detail":z.restart.wait_detail(),
             "restart_resume_status":z.restart.status,"restart_explanation":_RESTART_EXPLANATIONS.get(z.restart.status) or ("Auto is enabled but automatic control is blocked. Review Health and resolve the reported problem before turning Auto off and on." if z.restart.auto_requested and not z.active_guard.armed else None),
             "auto_requested":z.restart.auto_requested if z.restart.auto_mode else z.active_guard.armed,
             "persistent_auto":z.restart.auto_mode,

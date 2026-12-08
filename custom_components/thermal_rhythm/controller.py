@@ -859,7 +859,8 @@ class ZoneController:
                 and not self.active_guard.armed and self.restart.status=="checkpoint_changed"):
             severity,reason="warning","primary_restart_checkpoint_changed"
         elif severity not in ("critical","emergency") and recovery_waiting:
-            severity,reason="warning","primary_restart_"+self.restart.status
+            severity,reason="warning",("primary_restart_heater_unavailable" if self.restart.unavailable_native_heating()
+                else "primary_restart_"+self.restart.status)
         elif severity not in ("critical","emergency") and self.coordinator and self.coordinator.heat_only and self.active_guard.armed:
             # Working heating in winter is not itself a failure. Keep the
             # limitation visible in the dashboard and preserve real warnings.
@@ -887,8 +888,7 @@ class ZoneController:
         # During the retry interval, do not page about ordinary startup or
         # primary communication/acknowledgement issues. Measured protection
         # breaches, physical conflicts and unresolved commands retain priority.
-        if (self.restart.auto_requested and not self.active_guard.armed
-                and (self.restart.pending is not None or self.restart.awaiting_initial_arm)
+        if (self.restart.recovery_in_progress()
                 and not recovery_waiting and severity in ("warning","information")
                 and reason in ("equipment_failed","equipment_suspect","manual_intervention","health_evidence_unknown",
                                "command_failed","ack_timeout","fault_during_pending_command","power_interrupted_command",
@@ -897,6 +897,7 @@ class ZoneController:
         self.attrs.update({"equipment_health":self.health.details(),"equipment_evidence":self.health.evidence,
             "power_status":self.health.power_status,
             "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence,
+            "restart_wait_detail":self.restart.wait_detail(),
             "incident_inactive_backup":"backup_heat" if season=="summer" and not backup_selected else None})
         self.attrs["master_enabled"]=self.master_enabled
         self.incidents.submit(self.attrs,self.monitor)
