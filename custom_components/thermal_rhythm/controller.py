@@ -662,7 +662,15 @@ class ZoneController:
             self.trv.stop()
             self.circulation.stop()
         if not self.dispatch_permitted:
-            await self._revoke_emergency_resume()
+            # A temporary custom pause may suspend a saved Auto request but
+            # does not itself revoke an independent reserve authorization.
+            temporary_pause=(self.restart.auto_requested and self.master_enabled
+                and self.configuration_current and self.external_controller_clear()
+                and (not self.custom_condition_clear or not self.explicit_hold_clear))
+            if temporary_pause and self.emergency.resume_authorized:
+                self.emergency.resume_requested=True
+            else:
+                await self._revoke_emergency_resume()
         if (self.emergency.resume_requested and self.dispatch_permitted
                 and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
             if self.emergency.arm():
@@ -826,7 +834,12 @@ class ZoneController:
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status
         if emergency_was_armed and not self.emergency.armed:
-            await self._revoke_emergency_resume()
+            if (self.restart.auto_requested and self.emergency.resume_requested
+                    and self.master_enabled and self.configuration_current and self.external_controller_clear()
+                    and (not self.custom_condition_clear or not self.explicit_hold_clear)):
+                pass
+            else:
+                await self._revoke_emergency_resume()
         if self.options.get("emergency_fixed_heater"):
             self.attrs["backup_wait_seconds"]=self.emergency.fixed_wait_seconds
             self.attrs["backup_requested_target"]=self.emergency.heat_target

@@ -33,19 +33,31 @@ class HeatingControlSwitch(SwitchEntity):
     async def async_turn_on(self, **kwargs):
         emergency=self.controller.emergency
         fixed=self.controller.options.get("emergency_fixed_heater") is True
-        if fixed:
-            emergency.resume_authorized=True
-            if not await emergency.persist():
-                emergency.resume_authorized=False
-                raise HomeAssistantError("Backup authorization could not be saved; control remains paused.")
         restart=self.controller.restart
         async with self.controller.lock:
-            if restart.auto_mode:
-                if restart.auto_requested:
-                    self.controller.request()
-                    return
-                if not await restart.begin_auto():
-                    raise HomeAssistantError("Auto permission could not be saved; control remains paused.")
+            if restart.auto_mode and restart.auto_requested:
+                # A repeated ON must not grant new reserve authority or clear
+                # a manual-review block. Explicit OFF/ON is required.
+                self.controller.request()
+                return
+            generation=restart.generation
+            if restart.auto_mode and not await restart.begin_auto():
+                raise HomeAssistantError("Auto permission could not be saved; control remains paused.")
+            if fixed:
+                emergency.resume_authorized=True
+                if not await emergency.persist():
+                    emergency.resume_authorized=False
+                    if restart.auto_mode:
+                        await restart.block_auto("storage_unavailable")
+                    raise HomeAssistantError("Backup authorization could not be saved; control remains paused.")
+            if generation!=restart.generation:
+                # OFF or master pause closed permission during a storage write.
+                emergency.resume_authorized=False
+                emergency.resume_requested=False
+                await restart.revoke()
+                if fixed:
+                    await emergency.persist()
+                return
             armed=self.controller.arm()
             if armed and not await restart.checkpoint():
                 self.controller.disarm()
@@ -83,6 +95,11 @@ class HeatingControlSwitch(SwitchEntity):
         emergency.resume_requested=False
         self.controller.disarm()
         async with self.controller.lock:
+            # Repeat the immediate revocation under the evaluation lock in
+            # case an earlier ON request was awaiting storage.
+            self.controller.disarm()
+            emergency.resume_authorized=False
+            emergency.resume_requested=False
             if not await self.controller.restart.revoke():
                 raise HomeAssistantError("Control is disarmed but its restart checkpoint could not be revoked.")
             if self.controller.options.get("emergency_fixed_heater") is True and not await emergency.persist():

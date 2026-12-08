@@ -226,6 +226,12 @@ async def test_durable_primary_restart_revalidates_independently(hass:HomeAssist
     assert e.runtime_data.active_guard.armed is (outcome in ("resume","prolonged","reserve_unavailable")), (e.runtime_data.restart.status,e.runtime_data.restart.pending,e.runtime_data.last_arm_failure)
     if outcome=="interrupted_command":
         assert e.runtime_data.restart.status=="unresolved_command"
+        assert hass.states.get(switch).state=="on"
+        assert hass.states.get(switch).attributes["runtime_armed"] is False
+        await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+        await hass.async_block_till_done()
+        assert not e.runtime_data.active_guard.armed
+        assert e.runtime_data.restart.status=="unresolved_command"
     if outcome=="restored_sensor":
         assert e.runtime_data.restart.status=="waiting_for_fresh_evidence"
         hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})

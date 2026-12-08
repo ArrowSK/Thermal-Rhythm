@@ -122,8 +122,12 @@ class RestartRestore:
         if self.auto_requested:
             return True
         try:
+            generation=self.generation
             await self.store.async_save({"auto_requested":True,"awaiting_initial_arm":True,
                 "configuration":configuration_fingerprint(self.z.options)})
+            if generation!=self.generation:
+                await self.revoke()
+                return False
             self.auto_requested=True
             self.awaiting_initial_arm=True
             self.status="waiting_for_initial_arm"
