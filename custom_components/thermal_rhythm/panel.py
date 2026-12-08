@@ -14,8 +14,8 @@ from .curve_editor import preview_curve,validate_curve
 from .rhythm import parse_anchor
 from .sensor import household_context
 
-PATH="/thermal_rhythm/frontend-v127.js"
-LEGACY_PATHS=("/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
+PATH="/thermal_rhythm/frontend-v128.js"
+LEGACY_PATHS=("/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
 
 def _zone(hass,entry_id):
     entry=hass.config_entries.async_get_entry(entry_id)
@@ -144,6 +144,23 @@ def save_curve(hass,connection,msg):
     hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":z.options["control_mode"]})
     connection.send_result(msg["id"],{"saved":True,"settings":patch,"warnings":warnings})
 
+@websocket_api.websocket_command({"type":"thermal_rhythm/save_preferences",vol.Required("entry_id"):str,
+    vol.Required("original"):dict,vol.Required("patch"):dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def save_preferences(hass,connection,msg):
+    from .household_preferences import apply_preferences
+    z=_zone(hass,msg["entry_id"])
+    if z is None or z.closed:
+        connection.send_error(msg["id"],"not_found","Zone unavailable")
+        return
+    try:
+        result=await apply_preferences(z,msg["original"],msg["patch"])
+    except (ValueError,TypeError,KeyError) as err:
+        connection.send_error(msg["id"],"invalid_preferences",str(err))
+        return
+    connection.send_result(msg["id"],{"saved":True,"settings":result})
+
 @websocket_api.websocket_command({"type":"thermal_rhythm/resume_adaptive",vol.Required("entry_id"):str})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -225,7 +242,7 @@ async def async_setup_panel(hass):
     marker=hass.data.setdefault(DOMAIN+"_panel",{})
     if not marker.get("registered"):
         await hass.http.async_register_static_paths([StaticPathConfig(url,str(Path(__file__).parent/"frontend.js"),False) for url in (PATH,*LEGACY_PATHS)])
-        for handler in (zones,curve,save_curve,resume_adaptive,dashboard,test_notifications,finish_dashboard):
+        for handler in (zones,curve,save_curve,save_preferences,resume_adaptive,dashboard,test_notifications,finish_dashboard):
             websocket_api.async_register_command(hass,handler)
         from .dashboard_update import async_refresh_dashboard
         async_at_started(hass, async_refresh_dashboard)

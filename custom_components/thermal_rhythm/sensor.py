@@ -169,7 +169,8 @@ _RESTART_EXPLANATIONS={
     "waiting_for_fresh_evidence":"Waiting for fresh equipment and room sensor reports, matching ownership and startup checks.",
     "waiting_for_cooling_reconciliation":"Waiting for cooling activity reconciliation. An assumed OFF state is not physical proof.",
     "waiting_for_command_reconciliation":"Waiting for a fresh settled report of an interrupted native heating command.",
-    "checkpoint_changed":"Saved equipment or ownership evidence changed. Review the equipment and rearm.",
+    "waiting_for_checkpoint_match":"Waiting for equipment or ownership reports to settle; automatic writes remain blocked until the saved state matches.",
+    "checkpoint_changed":"Current equipment or ownership reports do not match the saved state. Review the reported difference before rearming.",
     "checkpoint_rejected":"Saved recovery authorization is no longer valid for this configuration.",
     "unresolved_command":"An interrupted command could not safely be reconciled.",
     "unresolved_recovery":"An interrupted recovery could not safely be reconciled.",
@@ -337,6 +338,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         except (AttributeError,KeyError,TypeError):
             control_entity=resume_entity=None
             target_controls={}
+        from .household_preferences import preferences
         comfort=a.get("comfort_targets",{})
         def boundary(role):
             values=list(comfort.get(role,{}).values())
@@ -345,6 +347,9 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return max(values) if role=="heat" else min(values)
         return {**household_context(z),"zone_control_entity":control_entity,
             "resume_entity":resume_entity,"target_controls":target_controls,
+            "preferences_entry_id":z.entry.entry_id,"household_preferences":preferences(z.options),
+            "effective_season":z.coordinator._season()[0] if z.coordinator else ("winter" if z.options["season_strategy"] not in ("cooling","suspended") else "unknown"),
+            "frost_always_enabled":z.options["frost_always_enabled"],
             "comfort_heat_target":boundary("heat"),"comfort_cool_target":boundary("cool"),
             "comfort_roles":a.get("comfort_roles",[]),"comfort_unit":str(z.unit),
             "restart_resume_status":z.restart.status,"restart_explanation":_RESTART_EXPLANATIONS.get(z.restart.status) or ("Auto is enabled but automatic control is blocked. Review Health and resolve the reported problem before turning Auto off and on." if z.restart.auto_requested and not z.active_guard.armed else None),

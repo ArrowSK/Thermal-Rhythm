@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.8 — Household controls and quiet recovery
+
+- Add compact icon-based seasonal strategy, Pet Guard range, cross-season protection, adaptive schedule and room frost preferences on the household card. Use existing config entries, switches and temporary targets; create no extra entities.
+- Save validated preferences in place while settled control is active. Preserve the existing permission and rebind the settled recovery record; refuse edits during unresolved or active reserve operations.
+- Remove redundant stock Overview adjustment rows, retain advanced settings and user-customised views.
+
+- Retain the recovery journal while a transient equipment or ownership mismatch settles; never dispatch until reconciliation passes.
+- Treat a confirmed checkpoint mismatch as a delayed warning, not a critical incident by itself. Report prolonged waiting as a warning after startup. Preserve measured protection breaches, physical conflicts and unresolved-command safeguards.
+
 ## 1.2.7 — Everyday thermostat
 
 - Put the effective seasonal comfort target and guarded adjustment controls first on Overview and Equipment. Keep appliance standby targets separate from comfort targets.

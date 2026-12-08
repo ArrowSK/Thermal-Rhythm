@@ -288,7 +288,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","startup_target_transient","startup_target_persistent","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -353,7 +353,7 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         hass.states.async_set("climate.ac","off",cooler)
     if outcome=="native_command_applied":
         hass.states.async_set("climate.test","off",attrs)
-    elif outcome=="native_command_diverged":
+    elif outcome in ("native_command_diverged","startup_target_transient","startup_target_persistent"):
         hass.states.async_set("climate.test","heat",{**attrs,"temperature":24})
     else:
         hass.states.async_set("climate.test","heat",attrs)
@@ -361,6 +361,24 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
     z=e.runtime_data
+    if outcome.startswith("startup_target_"):
+        assert not z.active_guard.armed
+        assert z.restart.pending is not None
+        assert z.restart.status=="waiting_for_checkpoint_match"
+        assert z.attrs["resilience_severity"] not in ("critical","emergency")
+        if outcome=="startup_target_transient":
+            hass.states.async_set("climate.test","heat",attrs)
+            await hass.async_block_till_done()
+            assert z.active_guard.armed
+        else:
+            z.restart.mismatch_since-=121
+            z.request()
+            await hass.async_block_till_done()
+            assert not z.active_guard.armed and z.restart.pending is None
+            assert z.restart.status=="checkpoint_changed"
+            assert z.attrs["resilience_severity"]=="warning"
+        await hass.config_entries.async_unload(e.entry_id)
+        return
     assert z.active_guard.armed is (outcome not in ("active","disarm","interrupted","native_command_diverged")), (z.restart.status,z.last_arm_failure)
     if z.active_guard.armed:
         assert z.coordinator.heat_only
@@ -800,7 +818,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v127.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v128.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -1382,7 +1400,8 @@ async def test_guarded_native_number_service_and_read_only_permissions(hass:Home
     number=entity(hass,e,"number","temporary_target_cool")
     assert float(hass.states.get(number).state)==25
     cards = [card for section in dashboard_spec(hass)["views"][0]["sections"] for card in section["cards"]]
-    assert any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
+    assert any(card.get("heat_control")==number or card.get("cool_control")==number for card in cards if card.get("type")=="custom:thermal-rhythm-household-card")
+    assert not any(row.get("entity")==number for card in cards for row in card.get("entities",[]) if isinstance(row,dict))
     client=await hass_ws_client(hass,access_token=hass_read_only_access_token)
     await client.send_json_auto_id({"type":"call_service","domain":"number","service":"set_value",
         "service_data":{"entity_id":number,"value":26}})
@@ -1510,7 +1529,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v127.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v128.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)
@@ -1626,4 +1645,87 @@ async def test_auto_permission_waits_for_boiler_and_respects_off(hass:HomeAssist
     hass.states.async_set("climate.test","off",attrs)
     await hass.async_block_till_done()
     assert not z.active_guard.armed and hass.states.get(switch).state=="off"
+    await hass.config_entries.async_unload(e.entry_id)
+
+
+async def test_household_preferences_saved_without_reload_or_new_entities(hass:HomeAssistant,hass_ws_client,hass_read_only_access_token):
+    from custom_components.thermal_rhythm.household_preferences import preferences
+    source(hass)
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"room_temperature_entity":"sensor.room","pet_guard":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    z=e.runtime_data
+    before=preferences(z.options)
+    client=await hass_ws_client(hass)
+    readonly=await hass_ws_client(hass,access_token=hass_read_only_access_token)
+    msg={"type":"thermal_rhythm/save_preferences","entry_id":e.entry_id,"original":before,"patch":{"protected_min_c":20}}
+    await readonly.send_json_auto_id(msg)
+    assert not (await readonly.receive_json())["success"]
+    assert preferences(z.options)==before
+    for patch in ({"protected_min_c":28},{"season_strategy":"invalid"},{"control_mode":"standalone"},{"pet_guard":"yes"}):
+        await client.send_json_auto_id({**msg,"patch":patch})
+        assert not (await client.receive_json())["success"]
+        assert preferences(z.options)==before
+    await client.send_json_auto_id(msg)
+    result=await client.receive_json()
+    assert result["success"],result
+    await hass.async_block_till_done()
+    assert e.runtime_data is z and z.configuration_current
+    assert e.options["protected_min_c"]==20
+    assert z.options["protected_min_c"]==20
+    assert not z.active_guard.armed
+    await client.send_json_auto_id(msg)
+    assert not (await client.receive_json())["success"]
+    await hass.config_entries.async_unload(e.entry_id)
+
+
+async def test_active_household_preference_preserves_auto_and_restart_record(hass:HomeAssistant,hass_ws_client):
+    from custom_components.thermal_rhythm.household_preferences import preferences
+    from custom_components.thermal_rhythm.restart import configuration_fingerprint
+    assert await async_setup_component(hass,"automation",{})
+    assert await async_setup_component(hass,"script",{})
+    attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)}
+    hass.states.async_set("climate.test","off",attrs)
+    hass.states.async_set("climate.backup","off",{**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    hass.states.async_set("binary_sensor.heat","off")
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"backup_heat_entity":"climate.backup",
+        "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
+        "resume_after_restart":True,"failover_policy":"automatic","pet_guard":True,
+        "room_temperature_entity":"sensor.room","heat_activity_entity":"binary_sensor.heat",
+        "space_heating_off_safe":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    switch=entity(hass,e,"switch","heating_control")
+    await hass.services.async_call("switch","turn_on",{"entity_id":switch},blocking=True)
+    await hass.async_block_till_done()
+    z=e.runtime_data
+    assert z.active_guard.armed and z.restart.auto_requested and z.emergency.resume_authorized
+    client=await hass_ws_client(hass)
+    msg={"type":"thermal_rhythm/save_preferences","entry_id":e.entry_id,
+        "original":preferences(z.options),"patch":{"protected_min_c":20}}
+    await client.send_json_auto_id({**msg,"patch":{"pet_guard":False}})
+    assert not (await client.receive_json())["success"]
+    assert z.active_guard.armed
+    await client.send_json_auto_id(msg)
+    result=await client.receive_json()
+    assert result["success"],result
+    await hass.async_block_till_done()
+    assert e.runtime_data is z and z.active_guard.armed and z.restart.auto_requested
+    assert z.options["protected_min_c"]==20
+    record=await z.restart.store.async_load()
+    assert record["configuration"]==configuration_fingerprint(z.options) and record["auto_requested"]
+    reserve=await z.emergency.store.async_load()
+    assert reserve["resume_configuration"]==record["configuration"] and reserve["resume_authorized"]
+    z.restart.stopping=True
+    hass.data["thermal_rhythm_master"].started_entries.clear()
+    hass.states.async_set("climate.test","off",attrs)
+    hass.states.async_set("binary_sensor.heat","off")
+    assert await hass.config_entries.async_reload(e.entry_id)
+    await hass.async_block_till_done()
+    assert e.runtime_data.active_guard.armed and e.runtime_data.restart.auto_requested
+    assert e.runtime_data.options["protected_min_c"]==20
     await hass.config_entries.async_unload(e.entry_id)

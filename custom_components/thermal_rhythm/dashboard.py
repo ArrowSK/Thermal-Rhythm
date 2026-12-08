@@ -5,7 +5,7 @@ from .master import KEY
 
 DASHBOARD_PATH="thermal-rhythm-climate"
 
-def dashboard_spec(hass, *, legacy=False, previous=False):
+def dashboard_spec(hass, *, legacy=False, previous=False, prior_127=False):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
@@ -76,19 +76,19 @@ def dashboard_spec(hass, *, legacy=False, previous=False):
             equipment.append({"type":"thermostat","entity":appliance,
                 "name":name+" — appliance control","show_current_as_primary":True} if legacy else
                 {"type":"custom:thermal-rhythm-equipment-card","entity":appliance,"name":name})
-        if (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
+        if (legacy or previous or prior_127) and (available(z.source) and z.options["control_mode"]=="standalone" and z.options["manual_override_enabled"]
                 and z.options["manual_override_verified"] and z.options["equipment_mode"]=="heating" and not z.coordinator):
             overview.append({"type":"conditional","conditions":[{"condition":"state","entity":master,"state":"on"},
                 {"condition":"state","entity":control,"state":"on"},{"condition":"state","entity":z.source,"state":"heat"}],
                 "card":{"type":"thermostat","entity":z.source,"name":entry.title+" — adjust temperature","show_current_as_primary":True}} if available(control) else {"type":"markdown","content":"Automatic temperature adjustments are not available until this room is configured."})
-        elif z.coordinator and (legacy or z.options["control_mode"]=="standalone") and any(entity("number","temporary_target_"+role) for role in ("heat","cool")):
+        elif (legacy or previous or prior_127) and z.coordinator and (legacy or z.options["control_mode"]=="standalone") and any(entity("number","temporary_target_"+role) for role in ("heat","cool")):
             controls=[row(e,n) for e,n in ((entity("number","temporary_target_heat"),"Temporary heating target"),
                 (entity("number","temporary_target_cool"),"Temporary cooling target")) if available(e)]
             if controls:
                 overview.append({"type":"entities","title":entry.title+" — adjust temperature","show_header_toggle":False,"entities":controls})
         elif legacy and available(z.source):
             overview.append({"type":"markdown","content":"Use Equipment for native thermostat adjustments. Temporary adaptive holds require verified manual control."})
-        if rows:
+        if rows and (legacy or previous or prior_127):
             overview.append({"type":"entities","title":entry.title,"show_header_toggle":False,"entities":rows})
         incident=entity("sensor","incident")
         eq=entity("sensor","equipment_health")
