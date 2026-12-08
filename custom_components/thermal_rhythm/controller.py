@@ -929,7 +929,7 @@ class ZoneController:
         if (self.restart.durable and not self.restart.stopping and not self.active_guard.armed
                 and self.restart.status in ("checkpoint_saved","command_pending","restored","restored_heat_only")):
             transient_fault=(self.active_guard.status in ("primary_fault","fault_during_pending_command",
-                "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed")
+                "power_interrupted_command","health_evidence_unknown","ack_timeout","command_failed","reported_cooler_unavailable")
                 or self.active_guard.status=="scope_suspended" and (self.monitor.temperature_c is None
                     and base_plan.permits_write or self.restart.auto_requested
                     and not self.coordinator.ownership_conflict())

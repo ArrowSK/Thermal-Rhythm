@@ -117,8 +117,9 @@ class EmergencyIR:
                     return False
                 age=(dt_util.utcnow()-reported).total_seconds()
                 restart=getattr(self.z,"restart",None)
-                return 0<=age and (age<=self.o.get("activity_max_age_minutes",10)*60
-                    or restart is not None and restart.reported_cooler(entity,current))
+                if restart is not None and restart.reported_cooling_allowed and current.attributes.get("assumed_state") is True:
+                    return age>=0 and restart.reported_cooler(entity,current)
+                return 0<=age<=self.o.get("activity_max_age_minutes",10)*60
             cooling_safe=cooling_safe and all(reported_off(entity)
                 for entity,roles in scope.primary_roles.items() if "cool" in roles)
             # Explicit degraded-heating consent also permits an independently
@@ -253,7 +254,8 @@ class EmergencyIR:
             transient=(restart is not None and restart.durable and scope is not None
                 and (current is None or current.state in ("unknown","unavailable")
                     or monitor.temperature_c is None or not self.z.health.power_ready
-                    or scope.cooling_conflict()))
+                    or scope.cooling_conflict()
+                    or restart.reported_cooling_allowed and restart.unavailable_reported_cooling()))
             if (self.o.get("emergency_fixed_heater") and restart is not None
                     and restart.durable and restart.enabled and self.resume_authorized
                     and self.storage_ok and self.z.dispatch_permitted and transient

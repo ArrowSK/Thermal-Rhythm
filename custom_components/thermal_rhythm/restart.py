@@ -204,7 +204,11 @@ class RestartRestore:
         if not self.reported_cooling_allowed:
             return []
         season,_,cool=scope._season()
-        if not (cool and season!="winter" or self.z.monitor.temperature_c is not None
+        # Also recover a lost active cooling report in winter; an unknown
+        # previously active cooler cannot be treated as stopped.
+        active_or_pending=(not scope.heat_only or self.pending is not None and
+            any(v.get("mode")=="cool" for e,v in self.pending.get("equipment",{}).items() if e in scope.cooling_roles))
+        if not (active_or_pending or cool and season!="winter" or self.z.monitor.temperature_c is not None
                 and self.z.monitor.temperature_c>self.z.options["protected_max_c"]):
             return []
         return [entity for entity in scope.cooling_roles

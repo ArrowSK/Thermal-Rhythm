@@ -1782,7 +1782,7 @@ async def test_active_household_preference_preserves_auto_and_restart_record(has
     await hass.config_entries.async_unload(e.entry_id)
 
 
-@pytest.mark.parametrize("outcome",["summer","winter","cooling_restart","interrupted_cool","unavailable_reserve"])
+@pytest.mark.parametrize("outcome",["summer","winter","cooling_restart","interrupted_cool","unavailable_reserve","live_cooling_loss"])
 async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -1823,7 +1823,7 @@ async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:Home
     z=e.runtime_data
     assert z.active_guard.armed and not z.coordinator.heat_only
     assert set((await z.restart.store.async_load())["equipment"])=={"climate.test","climate.ac"}
-    if outcome in ("cooling_restart","interrupted_cool"):
+    if outcome in ("cooling_restart","interrupted_cool","live_cooling_loss"):
         hass.states.async_set("sensor.room","26",{"device_class":"temperature","unit_of_measurement":"°C"})
         await hass.async_block_till_done()
         m=z.coordinator.machine
@@ -1832,6 +1832,21 @@ async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:Home
         z.request()
         await hass.async_block_till_done()
         assert hass.states.get("climate.ac").state=="cool"
+        if outcome=="live_cooling_loss":
+            calls.clear()
+            hass.states.async_set("climate.ac","unavailable",{})
+            await hass.async_block_till_done()
+            assert z.restart.auto_requested and z.restart.pending is not None
+            assert not z.active_guard.armed
+            assert not calls
+            hass.states.async_set("climate.test","off",heat)
+            hass.states.async_set("climate.backup","off",backup)
+            hass.states.async_set("climate.ac","cool",cool)
+            await hass.async_block_till_done()
+            assert z.active_guard.armed and z.restart.auto_requested,(z.restart.status,z.last_arm_failure)
+            assert not z.coordinator.heat_only and z.emergency.resume_authorized
+            await hass.config_entries.async_unload(e.entry_id)
+            return
         if outcome=="interrupted_cool":
             assert await z.restart.checkpoint(command_pending=True,
                 command=("climate","set_temperature",{"entity_id":"climate.ac","temperature":24}))
