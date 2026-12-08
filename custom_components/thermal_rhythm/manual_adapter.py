@@ -157,10 +157,10 @@ class ManualControl:
         z=self.z
         if not self.request_entity(role) or not z.dispatch_permitted or self.hold.status=="paused":
             return False
-        if role not in z.attrs.get("comfort_roles",[]):
+        if "comfort_roles" in z.attrs and role not in z.attrs["comfort_roles"]:
             return False
         if not scope:
-            return z.guard.armed and z.guard.pending is None and not z.trv.armed
+            return z.guard.armed and z.guard.pending is None and not z.trv.guard.armed
         return bool(scope.machine.armed and not scope.machine.pending and not scope.machine.stopping_role
             and not scope.profile_pending and not scope.failover.selected and scope.failover.phase=="normal")
 
