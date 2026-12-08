@@ -818,7 +818,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v127.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v128.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -1528,7 +1528,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v127.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v128.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)
@@ -1644,4 +1644,36 @@ async def test_auto_permission_waits_for_boiler_and_respects_off(hass:HomeAssist
     hass.states.async_set("climate.test","off",attrs)
     await hass.async_block_till_done()
     assert not z.active_guard.armed and hass.states.get(switch).state=="off"
+    await hass.config_entries.async_unload(e.entry_id)
+
+
+async def test_household_preferences_saved_without_reload_or_new_entities(hass:HomeAssistant,hass_ws_client,hass_read_only_access_token):
+    from custom_components.thermal_rhythm.household_preferences import preferences
+    source(hass)
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass)
+    hass.config_entries.async_update_entry(e,options={**e.options,"room_temperature_entity":"sensor.room","pet_guard":True,"season_strategy":"heating"})
+    await setup_zone(hass,e)
+    z=e.runtime_data
+    before=preferences(z.options)
+    client=await hass_ws_client(hass)
+    readonly=await hass_ws_client(hass,access_token=hass_read_only_access_token)
+    msg={"type":"thermal_rhythm/save_preferences","entry_id":e.entry_id,"original":before,"patch":{"protected_min_c":20}}
+    await readonly.send_json_auto_id(msg)
+    assert not (await readonly.receive_json())["success"]
+    assert preferences(z.options)==before
+    for patch in ({"protected_min_c":28},{"season_strategy":"invalid"},{"control_mode":"standalone"},{"pet_guard":"yes"}):
+        await client.send_json_auto_id({**msg,"patch":patch})
+        assert not (await client.receive_json())["success"]
+        assert preferences(z.options)==before
+    await client.send_json_auto_id(msg)
+    result=await client.receive_json()
+    assert result["success"],result
+    await hass.async_block_till_done()
+    assert e.runtime_data is z and z.configuration_current
+    assert e.options["protected_min_c"]==20
+    assert z.options["protected_min_c"]==20
+    assert not z.active_guard.armed
+    await client.send_json_auto_id(msg)
+    assert not (await client.receive_json())["success"]
     await hass.config_entries.async_unload(e.entry_id)

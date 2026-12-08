@@ -1941,13 +1941,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(thermostat["heat"], "sensor.target_renamed")
         self.assertEqual(thermostat["zone_control"],"switch.zone_renamed")
         rows = [r["entity"] for card in cards if card["type"] == "entities" for r in card["entities"]]
-        self.assertIn("switch.zone_renamed", rows)
+        self.assertNotIn("switch.zone_renamed", rows)
         self.assertNotIn("sensor.target_renamed", rows)
         sections=spec["views"][0]["sections"]
         self.assertEqual(sections[0]["cards"],[thermostat])
         self.assertEqual(spec["views"][3]["cards"][0],thermostat)
         self.assertIn(master,sections[1]["cards"])
-        self.assertTrue(any(row["entity"]=="switch.zone_renamed" for card in sections[1]["cards"] if card["type"]=="entities" for row in card["entities"]))
+        self.assertFalse(any(row["entity"]=="switch.zone_renamed" for card in sections[1]["cards"] if card["type"]=="entities" for row in card["entities"]))
         self.assertEqual(sections[2]["column_span"],2)
         self.assertEqual(sections[2]["cards"][0]["type"],"custom:thermal-rhythm-schedule-card")
         health=[card for section in spec["views"][2]["sections"] for card in section["cards"]]

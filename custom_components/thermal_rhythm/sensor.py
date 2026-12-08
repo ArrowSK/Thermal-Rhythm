@@ -338,6 +338,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
         except (AttributeError,KeyError,TypeError):
             control_entity=resume_entity=None
             target_controls={}
+        from .household_preferences import preferences
         comfort=a.get("comfort_targets",{})
         def boundary(role):
             values=list(comfort.get(role,{}).values())
@@ -346,6 +347,9 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             return max(values) if role=="heat" else min(values)
         return {**household_context(z),"zone_control_entity":control_entity,
             "resume_entity":resume_entity,"target_controls":target_controls,
+            "preferences_entry_id":z.entry.entry_id,"household_preferences":preferences(z.options),
+            "effective_season":z.coordinator._season()[0] if z.coordinator else ("winter" if z.options["season_strategy"] not in ("cooling","suspended") else "unknown"),
+            "frost_always_enabled":z.options["frost_always_enabled"],
             "comfort_heat_target":boundary("heat"),"comfort_cool_target":boundary("cool"),
             "comfort_roles":a.get("comfort_roles",[]),"comfort_unit":str(z.unit),
             "restart_resume_status":z.restart.status,"restart_explanation":_RESTART_EXPLANATIONS.get(z.restart.status) or ("Auto is enabled but automatic control is blocked. Review Health and resolve the reported problem before turning Auto off and on." if z.restart.auto_requested and not z.active_guard.armed else None),

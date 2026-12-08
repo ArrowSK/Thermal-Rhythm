@@ -95,3 +95,7 @@ Before saving settings or restarting HA, check that the seasonal primary applian
 ### Auto permission and waiting states
 
 In supported standalone stationary-reserve zones with automatic restart recovery enabled, the zone switch stays ON while Auto is requested, even if equipment is temporarily unavailable. The card reports actual runtime readiness separately. OFF cancels permission; Auto does not bypass safety or ownership checks. If review is required, resolve the reported problem before turning the zone OFF and ON. Other equipment configurations retain their existing explicit arming behavior.
+
+### Everyday preferences (1.2.8)
+
+The household card now includes seasonal strategy, Pet Guard minimum and maximum, cross-season protection, the adaptive schedule toggle and room frost threshold (under More protection settings). Administrators edit a draft and select Apply changes; other users can see the saved values. Changes use the existing configuration entry, not additional helper entities. A settled authorised zone can retain its current automatic permission. Unsafe combinations, unresolved commands, active reserve operation and stale edits are rejected. Advanced settings remain available. Existing customised dashboard views are preserved; generated views remove duplicate controls. The new frontend resource is /thermal_rhythm/frontend-v128.js; earlier aliases remain available.
