@@ -79,7 +79,9 @@ class EquipmentHealth:
                     indoor=None if shared else indoor,report=None if shared else report,grace=self.o["fault_grace_minutes"]*60,
                     start_timeout=self.o["failed_start_minutes"]*60,
                     trend_timeout=self.o["recovery_observation_minutes"]*60,suppress=suppressed,
-                    source=self.zone.monitor_source)
+                    source=self.zone.monitor_source,target=target,
+                    protection_near=bool(self.o["pet_guard"] and indoor is not None and
+                        (indoor<=self.o["protected_min_c"]+0.5 or indoor>=self.o["protected_max_c"]-0.5)))
                 self.status[group+"_"+role]=result
                 self.evidence[group+"_"+role]={
                     "reported_equipment":{entity:{"mode":state.state if state else "unknown",
@@ -88,7 +90,7 @@ class EquipmentHealth:
                         for entity,state in zip(ids,states)},
                     "independent_activity":("not_configured" if not self.o.get(key) else
                         "unknown" if activity is None else "active" if activity else "inactive"),
-                    "thermal_effect":"insufficient_recovery" if result.reason=="insufficient_recovery" else "not_established"}
+                    "thermal_effect":"insufficient_recovery" if result.reason=="insufficient_recovery" else "slow_recovery" if result.reason=="slow_recovery" else "not_established"}
         return self.status
 
     def failed(self,role):
@@ -143,7 +145,7 @@ class EquipmentHealth:
             return "warning",guard_status
         if any(self.status[key].reason=="insufficient_recovery" for key in suspect):
             return "warning","insufficient_recovery"
-        if suspect:
+        if any(self.status[key].reason!="slow_recovery" for key in suspect):
             return "information","equipment_suspect"
         if phase=="backup_active":
             return "warning","backup_active"
