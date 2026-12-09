@@ -497,6 +497,9 @@ class ZoneController:
 
     @callback
     def arm(self, *, restoring=False):
+        # Restoration runs inside an existing evaluation. Requeueing it on
+        # refusal creates a hot loop without any new evidence; the regular
+        # 30-second tick and equipment events already provide safe retries.
         self.last_arm_failure=None
         if not restoring:
             self.restart.cancel()
@@ -517,7 +520,8 @@ class ZoneController:
             result=self.emergency.arm()
             if not result:
                 self.arm_refused("Emergency backup is not eligible: "+self.emergency.status.replace("_"," ")+".")
-            self.request()
+            if not restoring:
+                self.request()
             return result
         state = self.hass.states.get(self.source)
         self._refresh_monitor()
@@ -537,7 +541,8 @@ class ZoneController:
             if not self._bridge_allowed(plan,monitor):
                 return False
             result=self.bridge.arm(self._recommendation(state,plan))
-            self.request()
+            if not restoring:
+                self.request()
             return result
         if self.coordinator:
             if self.closed or self.options["control_mode"]!=MODE_STANDALONE or not restoring and self.task is not None and not self.task.done():
@@ -563,7 +568,8 @@ class ZoneController:
                     self.emergency.resume_requested=True
             if result:
                 self.manual.reconcile_arm(state)
-            self.request()
+            if not restoring:
+                self.request()
             return result
         if (self.closed or self.options["control_mode"] != MODE_STANDALONE
                 or not self._eligible(state) or not self._peer_clear() or not plan.permits_write
@@ -582,7 +588,8 @@ class ZoneController:
         result = self.guard.arm(finite_number(state.attributes.get("temperature")))
         if result:
             self.manual.reconcile_arm(state)
-        self.request()
+        if not restoring:
+            self.request()
         return result
 
     @callback
@@ -827,7 +834,8 @@ class ZoneController:
                 independent_fault=(self.restart.durable and self.restart.enabled
                     and self.active_guard.status in ("primary_fault","fault_during_pending_command",
                         "power_interrupted_command","health_evidence_unknown","restart_storage_unavailable",
-                        "waiting_for_room_evidence","ack_timeout","command_failed")
+                        "waiting_for_room_evidence","ack_timeout","command_failed",
+                        "reported_cooler_unavailable")
                     and not self.coordinator.ownership_conflict())
                 if (self.emergency.armed and self.emergency.resume_authorized
                         and self.dispatch_permitted

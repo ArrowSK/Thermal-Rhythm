@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.12 — Quieter household thermal diagnostics
+
+- Assess ordinary thermal performance over at least 60 minutes using multiple distinct readings and 15-minute averages. Warn only for a sustained worsening trend with at least a 1 °C deficit, confirmed for a further 30 minutes.
+- Keep slow or stable recovery in equipment diagnostics rather than opening a household alert. Preserve the existing faster assessment near Pet Guard limits and the configured failback observation interval.
+- Collapse cleared noncritical incidents while recovery is confirmed; keep active and critical alerts prominent.
+- Preserve existing authorization fingerprints and dashboard resources during upgrade.
+- Preserve separately authorized reserve control during a live reported-cooler communication fault; keep its existing dispatch interlocks. Automatic recovery attempts no longer requeue themselves when refused, and retry on new reports or the normal evaluation interval.
+
 ## 1.2.11 — Reported-state cooling recovery
 
 - Add a separate, disabled-by-default consent for ordinary seasonal cooling and Pet Guard with an assumed-state IR cooler. Retain the existing emergency-only option.
