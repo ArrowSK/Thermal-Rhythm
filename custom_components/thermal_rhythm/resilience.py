@@ -265,7 +265,7 @@ class HealthTracker:
     def update(self,role,now,*,available, fault=None, fault_required=False,
                activity=None, activity_required=False, demand=False,
                commanded=False, indoor=None, report=None, grace=300,
-               start_timeout=900, trend_timeout=1800, suppress=False, source=None):
+               start_timeout=900, trend_timeout=1800, suppress=False, source=None, target=None, protection_near=False):
         if suppress:
             self.started.pop(role,None); self.demand_since.pop(role,None); self.trend.pop(role,None)
             result=Health("suspect","startup_grace")
@@ -284,21 +284,70 @@ class HealthTracker:
         elif (demand and commanded and (activity is True or activity is None and not activity_required)
                 and finite_number(indoor) is not None and finite_number(report) is not None):
             self.demand_since.pop(role,None)
-            old=self.trend.get(role)
             normal=Health("normal","active" if activity is True else "reported_demand_unverified")
-            if old is None or old[3]!=source or now<old[0] or report<old[2]:
-                self.trend[role]=(now,indoor,report,source)
-                result=normal
-            elif now-old[0]>=trend_timeout and report-old[2]>=trend_timeout and report>old[2]:
-                progress=(indoor-old[1])*(1 if role in ("heat","primary_heat","backup_heat") else -1)
-                result=Health("suspect","insufficient_recovery",old[0]) if progress<0.2 else normal
-                # A room trend cannot prove which appliance delivered heat.
-                if progress>=0.2:
-                    self.trend[role]=(now,indoor,report,source)
+            old=self.trend.get(role)
+            sign=1 if role in ("heat","primary_heat","backup_heat") else -1
+            target=finite_number(target)
+            if (old is None or old["source"]!=source or now<old["started"]
+                    or report<old["report"]):
+                old={"source":source,"started":now,"report":report,"samples":[],
+                     "bad_since":None,"anchor":(now,indoor,report),"target":target}
+                self.trend[role]=old
+            # Keep the existing faster assessment near a protected limit.
+            # Ordinary comfort diagnostics below cannot change failback timing.
+            anchor=old["anchor"]
+            protective_suspect=False
+            if now-anchor[0]>=trend_timeout and report-anchor[2]>=trend_timeout and report>anchor[2]:
+                protective_suspect=(indoor-anchor[1])*sign<0.2
+                if not protective_suspect:
+                    old["anchor"]=(now,indoor,report)
+            if old["samples"] and report-old["report"]>900:
+                # A long reporting gap cannot establish continuous underperformance.
+                old["samples"].clear()
+                old["bad_since"]=None
+            if target!=old["target"]:
+                old["bad_since"]=None
+                old["target"]=target
+            fresh=not old["samples"] or report>old["report"]
+            if fresh:
+                # At most one sample per minute; repeated evaluations of a
+                # cached sensor value are not independent measurements.
+                if not old["samples"] or report-old["samples"][-1][0]>=60:
+                    old["samples"].append((report,indoor))
+                old["report"]=report
+            observation=max(3600,trend_timeout)
+            old["samples"]=[sample for sample in old["samples"] if sample[0]>=report-observation]
+            early=[sample for sample in old["samples"] if sample[0]<=report-observation+900]
+            recent=[sample for sample in old["samples"] if sample[0]>=report-900]
+            result=normal
+            qualified=(len(early)>=3 and len(recent)>=3
+                       and early[-1][0]-early[0][0]>=300
+                       and recent[-1][0]-recent[0][0]>=300
+                       and now-old["started"]>=observation
+                       and report-early[0][0]>=observation-300
+                       and target is not None)
+            if qualified:
+                before=sum(v for _,v in early)/len(early)
+                after=sum(v for _,v in recent)/len(recent)
+                deficit=(target-after)*sign
+                progress=(after-before)*sign
+                if deficit>=1.0 and progress< -0.2:
+                    if fresh and old["bad_since"] is None:
+                        old["bad_since"]=(now,report)
+                    if old["bad_since"] is not None:
+                        since,first_report=old["bad_since"]
+                        if now-since>=1800 and report-first_report>=1800:
+                            result=Health("suspect","insufficient_recovery",since)
+                        else:
+                            result=Health("suspect","slow_recovery",now)
+                else:
+                    old["bad_since"]=None
+                    if deficit>=1.0 and progress<0.2:
+                        result=Health("suspect","slow_recovery",now)
             else:
-                result=self.last.get(role,normal)
-                if result.reason!="insufficient_recovery":
-                    result=normal
+                old["bad_since"]=None
+            if protection_near and protective_suspect:
+                result=Health("suspect","insufficient_recovery",anchor[0])
         else:
             result=Health("normal","available")
         for reason in ("lockout","unavailable"):
@@ -306,7 +355,7 @@ class HealthTracker:
                 self.started.pop((role,reason),None)
         if result.reason!="failed_start":
             self.demand_since.pop(role,None)
-        if result.reason not in ("active","reported_demand_unverified","insufficient_recovery"):
+        if result.reason not in ("active","reported_demand_unverified","insufficient_recovery","slow_recovery"):
             self.trend.pop(role,None)
         self.last[role]=result
         return result
