@@ -417,3 +417,16 @@ test("quick settings use the existing entry and require an explicit apply",async
 test("read-only household settings cannot be edited",()=>{const saved={season_strategy:"heating",pet_guard:true,protected_min_c:19.5,protected_max_c:27,pet_guard_cross_season:true,rhythm_enabled:true,frost_temperature_c:7};const view=card({"sensor.status":{state:"Following schedule",attributes:{household_preferences:saved,preferences_entry_id:"zone"}}},()=>{});const nodes=all(view.shadowRoot);assert.equal(nodes.some(n=>n.textContent==="Apply changes"),false);assert.ok(nodes.find(n=>n.attributes["aria-label"]==="Winter season").disabled)});
 
 test("winter away with valid target ignores inactive cooling and keeps protection settings collapsed",()=>{const saved={season_strategy:"auto",pet_guard:true,protected_min_c:20,protected_max_c:27,pet_guard_cross_season:true,rhythm_enabled:true,frost_temperature_c:7};const view=card({"sensor.status":{state:"Standby · Away",attributes:{control_mode:"standalone",automatic_control:true,dispatch_permission:true,comfort_roles:["heat"],comfort_heat_target:20,comfort_unit:"°C",target_context:"away",recommendation_reason:"away",effective_season:"winter",heat_only_recovery:true,current_health:"normal",incident:"normal",backup_permission_state:"permitted",household_preferences:saved,preferences_entry_id:"zone",monitor_status:"normal"}},"sensor.heat":{state:"20",attributes:{}},"sensor.cool":{state:"unavailable",attributes:{}},"number.heat":{state:"20",attributes:{min:20,max:27,step:.5}}},()=>{throw Error("unexpected command")});const nodes=all(view.shadowRoot),main=nodes.find(n=>n.className==="climate"),visible=main.children.filter(n=>n.tag!=="details").map(textOf).join(" ");assert.match(visible,/Away target/);assert.match(visible,/20.0 °C/);assert.doesNotMatch(visible,/Temperature recommendation unavailable|Heating-only recovery|Backup heating is authorised/);assert.ok(nodes.some(n=>n.attributes.role==="switch"));assert.equal(nodes.some(n=>n.textContent==="Apply changes"),false);for(const key of ["quickSeason","quickPet"])assert.equal(nodes.find(n=>n.attributes["data-disclosure"]===key).open,false);assert.equal(nodes.find(n=>n.className?.includes("horizontal-target")).children[0].attributes["aria-label"],"Decrease heating target")});
+
+ test("clearing noncritical health alerts are collapsed, but active and critical alerts remain visible",()=>{
+ const view=new (components.get("thermal-rhythm-health-card"))();
+ view.setConfig({status:"sensor.status",incident:"sensor.incident"});
+ const states={"sensor.status":{state:"normal",attributes:{incident_clearing:true}},"sensor.incident":{state:"warning",attributes:{reason:"insufficient_recovery"}}};
+ view.hass={states};
+ const details=all(view.shadowRoot).find(e=>e.tag==="details");
+ assert.ok(details);assert.equal(details.open,false);assert.match(textOf(details),/Condition cleared/);
+ view.hass={states:{...states,"sensor.status":{state:"normal",attributes:{incident_clearing:false}}}};
+ assert.equal(all(view.shadowRoot).some(e=>e.tag==="details"),false);
+ view.hass={states:{...states,"sensor.incident":{state:"critical",attributes:{reason:"too_cold"}}}};
+ assert.equal(all(view.shadowRoot).some(e=>e.tag==="details"),false);
+ });
