@@ -1783,7 +1783,7 @@ async def test_active_household_preference_preserves_auto_and_restart_record(has
 
 
 @pytest.mark.parametrize("outcome",["summer","winter","cooling_restart","interrupted_cool","unavailable_reserve","live_cooling_loss"])
-async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:HomeAssistant,outcome):
+async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:HomeAssistant,outcome,monkeypatch):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
     heat={"hvac_modes":["off","heat"],"temperature":19.5,"current_temperature":22,
@@ -1839,9 +1839,26 @@ async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:Home
             assert z.restart.auto_requested and z.restart.pending is not None
             assert not z.active_guard.armed
             assert not calls
-            hass.states.async_set("climate.test","off",heat)
-            hass.states.async_set("climate.backup","off",backup)
-            hass.states.async_set("climate.ac","cool",cool)
+            assert z.emergency.resume_authorized
+            # A refused automatic arm must wait for new evidence rather than
+            # requeue itself within the same evaluation forever.
+            attempts=[]
+            def blocked_arm(plan,monitor):
+                attempts.append(1)
+                if len(attempts)>3:
+                    raise AssertionError("Automatic arm retried without new evidence")
+                return z.arm_refused("Test: temporary recovery interlock")
+            with monkeypatch.context() as patch:
+                patch.setattr(z.coordinator,"arm",blocked_arm)
+                hass.states.async_set("climate.test","off",heat)
+                hass.states.async_set("climate.backup","off",backup)
+                hass.states.async_set("climate.ac","cool",cool)
+                await hass.async_block_till_done()
+                assert attempts and len(attempts)<=3
+                assert not z.active_guard.armed and z.restart.pending is not None
+                assert z.restart.auto_requested and z.emergency.resume_authorized
+                assert not calls
+            z.request()
             await hass.async_block_till_done()
             assert z.active_guard.armed and z.restart.auto_requested,(z.restart.status,z.last_arm_failure)
             assert not z.coordinator.heat_only and z.emergency.resume_authorized
