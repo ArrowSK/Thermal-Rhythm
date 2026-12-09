@@ -6,6 +6,7 @@
 - Keep slow or stable recovery in equipment diagnostics rather than opening a household alert. Preserve the existing faster assessment near Pet Guard limits and the configured failback observation interval.
 - Collapse cleared noncritical incidents while recovery is confirmed; keep active and critical alerts prominent.
 - Preserve existing authorization fingerprints and dashboard resources during upgrade.
+- Preserve separately authorized reserve control during a live reported-cooler communication fault; keep its existing dispatch interlocks. Automatic recovery attempts no longer requeue themselves when refused, and retry on new reports or the normal evaluation interval.
 
 ## 1.2.11 — Reported-state cooling recovery
 
