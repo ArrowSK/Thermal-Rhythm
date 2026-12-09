@@ -728,7 +728,7 @@ class ThermalRhythmHealthCard extends HTMLElement{
    }
    notice.append(actions,E("p","Acknowledging is not resolution. Critical alerts are not silenced by snooze.","muted"));
     if(info.incident_clearing&&i.state!=="critical"){
-     const previous=E("details");previous.append(E("summary","Condition cleared · confirming recovery"),notice);body.append(previous);
+     const previous=E("details");previous.open=false;previous.append(E("summary","Condition cleared · confirming recovery"),notice);body.append(previous);
     }else body.append(notice)
   }else if(i.state==="normal")body.append(E("p","No active climate alert."));
   else body.append(E("p","Alert status unknown.","notice"));
