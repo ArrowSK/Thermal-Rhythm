@@ -81,34 +81,45 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(h.update("heat",0,**kw).state,"suspect")
         self.assertEqual(h.update("heat",900,**kw).state,"failed")
         self.assertEqual(h.update("heat",901,available=True,activity=False,demand=False,commanded=True).state,"normal")
-    def test_trend_is_not_failure(self):
-        h=HealthTracker()
-        kw=dict(available=True,activity=True,demand=True,commanded=True)
-        h.update("heat",0,indoor=18,report=0,**kw)
-        self.assertEqual(h.update("heat",1800,indoor=17.9,report=1800,**kw).reason,"insufficient_recovery")
-        self.assertEqual(h.update("heat",1801,indoor=17.9,report=1800,**kw).state,"suspect")
-        self.assertEqual(h.update("heat",1860,indoor=18.3,report=1860,**kw).state,"normal")
-    def test_room_effect_requires_elapsed_reports_from_same_sensor(self):
-        h=HealthTracker()
-        kw=dict(available=True,activity=None,demand=True,commanded=True)
-        self.assertEqual(h.update("heat",0,indoor=18,report=100,source="primary",**kw).reason,
-            "reported_demand_unverified")
-        self.assertEqual(h.update("heat",1800,indoor=18,report=101,source="primary",**kw).state,"normal")
-        self.assertEqual(h.update("heat",1801,indoor=18,report=1901,source="primary",**kw).reason,
-            "insufficient_recovery")
-        self.assertEqual(h.update("heat",1802,indoor=16,report=1902,source="fallback",**kw).state,"normal")
-        self.assertEqual(h.update("heat",3602,indoor=16,report=3702,source="fallback",**kw).reason,
-            "insufficient_recovery")
-        self.assertEqual(h.update("heat",3603,indoor=16,report=3703,source="fallback",
-            **{**kw,"activity_required":True}).reason,"activity_evidence_unknown")
-    def test_scoped_health_trend_direction(self):
+    def test_single_dip_and_stable_temperature_are_not_warnings(self):
+        for role,sign in (("primary_heat",1),("primary_cool",-1)):
+            with self.subTest(role=role):
+                h=HealthTracker()
+                kw=dict(available=True,activity=True,demand=True,commanded=True,target=22+sign*2)
+                for t in range(0,7201,60):
+                    value=22-sign*.3 if t==3600 else 22
+                    self.assertNotEqual(h.update(role,t,indoor=value,report=t,**kw).reason,"insufficient_recovery")
+
+    def test_sustained_worsening_is_a_warning_not_failure(self):
         for role,sign in (("primary_heat",1),("backup_heat",1),("primary_cool",-1),("backup_cool",-1)):
             with self.subTest(role=role):
                 h=HealthTracker()
-                kw=dict(available=True,activity=True,demand=True,commanded=True)
-                h.update(role,0,indoor=22,report=0,**kw)
-                self.assertEqual(h.update(role,1800,indoor=22+sign*.4,report=1800,**kw).state,"normal")
-                self.assertEqual(h.update(role,3600,indoor=22+sign*.1,report=3600,**kw).reason,"insufficient_recovery")
+                kw=dict(available=True,activity=True,demand=True,commanded=True,target=22+sign*2)
+                for t in range(0,5401,60):
+                    result=h.update(role,t,indoor=22-sign*t/3600,report=t,**kw)
+                    if t<5400:
+                        self.assertNotEqual(result.reason,"insufficient_recovery")
+                self.assertEqual(result.reason,"insufficient_recovery")
+                self.assertEqual(result.state,"suspect")
+                self.assertEqual(h.update(role,5460,indoor=22,report=5460,**{**kw,"demand":False}).state,"normal")
+
+    def test_cached_samples_sensor_change_and_reporting_gap(self):
+        h=HealthTracker()
+        kw=dict(available=True,activity=None,demand=True,commanded=True,target=23)
+        h.update("heat",0,indoor=21,report=0,source="primary",**kw)
+        self.assertEqual(h.update("heat",7200,indoor=20,report=0,source="primary",**kw).state,"normal")
+        self.assertEqual(h.update("heat",7201,indoor=20,report=7201,source="primary",**kw).state,"normal")
+        self.assertEqual(h.update("heat",7202,indoor=19,report=7202,source="fallback",**kw).state,"normal")
+        self.assertEqual(h.update("heat",7203,indoor=19,report=7203,source="fallback",
+            **{**kw,"activity_required":True}).reason,"activity_evidence_unknown")
+
+    def test_protected_limit_retains_existing_fast_thermal_assessment(self):
+        h=HealthTracker()
+        kw=dict(available=True,activity=True,demand=True,commanded=True,target=22,protection_near=True)
+        h.update("heat",0,indoor=19.9,report=0,**kw)
+        result=h.update("heat",1800,indoor=19.8,report=1800,**kw)
+        self.assertEqual(result.reason,"insufficient_recovery")
+        self.assertEqual(result.state,"suspect")
 
     def test_power_restore(self):
         p=PowerGuard()
