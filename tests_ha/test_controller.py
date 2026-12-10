@@ -245,6 +245,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states["climate.ac"].attributes["target_temp_step"]=1
         self.assertEqual(c.coordinator._target("climate.test",22.4,19,27).target,22.5)
         self.assertEqual(c.coordinator._target("climate.ac",24.4,19,27).target,24)
+        self.assertEqual(c.coordinator._target("climate.ac",22.5,19,27).target,23)
         del states["climate.ac"].attributes["target_temp_step"]
         self.assertIsNone(c.coordinator._target("climate.ac",24.4,19,27).target)
         call.assert_not_awaited()
@@ -816,6 +817,27 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c._evaluate()
             call.assert_awaited_once_with("climate","set_temperature",
                 {"entity_id":"climate.panel","hvac_mode":"heat","temperature":20},blocking=True)
+
+    async def test_fixed_backup_rounds_fractional_target_to_device_step(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            backup_heat_target_c=20.5,failover_policy="automatic",pet_guard=True,failed_start_minutes=15)
+        states["sensor.room"]=self.room("19.4")
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.emergency_ir.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+            states["climate.test"].state="unavailable"
+            await c._evaluate()
+            clock[0]=900
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_temperature",
+                {"entity_id":"climate.panel","hvac_mode":"heat","temperature":21},blocking=True)
 
     async def test_narrow_auto_schedule_coordinates_transition_without_changing_targets(self):
         c,states,call,_=self.coordinated_scope("observe")
