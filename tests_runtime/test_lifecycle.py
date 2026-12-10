@@ -581,6 +581,34 @@ async def test_reported_state_fixed_backup_is_configurable_without_activity_sens
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
+async def test_observe_preserves_recovery_options(hass:HomeAssistant):
+    source(hass)
+    attrs={"hvac_modes":["off","heat"],"temperature":22,"current_temperature":22,
+        "min_temp":5,"max_temp":30,"target_temp_step":0.5,
+        "supported_features":int(ClimateEntityFeature.TARGET_TEMPERATURE)}
+    hass.states.async_set("climate.backup","off",attrs)
+    hass.states.async_set("climate.ac","off",{**attrs,"hvac_modes":["off","cool"],"assumed_state":True})
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    e=entry(hass,mode="standalone")
+    hass.config_entries.async_update_entry(e,options={**e.options,"equipment_mode":"combined",
+        "additional_cooling_entities":["climate.ac"],"backup_heat_entity":"climate.backup",
+        "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
+        "fixed_backup_reported_activity":True,"resume_after_restart":True,"allow_heat_only_recovery":True,
+        "allow_reported_emergency_recovery":True,"failover_policy":"automatic","pet_guard":True,
+        "pet_guard_cross_season":True,"room_temperature_entity":"sensor.room","space_heating_off_safe":True,
+        "heat_standby_policy":"protected","season_strategy":"heating"})
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"more_options"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"equipment"})
+    fields=flow["data_schema"]({});fields["control_mode"]="observe"
+    result=await hass.config_entries.options.async_configure(flow["flow_id"],fields)
+    assert result["type"]=="create_entry",result
+    await hass.async_block_till_done()
+    assert e.options["allow_heat_only_recovery"] and e.options["allow_reported_emergency_recovery"]
+    assert e.options["control_mode"]=="observe" and not e.runtime_data.active_guard.armed
+    await hass.config_entries.async_unload(e.entry_id)
+
 async def test_emergency_mode_is_selectable_with_shared_heat_pump(hass:HomeAssistant):
     source(hass)
     hass.states.async_set("climate.backup","off",{"hvac_modes":["off","heat","cool"],
@@ -869,7 +897,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v1212.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v1213.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -1301,17 +1329,21 @@ async def test_curve_and_other_settings_survive_options_update_and_reload(hass:H
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
-async def test_curve_editor_cannot_write_standalone_settings(hass:HomeAssistant,hass_ws_client):
+async def test_curve_editor_writes_standalone_settings_without_reloading(hass:HomeAssistant,hass_ws_client):
     source(hass)
     e=entry(hass,mode="standalone")
     await setup_zone(hass,e)
     client=await hass_ws_client(hass)
     before=dict(e.options)
-    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":{},"patch":{"reference_temperature_c":23}})
+    z=e.runtime_data
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id})
+    original=(await client.receive_json())["result"]["settings"]
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,"original":original,"patch":{"reference_temperature_c":23}})
     result=await client.receive_json()
-    assert not result["success"]
-    assert result["error"]["code"]=="observe_required"
-    assert dict(e.options)==before
+    assert result["success"],result
+    await hass.async_block_till_done()
+    assert e.runtime_data is z and z.configuration_current
+    assert dict(e.options)=={**before,"reference_temperature_c":23}
     assert not e.runtime_data.active_guard.armed
     assert await hass.config_entries.async_unload(e.entry_id)
 
@@ -1580,7 +1612,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v1212.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v1213.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)
@@ -1767,6 +1799,22 @@ async def test_active_household_preference_preserves_auto_and_restart_record(has
     await hass.async_block_till_done()
     assert e.runtime_data is z and z.active_guard.armed and z.restart.auto_requested
     assert z.options["protected_min_c"]==20
+    await client.send_json_auto_id({"type":"thermal_rhythm/curve","entry_id":e.entry_id})
+    original=(await client.receive_json())["result"]["settings"]
+    z.restart.pending={"equipment":{}}
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,
+        "original":original,"patch":{"reference_temperature_c":22.5}})
+    rejected=await client.receive_json()
+    assert not rejected["success"] and e.runtime_data is z and z.active_guard.armed
+    assert z.options["reference_temperature_c"]==original["reference_temperature_c"]
+    z.restart.pending=None
+    await client.send_json_auto_id({"type":"thermal_rhythm/save_curve","entry_id":e.entry_id,
+        "original":original,"patch":{"reference_temperature_c":22.5}})
+    saved=await client.receive_json()
+    assert saved["success"],saved
+    await hass.async_block_till_done()
+    assert e.runtime_data is z and z.active_guard.armed and z.restart.auto_requested
+    assert z.options["reference_temperature_c"]==22.5
     record=await z.restart.store.async_load()
     assert record["configuration"]==configuration_fingerprint(z.options) and record["auto_requested"]
     reserve=await z.emergency.store.async_load()

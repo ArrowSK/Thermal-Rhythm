@@ -3,10 +3,11 @@ import unittest
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+from probatio import Invalid
 from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.const import UnitOfTemperature
 from custom_components.thermal_rhythm.controller import ZoneController
-from custom_components.thermal_rhythm.config_flow import _options_schema
+from custom_components.thermal_rhythm.config_flow import _options_schema, _temperature
 from custom_components.thermal_rhythm.const import DEFAULTS, CONF_REFERENCE_C
 from custom_components.thermal_rhythm.binary_sensor import TemperatureAlert
 
@@ -244,6 +245,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         states["climate.ac"].attributes["target_temp_step"]=1
         self.assertEqual(c.coordinator._target("climate.test",22.4,19,27).target,22.5)
         self.assertEqual(c.coordinator._target("climate.ac",24.4,19,27).target,24)
+        self.assertEqual(c.coordinator._target("climate.ac",22.5,19,27).target,23)
         del states["climate.ac"].attributes["target_temp_step"]
         self.assertIsNone(c.coordinator._target("climate.ac",24.4,19,27).target)
         call.assert_not_awaited()
@@ -385,6 +387,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     def test_options_schema(self):
         schema = _options_schema({**DEFAULTS, CONF_REFERENCE_C:22})
         self.assertIsNotNone(schema)
+
+    def test_temperature_selector_accepts_fractional_values(self):
+        temperature = _temperature()
+        self.assertEqual(temperature.config["step"], "any")
+        self.assertEqual(temperature.config["mode"], "box")
+        self.assertEqual(temperature(22.5), 22.5)
+        self.assertEqual(temperature("19.5"), 19.5)
+        for value in (4.9, 40.1):
+            with self.assertRaises(Invalid):
+                temperature(value)
 
     def room(self, value="22", age=0, unit="°C"):
         return SimpleNamespace(state=value, attributes={"device_class":"temperature","unit_of_measurement":unit},
@@ -805,6 +817,27 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             await c._evaluate()
             call.assert_awaited_once_with("climate","set_temperature",
                 {"entity_id":"climate.panel","hvac_mode":"heat","temperature":20},blocking=True)
+
+    async def test_fixed_backup_rounds_fractional_target_to_device_step(self):
+        c,states,call,unit=self.coordinated_scope(backup_heat_entity="climate.panel",
+            emergency_fixed_heater=True,backup_heat_approved=True,parallel_load_verified=True,
+            backup_heat_target_c=20.5,failover_policy="automatic",pet_guard=True,failed_start_minutes=15)
+        states["sensor.room"]=self.room("19.4")
+        states["climate.panel"]=unit("off",20)
+        states["climate.panel"].attributes.update(hvac_modes=["off","heat"],min_temp=10,max_temp=45,target_temp_step=1)
+        c.emergency.storage_ok=True
+        c.emergency.store=SimpleNamespace(async_save=AsyncMock())
+        clock=[0]
+        with patch("custom_components.thermal_rhythm.coordinated.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.emergency_ir.monotonic",side_effect=lambda:clock[0]), \
+             patch("custom_components.thermal_rhythm.failover.live_dependencies",return_value={"references":[],"unavailable_indexes":[]}):
+            self.assertTrue(c.arm())
+            states["climate.test"].state="unavailable"
+            await c._evaluate()
+            clock[0]=900
+            await c._evaluate()
+            call.assert_awaited_once_with("climate","set_temperature",
+                {"entity_id":"climate.panel","hvac_mode":"heat","temperature":21},blocking=True)
 
     async def test_narrow_auto_schedule_coordinates_transition_without_changing_targets(self):
         c,states,call,_=self.coordinated_scope("observe")
