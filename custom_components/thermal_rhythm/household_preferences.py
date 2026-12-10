@@ -77,70 +77,74 @@ async def apply_preferences(z,original,patch):
         changes=validate_preferences(z,patch)
         if not changes:
             return preferences(z.options)
-        restart=z.restart
-        emergency=z.emergency
-        scope=z.coordinator
-        reserve=emergency.fixed_failover
-        if (getattr(z.active_guard,"pending",None) is not None or restart.pending is not None or restart.journal_pending
-                or restart.auto_requested and not z.active_guard.armed
-                or emergency.attempt.attempt_recorded or reserve.owned or reserve.start_pending or reserve.stop_pending
-                or z.circulation.armed or z.trv.guard.armed or z.bridge and z.active_guard.armed
-                or scope and (scope.profile_pending or scope.machine.stopping_role or scope.failover.selected or scope.failover.waiting_fault)):
-            raise ValueError("Wait for the current equipment/recovery operation to finish, or explicitly pause the zone before editing")
-        if z.active_guard.armed and not z.dispatch_permitted:
-            raise ValueError("Automatic control is currently blocked; resolve the safety condition before editing")
-        # A previous stopped durable session may still have an old saved
-        # journal; never rebind it as a new authorization.
-        rebind=restart.auto_mode and z.active_guard.armed
-        if rebind:
-            evidence=restart._snapshot(baseline=True,heat_only=bool(scope.heat_only))
-            if evidence is None and restart.heat_only_allowed:
-                evidence=restart._snapshot(baseline=True,heat_only=True)
-            dependencies=restart._dependencies()
-            if evidence is None or dependencies is None or dependencies and not z.options["dependency_review_confirmed"]:
-                raise ValueError("Wait for fresh settled equipment and ownership reports before editing")
-        generation=restart.generation
-        # All existing adapters reference the same dictionary. The update
-        # listener recognises this exact applied configuration and skips reload.
-        new_options={**z.entry.options,**changes}
-        previous_values={key:z.options[key] for key in changes}
-        previous_configuration=z.loaded_configuration
-        # HA may eagerly invoke an update listener inside async_update_entry.
-        # Publish the exact intended snapshot first, with no intervening await.
-        z.options.update(changes)
-        z.loaded_configuration=(deepcopy(dict(z.entry.data)),deepcopy(new_options))
-        try:
-            z.hass.config_entries.async_update_entry(z.entry,options=new_options)
-        except Exception:
-            z.options.update(previous_values)
-            z.loaded_configuration=previous_configuration
-            raise
-        ok=True
-        if emergency.resume_authorized:
-            ok=await emergency.persist()
-        if ok and rebind:
-            ok=(generation==restart.generation and z.dispatch_permitted and z.active_guard.armed
-                and await restart.checkpoint())
-        if rebind and not z.dispatch_permitted:
-            ok=False
-        if generation!=restart.generation or not z.configuration_current:
-            # An OFF/master pause or an external configuration update won.
-            await restart.revoke()
-            emergency.resume_authorized=False
-            emergency.resume_requested=False
-            if emergency.store is not None:
-                await emergency.persist()
-            z.disarm()
-            z.request()
-            raise ValueError("Settings saved, but automatic permission changed during the save")
-        if not ok:
-            z.disarm()
-            await restart.block_auto("storage_unavailable")
-            emergency.resume_authorized=False
-            emergency.resume_requested=False
-            if emergency.store is not None:
-                await emergency.persist()
-            z.request()
-            raise ValueError("Settings saved, but recovery storage failed; automatic control paused. Review Health.")
-        z.request()
+        await apply_validated_changes_locked(z,changes)
         return preferences(z.options)
+
+async def apply_validated_changes_locked(z,changes):
+    """Apply validated settings while the caller holds the zone lock."""
+    restart=z.restart
+    emergency=z.emergency
+    scope=z.coordinator
+    reserve=emergency.fixed_failover
+    if (getattr(z.active_guard,"pending",None) is not None or restart.pending is not None or restart.journal_pending
+            or restart.auto_requested and not z.active_guard.armed
+            or emergency.attempt.attempt_recorded or reserve.owned or reserve.start_pending or reserve.stop_pending
+            or z.circulation.armed or z.trv.guard.armed or z.bridge and z.active_guard.armed
+            or scope and (scope.profile_pending or scope.machine.stopping_role or scope.failover.selected or scope.failover.waiting_fault)):
+        raise ValueError("Wait for the current equipment/recovery operation to finish, or explicitly pause the zone before editing")
+    if z.active_guard.armed and not z.dispatch_permitted:
+        raise ValueError("Automatic control is currently blocked; resolve the safety condition before editing")
+    # A previous stopped durable session may still have an old saved
+    # journal; never rebind it as a new authorization.
+    rebind=restart.auto_mode and z.active_guard.armed
+    if rebind:
+        evidence=restart._snapshot(baseline=True,heat_only=bool(scope and scope.heat_only))
+        if evidence is None and restart.heat_only_allowed:
+            evidence=restart._snapshot(baseline=True,heat_only=True)
+        dependencies=restart._dependencies()
+        if evidence is None or dependencies is None or dependencies and not z.options["dependency_review_confirmed"]:
+            raise ValueError("Wait for fresh settled equipment and ownership reports before editing")
+    generation=restart.generation
+    # All existing adapters reference the same dictionary. The update
+    # listener recognises this exact applied configuration and skips reload.
+    new_options={**z.entry.options,**changes}
+    previous_values={key:z.options[key] for key in changes}
+    previous_configuration=z.loaded_configuration
+    # HA may eagerly invoke an update listener inside async_update_entry.
+    # Publish the exact intended snapshot first, with no intervening await.
+    z.options.update(changes)
+    z.loaded_configuration=(deepcopy(dict(z.entry.data)),deepcopy(new_options))
+    try:
+        z.hass.config_entries.async_update_entry(z.entry,options=new_options)
+    except Exception:
+        z.options.update(previous_values)
+        z.loaded_configuration=previous_configuration
+        raise
+    ok=True
+    if emergency.resume_authorized:
+        ok=await emergency.persist()
+    if ok and rebind:
+        ok=(generation==restart.generation and z.dispatch_permitted and z.active_guard.armed
+            and await restart.checkpoint())
+    if rebind and not z.dispatch_permitted:
+        ok=False
+    if generation!=restart.generation or not z.configuration_current:
+        # An OFF/master pause or an external configuration update won.
+        await restart.revoke()
+        emergency.resume_authorized=False
+        emergency.resume_requested=False
+        if emergency.store is not None:
+            await emergency.persist()
+        z.disarm()
+        z.request()
+        raise ValueError("Settings saved, but automatic permission changed during the save")
+    if not ok:
+        z.disarm()
+        await restart.block_auto("storage_unavailable")
+        emergency.resume_authorized=False
+        emergency.resume_requested=False
+        if emergency.store is not None:
+            await emergency.persist()
+        z.request()
+        raise ValueError("Settings saved, but recovery storage failed; automatic control paused. Review Health.")
+    z.request()

@@ -231,20 +231,20 @@ class ThermalRhythmPanel extends HTMLElement{
    this.draft=structuredClone(this.original);
    this.error="";this.previewError="";this.previewWarnings=result.warnings||[];
    const mode=this.zones.find(z=>z.id===id)?.control_mode;
-   this.saveMessage="Schedule saved. "+(mode==="emergency_only"?"Emergency backup remains disarmed.":"Automatic control remains in monitoring mode.")+(result.warnings?.length?" Automatic control may be blocked where the configured separation is not met: "+result.warnings.join(" "):"");
+   this.saveMessage="Schedule saved. "+(mode==="observe"?"Monitoring mode remains active.":"The existing control state is preserved.")+(result.warnings?.length?" Automatic control may be blocked where the configured separation is not met: "+result.warnings.join(" "):"");
    this.render();
   }else{this.points=result.points;this.alarmPoints=result.alarm_points||[];this.alarmDescription=result.alarm_description||"";this.previewDate=result.preview_date||"";this.timelineNote=result.timeline_note||"";this.previewWarnings=result.warnings||[];this.previewError="";this.saveMessage=this.previewWarnings.join(" ");this.error="";this.render()}
- }catch(e){this.error=e.message||String(e);this.saveMessage="Schedule was not saved: "+this.error+" Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
+ }catch(e){this.error=e.message||String(e);this.saveMessage=this.error.startsWith("Settings saved,")?this.error:"Schedule was not saved: "+this.error+" Your changes are still here.";this.render()}finally{if(save){this.saving=false;this.render()}}}
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -253,7 +253,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v1212.js";
+   const resource="/thermal_rhythm/frontend-v1213.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -379,7 +379,7 @@ class ThermalRhythmPanel extends HTMLElement{
     }
     const add=E("button","Add weekly rule");add.disabled=rules.length>=100;add.onclick=()=>{rules.push({days:[this.weekday],time:"08:00",comfort:this.draft.reference_temperature_c});this.draft.weekly_adjustments=rules;this.render();this.queueCurvePreview()};weekly.append(add);if(rules.length)weekly.open=true;editBody.append(weekly)
    }
-   const editable=z.control_mode==="observe"||(z.control_mode==="emergency_only"&&!z.armed);const bar=E("div",undefined,"actions curve-actions");for(const [name,fn] of [["Preview",()=>this.submitCurve()],["Save schedule",()=>this.submitCurve(true)],["Cancel",()=>this.cancelSchedule()]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving||(name.startsWith("Save")&&!editable);bar.append(b)}if(!editable)editBody.append(E("p","Disarm automatic control or switch this zone to monitoring mode before saving changes.","muted"));editBody.append(bar);rhythm.append(editor);
+   const bar=E("div",undefined,"actions curve-actions");for(const [name,fn] of [["Preview",()=>this.submitCurve()],["Save schedule",()=>this.submitCurve(true)],["Cancel",()=>this.cancelSchedule()]]){const b=E("button",this.saving&&name.startsWith("Save")?"Saving…":name,name.startsWith("Save")?"primary":"");b.onclick=fn;b.disabled=this.saving;bar.append(b)}editBody.append(bar);rhythm.append(editor);
   }return rhythm;
  }
 

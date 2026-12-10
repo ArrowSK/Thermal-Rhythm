@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.13 — Schedule and temperature settings
+
+- Allow fractional temperatures in native configuration fields.
+- Save a validated schedule without reloading or disarming an active, settled zone. Keep the existing safety checks for pending operations and recovery.
+- Preserve previous dashboard resource URLs for upgrades.
+
 ## 1.2.12 — Quieter household thermal diagnostics
 
 - Assess ordinary thermal performance over at least 60 minutes using multiple distinct readings and 15-minute averages. Warn only for a sustained worsening trend with at least a 1 °C deficit, confirmed for a further 30 minutes.

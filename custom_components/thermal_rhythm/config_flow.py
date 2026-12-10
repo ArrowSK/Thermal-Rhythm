@@ -18,7 +18,9 @@ from .advanced import parse_adjustments
 import json
 
 def _temperature():
-    return vol.All(vol.Coerce(float), vol.Range(min=5, max=40))
+    return selector.NumberSelector(selector.NumberSelectorConfig(
+        min=5, max=40, step="any", mode=selector.NumberSelectorMode.BOX
+    ))
 
 def _reference_schema(default):
     return vol.Schema({vol.Required(CONF_REFERENCE_C, default=default): _temperature()})
@@ -874,12 +876,12 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     and user_input.get("backup_heat_entity") not in primary
                     and user_input.get("backup_heat_entity") in backup
                     and not user_input.get("backup_cool_entity"))
-                if user_input.get("allow_heat_only_recovery") and (not fixed_parallel
+                if user_input["control_mode"]!="observe" and user_input.get("allow_heat_only_recovery") and (not fixed_parallel
                         or mode!="combined" or not user_input["resume_after_restart"]
                         or user_input["heat_standby_policy"]!="protected"):
                     errors["allow_heat_only_recovery"]="heat_only_recovery_configuration"
                 for recovery_key in ("allow_reported_emergency_recovery","allow_reported_cooling_recovery"):
-                    if user_input.get(recovery_key) and (
+                    if user_input["control_mode"]!="observe" and user_input.get(recovery_key) and (
                         not user_input.get("allow_heat_only_recovery") or not fixed_parallel
                         or not user_input["fixed_backup_reported_activity"] or not user_input["pet_guard_cross_season"]
                         or user_input.get("cool_activity_entity")

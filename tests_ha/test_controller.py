@@ -3,10 +3,11 @@ import unittest
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+from probatio import Invalid
 from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.const import UnitOfTemperature
 from custom_components.thermal_rhythm.controller import ZoneController
-from custom_components.thermal_rhythm.config_flow import _options_schema
+from custom_components.thermal_rhythm.config_flow import _options_schema, _temperature
 from custom_components.thermal_rhythm.const import DEFAULTS, CONF_REFERENCE_C
 from custom_components.thermal_rhythm.binary_sensor import TemperatureAlert
 
@@ -385,6 +386,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     def test_options_schema(self):
         schema = _options_schema({**DEFAULTS, CONF_REFERENCE_C:22})
         self.assertIsNotNone(schema)
+
+    def test_temperature_selector_accepts_fractional_values(self):
+        temperature = _temperature()
+        self.assertEqual(temperature.config["step"], "any")
+        self.assertEqual(temperature.config["mode"], "box")
+        self.assertEqual(temperature(22.5), 22.5)
+        self.assertEqual(temperature("19.5"), 19.5)
+        for value in (4.9, 40.1):
+            with self.assertRaises(Invalid):
+                temperature(value)
 
     def room(self, value="22", age=0, unit="°C"):
         return SimpleNamespace(state=value, attributes={"device_class":"temperature","unit_of_measurement":unit},

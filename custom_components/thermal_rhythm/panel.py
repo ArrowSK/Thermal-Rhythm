@@ -14,8 +14,8 @@ from .curve_editor import preview_curve,validate_curve
 from .rhythm import parse_anchor
 from .sensor import household_context
 
-PATH="/thermal_rhythm/frontend-v1212.js"
-LEGACY_PATHS=("/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
+PATH="/thermal_rhythm/frontend-v1213.js"
+LEGACY_PATHS=("/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v060.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v090ui.js")
 
 def _zone(hass,entry_id):
     entry=hass.config_entries.async_get_entry(entry_id)
@@ -118,31 +118,33 @@ def curve(hass,connection,msg):
 @websocket_api.websocket_command({"type":"thermal_rhythm/save_curve",vol.Required("entry_id"):str,
     vol.Required("patch"):dict,vol.Required("original"):dict})
 @websocket_api.require_admin
-def save_curve(hass,connection,msg):
+@websocket_api.async_response
+async def save_curve(hass,connection,msg):
+    from .household_preferences import apply_validated_changes_locked
     z=_zone(hass,msg["entry_id"])
     if z is None or z.closed:
         connection.send_error(msg["id"],"not_found","Zone unavailable")
         return
-    if not z.configuration_current:
-        connection.send_error(msg["id"],"stale","Configuration changed; reload the editor")
-        return
-    # Observe-only editing avoids reloading while equipment/fan commands are in flight.
-    if z.options["control_mode"] not in ("observe","emergency_only") or z.active_guard.armed or z.circulation.armed:
-        connection.send_error(msg["id"],"observe_required","Switch to Observe Mode before editing")
-        return
-    try:
-        # A monitoring schedule may be saved even when it cannot yet be used
-        # for simultaneous control. Keep the active coordinator's deadband gate.
-        current=validate_curve(z.options,{},preview_warnings=[])
-        if msg["original"]!=current:
-            connection.send_error(msg["id"],"stale","Settings changed; reload the editor")
+    async with z.lock:
+        if z.closed or not z.configuration_current or z.restart.stopping:
+            connection.send_error(msg["id"],"stale","Configuration changed; reload the editor")
             return
-        warnings=[]
-        patch=validate_curve(z.options,msg["patch"],preview_warnings=warnings)
-    except (ValueError,TypeError,KeyError) as err:
-        connection.send_error(msg["id"],"invalid_curve",str(err))
-        return
-    hass.config_entries.async_update_entry(z.entry,options={**z.entry.options,**patch,"control_mode":z.options["control_mode"]})
+        try:
+            current=validate_curve(z.options,{},preview_warnings=[])
+            if msg["original"]!=current:
+                connection.send_error(msg["id"],"stale","Settings changed; reload the editor")
+                return
+            warnings=[]
+            patch=validate_curve(z.options,msg["patch"],preview_warnings=warnings)
+            # Do not silently relax the active coordinator's curve validation.
+            if z.options["control_mode"] not in ("observe","emergency_only"):
+                validate_curve(z.options,msg["patch"])
+            changes={k:v for k,v in patch.items() if z.options.get(k)!=v}
+            if changes:
+                await apply_validated_changes_locked(z,changes)
+        except (ValueError,TypeError,KeyError) as err:
+            connection.send_error(msg["id"],"invalid_curve",str(err))
+            return
     connection.send_result(msg["id"],{"saved":True,"settings":patch,"warnings":warnings})
 
 @websocket_api.websocket_command({"type":"thermal_rhythm/save_preferences",vol.Required("entry_id"):str,
