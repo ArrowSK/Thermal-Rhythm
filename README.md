@@ -23,7 +23,7 @@
 </div>
 
 > [!IMPORTANT]
-> **1.2.6 controlled-testing candidate.** Start in Observe mode. Automatic equipment control is not physically accepted and requires separate installation-specific verification and explicit authorization. A passing validation workflow does not imply catalogue admission or physical equipment acceptance. See the [production validation protocol](docs/PRODUCTION_VALIDATION.md).
+> Start in Observe mode and verify the behaviour of your own equipment before enabling automatic control. The integration cannot guarantee appliance compatibility or a safe room temperature; see [important limits](#important-limits) and the [production validation protocol](docs/PRODUCTION_VALIDATION.md).
 
 Thermal Rhythm helps your home follow a comfortable daily temperature routine. It works through your existing Home Assistant thermostats and compatible climate devices, rather than replacing their manufacturer integrations. You can start with one radiator or boiler, and add cooling, presence, pet protection and other features as needed.
 
@@ -38,6 +38,15 @@ Thermal Rhythm helps your home follow a comfortable daily temperature routine. I
 - Offers optional backup climate equipment, circulation fans, and advanced radiator control under additional safety conditions.
 
 The household-facing **Climate Control** dashboard is separate from the administrator's configuration panel. Routine operation does not send push notifications. Selected Companion App and Telegram destinations can receive confirmed incidents, with individual preferences and optional grouping of related noncritical alerts.
+
+## Installation
+
+1. In HACS, find **Thermal Rhythm** under integrations and download it.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & services**, select **Add integration**, and add **Thermal Rhythm**.
+4. Begin in Observe mode and follow [Getting started](docs/GETTING_STARTED.md) to verify your devices and settings before enabling automatic control.
+
+If Thermal Rhythm is not yet listed in HACS, add `https://github.com/ArrowSK/Thermal-Rhythm` as a custom repository in the **Integration** category first.
 
 ## Documentation
 
@@ -67,7 +76,7 @@ No end-to-end manufacturer compatibility guarantee is made. Verified shared-boil
 
 ## Distribution
 
-Home Assistant 2026.11+ is the initial target. The repository uses HACS integration metadata and native update handling. There is no separate updater. Prereleases are for Observe-mode testing; catalogue admission and physical equipment acceptance remain separate.
+Home Assistant 2026.11 or later is required. Install and update the integration through HACS. Restart Home Assistant after downloading an update and check the zone and equipment state.
 
 ## Development
 
