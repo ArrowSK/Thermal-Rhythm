@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.14 — Installation documentation
+
+- Add HACS installation steps and update the setup and user guides for the stable release.
+- Clarify that equipment-specific verification and safety limitations continue to apply.
+
 ## 1.2.13 — Schedule and temperature settings
 
 - Allow fractional temperatures in native configuration fields.

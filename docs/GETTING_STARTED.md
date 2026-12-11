@@ -1,6 +1,6 @@
 # Getting started
 
-This is a preparation guide for the future approved v1.0 installation. Use an isolated test Home Assistant for development. Do not add a pre-release build to a production installation.
+This guide explains installation, setup and verification. Start in Observe mode and verify the integration with your own equipment before enabling automatic control.
 
 ## 1. Prepare
 
@@ -8,7 +8,9 @@ You need a supported Home Assistant installation (initial target 2026.11 or late
 
 Back up HA and record existing automations, settings, dashboards and device integrations. Do not remove them. If migrating AHC, read the [migration guide](MIGRATION_GUIDE.md).
 
-## 2. First setup (after installation is approved)
+## 2. Install and set up
+
+In HACS, search for **Thermal Rhythm** under integrations and download it. Restart Home Assistant after the download. If it is not yet listed, add `https://github.com/ArrowSK/Thermal-Rhythm` as a custom HACS repository in the **Integration** category first.
 
 In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
 
@@ -34,10 +36,10 @@ In the integration's options, choose a focused section. Use Comfort & daily rhyt
 
 Start without backup heating, native valve commands, cooling coordination or fan automation unless you have verified the additional equipment requirements. Enable optional activation thresholds only if you need restrictions separate from ordinary temperature targets. Select private notification destinations first, then optionally assign individual alert preferences and combine related noncritical alerts. A sensor state or successful service call alone is not proof of safe physical operation.
 
-## 5. Only after explicit activation approval
+## 5. Enable automatic control after verification
 
 Compare recommendations against a full representative day and relevant away/sleep/window cases. Verify temperature changes at the appliance. Resolve competing writers, keep an export for rollback, and check the independent fallback. Select Standalone only if it is appropriate. For ordinary setpoint-only heating the thermostat must already be in heat mode. Verified coordinated heating demand uses the existing safe changeover and activity checks. Confirm that the global switch is enabled and explicitly arm the zone. Check the first command and its feedback. If something is wrong, pause; inspect the native equipment and follow the migration rollback procedure.
 
 Compatibility mode keeps the existing controller and requires its verified target interface instead. Do not turn off a controller that you intend to retain in Compatibility. See [compatibility](COMPATIBILITY.md).
 
-Settings changes reload the zone disarmed. Do not assume settings, master ON or restart will resume automatic control. The optional clean-restart and stationary fixed-backup recovery policies require separate authorization and revalidation. Stop owned fans and confirm they are off before reload or upgrade.
+Changes made through the integration settings reload the zone disarmed. Validated schedule edits in the dashboard can be saved without reloading a settled zone; an operation in progress may require you to wait. Do not assume settings, master ON or restart will resume automatic control. The optional clean-restart and stationary fixed-backup recovery policies require separate authorization and revalidation. Stop owned fans and confirm they are off before reload or upgrade.

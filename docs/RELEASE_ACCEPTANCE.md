@@ -1,6 +1,6 @@
-# Release acceptance — v0.9 candidate
+# Release acceptance and historical evidence
 
-Status: development prerelease available for opt-in Observe-mode testing. Earlier milestone rows below describe historical gates, not a prohibition on monitoring prereleases. Automatic equipment control and catalogue submission have not been accepted. A test release is not milestone acceptance.
+Thermal Rhythm is distributed as a stable release and is in use with a real installation. The milestone records below are historical; they do not establish compatibility with every appliance or installation. Review the applicable verification steps and limitations for your own equipment.
 
 ## Verified baseline
 
@@ -36,6 +36,6 @@ Use [RELEASE_CANDIDATE.md](RELEASE_CANDIDATE.md) for the isolated validation and
 
 Baseline [248720d](https://github.com/ArrowSK/Thermal-Rhythm/commit/248720d89c00d0bc2c5f755d63aa4a260e5e9193) passed all five jobs ([CI](https://github.com/ArrowSK/Thermal-Rhythm/actions/runs/46928565507)). Follow-up commits add guarded coordinated target requests, destination preferences, optional notification grouping and activation thresholds. See [code review](CODE_REVIEW.md), [manual override](MANUAL_OVERRIDE.md) and [notifications](DASHBOARD_NOTIFICATIONS.md). Verify the exact final commit before acceptance. Remaining AHC differences are recorded in [the inventory](AHC_PARITY.md); external helper synchronization, arbitrary imported actions and unsafe/unverified equipment paths are not silently enabled. Actual physical device, installed AHC and household acceptance remain required.
 
-## Checkpoints 1–4 — current candidate
+## Checkpoints 1–4 — historical candidate
 
-The three implementation checkpoints are reviewed as stacked changes; their exact implementation baseline and verified CI counts are recorded in [Production validation](PRODUCTION_VALIDATION.md). Checkpoint 4 defines the 28-scenario traceability and staged acceptance procedure, including separate simulated, Observe and supervised physical evidence, AHC comparison, rollback and explicit authorization gates. All household end-to-end scenarios remain NOT RUN until actual evidence is recorded. Do not infer production acceptance from the older historical milestone counts above or the newer successful CI alone.
+The three implementation checkpoints are reviewed as stacked changes; their exact implementation baseline and verified CI counts are recorded in [Production validation](PRODUCTION_VALIDATION.md). Checkpoint 4 defines the 28-scenario traceability and staged acceptance procedure, including separate simulated, Observe and supervised physical evidence, AHC comparison, rollback and explicit authorization gates. The protocol did not record household end-to-end results for that historical baseline. Do not infer production acceptance from the older historical milestone counts above or the newer successful CI alone.
