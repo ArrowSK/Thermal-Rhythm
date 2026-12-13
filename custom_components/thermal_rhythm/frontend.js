@@ -30,6 +30,29 @@ details{margin-top:14px;border-top:1px solid var(--divider-color);padding-top:12
 .curve-mobile-hint{display:none}
 .curve-actions{position:sticky;bottom:0;z-index:2;background:var(--card-background-color);padding:12px 0;border-top:1px solid var(--divider-color)}
 @media(max-width:520px){.curve-plot{overflow-x:auto;overscroll-behavior-x:contain}.curve-plot svg{min-width:520px;max-width:none}.curve-plot svg text{font-size:16px}.curve-mobile-hint{display:block}}
+:host{line-height:1.5;overflow-wrap:anywhere}
+main,.card,.climate,fieldset,.grid>*{min-width:0}
+main,.grid{gap:16px}
+h2,.card>h2{font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.02em}
+h3{font-size:17px;line-height:1.35;margin:16px 0 8px}
+p{margin:8px 0}summary{min-height:44px;box-sizing:border-box;padding-block:10px}
+details{margin-top:12px;padding-top:4px}
+button,input:not([type=checkbox]),select{min-height:44px;max-width:100%}
+button{white-space:normal;line-height:1.3}
+a{font-weight:500;text-decoration-thickness:1px}
+.muted,details p,.climate .eyebrow,.climate .note{color:color-mix(in srgb,var(--primary-text-color) 38%,var(--secondary-text-color))}
+:focus-visible{outline:3px solid var(--primary-text-color);outline-offset:2px}
+:host .climate .room-reading{font-size:clamp(22px,3vw,28px);font-weight:600;font-variant-numeric:tabular-nums}
+:host .climate .room-line{flex-wrap:wrap;gap:4px 10px;margin:4px 0}
+:host .climate .health-line a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline}
+:host .climate .status{font-size:14px;line-height:1.45;margin:4px auto 12px}
+:host .climate .climate-heading h2{font-size:20px}
+:host .climate .climate-heading .eyebrow{font-size:14px}
+:host .climate .targets{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+:host .climate .target-readout{container-type:inline-size}
+:host .climate .target-readout .value{font-size:clamp(22px,23cqi,46px);white-space:normal}
+@media(max-width:520px){.card,main{padding:16px}.actions{gap:8px}.grid{gap:12px}input,select{font-size:16px}}
+@media(forced-colors:active){button[aria-pressed=true]{outline:2px solid Highlight}a{text-decoration:underline}}
 `;
 const readable=value=>value==null?"Unknown":String(value).replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 const descriptions={comfort_schedule:"Following the comfort schedule",disarmed:"Control is not armed",configuration_changed:"Configuration changed; review the zone settings",normal:"Normal",disabled:"Disabled",legacy:"Season helper, if configured",automatic:"Season helper ignored",idle:"Idle",presence_unknown:"Presence is unavailable",sensor_unavailable:"Room sensor is unavailable",sensor_stale:"Room sensor data is too old",external_controller_active:"The selected legacy controller is on or unavailable",transfer_not_primary_safe:"Backup transfer is not confirmed in the primary position",heat_attempt_unconfirmed:"Backup heating requested; actual heating is unconfirmed",inputs_unknown:"Required boiler or room data is unavailable"};
@@ -256,13 +279,13 @@ class ThermalRhythmPanel extends HTMLElement{
  async ensureResource(resource){
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(resources.some(r=>r.url===resource&&r.type==="module"))return;
-  const legacy=new Set(["/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const legacy=new Set(["/thermal_rhythm/frontend-v1213.js","/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const existing=resources.find(r=>legacy.has(r.url)&&r.type==="module"&&r.id);
   if(existing)await this._hass.callWS({type:"lovelace/resources/update",resource_id:existing.id,res_type:"module",url:resource});
   else await this._hass.callWS({type:"lovelace/resources/create",res_type:"module",url:resource});
  }
  async cleanupResources(resource){
-  const aliases=new Set(["/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
+  const aliases=new Set(["/thermal_rhythm/frontend-v1213.js","/thermal_rhythm/frontend-v1212.js","/thermal_rhythm/frontend-v1211.js","/thermal_rhythm/frontend-v1210.js","/thermal_rhythm/frontend-v128.js","/thermal_rhythm/frontend-v127.js","/thermal_rhythm/frontend-v126.js","/thermal_rhythm/frontend-v125.js","/thermal_rhythm/frontend-v122.js","/thermal_rhythm/frontend-v121.js","/thermal_rhythm/frontend-v111.js","/thermal_rhythm/frontend-v110.js","/thermal_rhythm/frontend-v100.js","/thermal_rhythm/frontend-v0916.js","/thermal_rhythm/frontend-v0915.js","/thermal_rhythm/frontend-v0914.js","/thermal_rhythm/frontend-v0913.js","/thermal_rhythm/frontend-v0912.js","/thermal_rhythm/frontend-v0911.js","/thermal_rhythm/frontend-v0910.js","/thermal_rhythm/frontend-v098.js","/thermal_rhythm/frontend-v096.js","/thermal_rhythm/frontend-v095.js","/thermal_rhythm/frontend-v093.js","/thermal_rhythm/frontend-v092.js","/thermal_rhythm/frontend-v090ui.js","/thermal_rhythm/frontend-v062.js","/thermal_rhythm/frontend-v061.js","/thermal_rhythm/frontend-v060.js"]);
   const resources=await this._hass.callWS({type:"lovelace/resources"});
   if(!resources.some(r=>r.url===resource&&r.type==="module"))throw Error("The current dashboard resource is missing; older resources were kept.");
   for(const entry of resources)if(entry.id&&entry.type==="module"&&aliases.has(entry.url))await this._hass.callWS({type:"lovelace/resources/delete",resource_id:entry.id});
@@ -271,7 +294,7 @@ class ThermalRhythmPanel extends HTMLElement{
   if(this.creating)return;this.creating=true;
   const path="thermal-rhythm-climate";
   try{
-   const resource="/thermal_rhythm/frontend-v1213.js";
+   const resource="/thermal_rhythm/frontend-v1217.js";
    const existing=await this._hass.callWS({type:"lovelace/dashboards/list"});
    const config=await this._hass.callWS({type:"thermal_rhythm/dashboard_spec"});
    if(existing.some(d=>d.url_path===path)){
@@ -823,3 +846,219 @@ class ThermalRhythmCard extends HTMLElement{
  getCardSize(){return 3}
 }
 if(!customElements.get("thermal-rhythm-card"))customElements.define("thermal-rhythm-card",ThermalRhythmCard);
+
+// Recorder reads are scoped to this zone. Keep unavailable intervals as gaps.
+const historyRoles={room:"Room",heat:"Heating target",cool:"Cooling target"};
+const historyColors={room:"var(--trace-room)",heat:"var(--trace-heat)",cool:"var(--trace-cool)"};
+const historyDash={room:"none",heat:"9 5",cool:"3 4"};
+function historyRows(rows,start,end){
+ const points=(rows||[]).map(r=>({t:Number(r.lu??r.lc),state:r.s,action:r.a?.hvac_action}))
+  .filter(p=>Number.isFinite(p.t)&&p.t<=end).sort((a,b)=>a.t-b.t);
+ return points.map((p,i)=>({...p,from:Math.max(start,p.t),to:points[i+1]?.t??end})).filter(p=>p.to>p.from);
+}
+function thermalSeries(rows,start,end,source,unit){
+ if(!["°C","°F"].includes(source))return [];
+ return historyRows(rows,start,end).filter(p=>typeof p.state==="string"&&p.state.trim()!==""&&Number.isFinite(Number(p.state)))
+  .map(p=>({...p,value:source===unit?Number(p.state):displayTemperature(internalTemperature(p.state,source),unit)}));
+}
+function thermalStats(series){
+ if(!series.length)return null;
+ let min=Infinity,max=-Infinity,total=0,duration=0;
+ for(const p of series){
+  const seconds=p.to-p.from;
+  min=Math.min(min,p.value);max=Math.max(max,p.value);duration+=seconds;total+=p.value*seconds;
+ }
+ return {min,max,mean:total/duration,duration};
+}
+function thermalEvents(config,data,start,end){
+ const events=[];
+ for(const key of ["status","incident","equipment"]){
+  const id=config[key];if(!id)continue;
+  for(const p of historyRows(data[id],start,end)){
+   if(!p.state||["normal","unknown","unavailable"].includes(p.state))continue;
+   if(key==="status"&&!/^(Temporary temperature hold|Returning to schedule|Temperature hold paused|Comfort override|Backup selected|Backup requested)/.test(p.state))continue;
+   events.push({t:p.from,label:key==="status"?p.state:(key==="incident"?"Alert · ":"Equipment · ")+readable(p.state)});
+  }
+ }
+ return events.sort((a,b)=>a.t-b.t);
+}
+const historyStyle=`
+:host{--trace-room:#155fb7;--trace-heat:#a8460b;--trace-cool:#087568}
+:host([dark]){--trace-room:#89bbff;--trace-heat:#ffb36b;--trace-cool:#55dfca}
+ha-card{display:block}.chart{padding:clamp(16px,3vw,24px)}
+.top,.legend,.ranges,.stats,.readings{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top{justify-content:space-between;margin-bottom:16px}.top h2{margin:0}
+.ranges{gap:4px;padding:4px;border-radius:14px;background:var(--secondary-background-color)}
+.ranges button,.legend button{min-width:44px;background:transparent;border-color:transparent;padding:8px 12px;font-size:14px;font-weight:500}
+.ranges [aria-pressed=true]{background:var(--card-background-color);border-color:var(--divider-color);box-shadow:0 1px 3px #0002}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{border-inline-start:1px solid var(--divider-color);padding-inline-start:12px}
+.stats div:first-child{border:0;padding:0}.stats strong{display:block;font-weight:550;font-size:clamp(18px,3vw,26px);font-variant-numeric:tabular-nums}
+.legend{gap:4px}.legend button{display:inline-flex;align-items:center;gap:8px;padding:6px 8px}
+.legend [aria-pressed=true]{border-color:var(--divider-color)}.legend [aria-pressed=false]{text-decoration:line-through}
+.legend span{width:20px;border-top:3px solid}.legend button:disabled{text-decoration:none;opacity:1;color:var(--secondary-text-color)}
+.chart svg{max-height:none;touch-action:pan-y}.chart svg text{font-size:12px}
+.chart input[type=range]{width:100%;margin:0;padding:0;accent-color:var(--trace-room)}
+.readings{font-size:14px;font-variant-numeric:tabular-nums}.readings strong{font-weight:600}
+.events{max-height:210px;overflow:auto;padding:0;list-style:none}.events li{padding:6px 0;border-bottom:1px solid var(--divider-color)}
+.chart .actions button[aria-pressed=true]{background:var(--secondary-background-color);border-color:currentColor}
+@media(max-width:520px){.ranges{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}.ranges button{padding:6px}.stats div{padding-inline-start:8px}.legend button{padding:6px 4px;font-size:13px}}
+`;
+class ThermalRhythmHistory extends HTMLElement{
+ constructor(){super();this.attachShadow({mode:"open"});this.hours=24;this.hiddenRoles=new Set();this.seq=0;this.width=680}
+ setConfig(c){this.config=c;this.seq++;this.data=null;this.nativeCard=null;this.hiddenRoles.clear();if(this._hass&&this.isConnected)this.load()}
+ getCardSize(){return 10}
+ set hass(h){
+  const first=!this._hass;this._hass=h;
+  if(this.nativeCard)this.nativeCard.hass=h;
+  this.toggleAttribute("dark",!!h.themes?.darkMode);
+  if(first&&this.config&&this.isConnected)this.load();
+ }
+ connectedCallback(){
+  if(this.config&&this._hass)this.load();
+  this.timer=setInterval(()=>{if(!document.hidden&&!this.loading&&!this.shadowRoot.activeElement&&!this.disclosures?.nativeGraph)this.load()},300000);
+  this.observer=new ResizeObserver(([entry])=>{
+   const w=Math.max(230,Math.floor(entry.contentRect.width)-48);
+   if(w!==this.width){this.width=w;if(this.data&&!this.loading)this.render()}
+  });this.observer.observe(this);
+ }
+ disconnectedCallback(){this.seq++;clearInterval(this.timer);this.observer?.disconnect()}
+ async load(){
+  const c=this.config,n=++this.seq,end=Date.now()/1000,start=end-this.hours*3600;
+  this.loading=true;this.error=false;this.render();
+  const read=async(ids,attrs=false)=>{
+   const entity_ids=[...new Set(ids.filter(id=>typeof id==="string"&&this._hass.states[id]))];
+   if(!entity_ids.length)return {};
+   return this._hass.callWS({type:"history/history_during_period",entity_ids,start_time:new Date(start*1000).toISOString(),
+    end_time:new Date(end*1000).toISOString(),include_start_time_state:true,significant_changes_only:!attrs,no_attributes:!attrs,minimal_response:false});
+  };
+  try{
+   const data=await read([...Object.values(c.series),...(this.events?[c.status,c.incident,c.equipment]:[])]);
+   if(n!==this.seq)return;
+   if(this.activity)Object.assign(data,await read(c.appliances||[],true));
+   if(n!==this.seq)return;
+   this.data=data;this.start=start;this.end=end;
+  }catch{if(n!==this.seq)return;this.error=true;this.data=null}
+  this.loading=false;this.render();
+ }
+ async native(section){
+  if(!section.open)return;
+  try{
+   if(!this.nativeCard){
+    const helpers=await window.loadCardHelpers();
+    this.nativeCard=helpers.createCardElement(this.config.native);
+   }
+   this.nativeCard.hass=this._hass;
+   section.append(this.nativeCard);
+  }catch{section.append(E("p","Native chart unavailable. Check History in Home Assistant."))}
+ }
+ render(){
+  const c=this.config,h=this._hass,root=this.shadowRoot,unit=temperatureUnit(h);
+  const focus=root.activeElement?.getAttribute("data-key");
+  const shell=E("ha-card"),body=E("section",undefined,"chart"),top=E("div",undefined,"top"),ranges=E("div",undefined,"ranges");
+  const btn=(name,key,on,fn)=>{
+   const b=E("button",name);b.type="button";b.setAttribute("data-key",key);
+   if(on!=null)b.setAttribute("aria-pressed",String(on));b.onclick=fn;return b
+  };
+  for(const [hours,label] of [[6,"6 h"],[24,"24 h"],[168,"7 d"],[720,"30 d"]]){
+   ranges.append(btn(label,"r"+hours,this.hours===hours,()=>{if(hours!==this.hours){this.hours=hours;this.load()}}))
+  }
+  top.append(E("h2",c.native.title),ranges);body.append(top);
+  if(this.loading||this.error){
+   const msg=E("p",this.loading?"Loading temperature history…":"History unavailable. Check recorder access or retry.","muted");
+   msg.setAttribute("role","status");body.append(msg);if(this.error)body.append(btn("Retry","retry",null,()=>this.load()))
+  }else if(this.data)this.plot(body,unit,btn);
+  const native=disclosure(this,"nativeGraph","Original 24-hour chart",false,()=>this.native(native));
+  body.append(native);shell.append(body);root.replaceChildren(E("style",style+historyStyle),shell);
+  if(native.open)this.native(native);
+  if(focus)root.querySelector('[data-key="'+focus+'"]')?.focus({preventScroll:true});
+ }
+ plot(body,unit,btn){
+  const {start,end,data,config:c}=this,span=end-start;
+  const time=(t,full=false)=>new Date(t*1000).toLocaleString(this._hass.locale?.language||undefined,{
+   timeZone:this._hass.config?.time_zone,...(full||this.hours>24?{month:"short",day:"numeric"}:{}),
+   ...(full||this.hours<=24?{hour:"2-digit",minute:"2-digit",hourCycle:"h23"}:{})});
+  const series={},legend=E("div",undefined,"legend"),missing=[];
+  for(const [role,id] of Object.entries(c.series)){
+   const source=this._hass.states[id]?.attributes?.unit_of_measurement;
+   const rows=thermalSeries(data[id],start,end,source,unit);
+   if(!rows.length){missing.push(historyRoles[role]);continue}
+   const enabled=!this.hiddenRoles.has(role);
+   if(enabled)series[role]=rows;
+   const b=btn(historyRoles[role],role,enabled,()=>{if(enabled)this.hiddenRoles.add(role);else this.hiddenRoles.delete(role);this.render()});
+   const line=E("span");line.style.borderColor=historyColors[role];line.style.borderTopStyle={room:"solid",heat:"dashed",cool:"dotted"}[role];b.append(line);legend.append(b);
+  }
+  const stats=thermalStats(series.room||[]);
+  if(stats){
+   const summary=E("div",undefined,"stats");
+   for(const [key,name] of [["min","Min"],["mean","Average"],["max","Max"]]){
+    const cell=E("div");cell.append(E("span",name+" · Room","muted"),E("strong",stats[key].toFixed(1)+" "+unit));summary.append(cell)
+   }
+   body.append(summary);
+   if(stats.duration<span-1)body.append(E("p","Room data covers "+(100*stats.duration/span).toFixed(1)+"% of this range. Gaps are excluded.","muted"));
+  }
+  const traces=Object.entries(series);
+  if(traces.length){
+   const w=this.width,height=226,left=44,right=w-12,bottom=192;
+   let low=Infinity,high=-Infinity;
+   for(const [,rows] of traces)for(const p of rows){low=Math.min(low,p.value);high=Math.max(high,p.value)}
+   const step=Math.max(.5,Math.ceil((high-low)*2/4)/2);
+   low=Math.floor(low/step)*step;high=Math.max(low+2*step,Math.ceil(high/step)*step);
+   const x=t=>left+(right-left)*(t-start)/span,y=v=>bottom-(v-low)/(high-low)*(bottom-15);
+   const svg=S("svg",{viewBox:"0 0 "+w+" "+height,role:"img","aria-label":"Temperature in "+unit+" over "+this.hours+" hours. Use the time slider for values."});
+   const txt=(a,t)=>{const label=S("text",a);label.textContent=t;svg.append(label)};
+   let activityCount=0;
+   if(this.activity)for(const id of c.appliances||[])for(const p of historyRows(data[id],start,end)){
+    if(!["heating","cooling"].includes(p.action))continue;
+    svg.append(S("rect",{x:x(p.from),y:15,width:x(p.to)-x(p.from),height:bottom-15,fill:historyColors[p.action==="heating"?"heat":"cool"],opacity:.14}));activityCount++
+   }
+   for(let v=low;v<=high+.001;v+=step){
+    svg.append(S("line",{x1:left,x2:right,y1:y(v),y2:y(v),stroke:"var(--divider-color)"}));txt({x:left-7,y:y(v)+4,"text-anchor":"end"},v.toFixed(1))
+   }
+   const ticks=w<420?2:w<650?4:6;
+   for(let i=0;i<=ticks;i++){
+    const t=start+span*i/ticks;
+    txt({x:x(t),y:216,"text-anchor":i===0?"start":i===ticks?"end":"middle"},time(t))
+   }
+   for(const [role,rows] of traces){
+    let d="",last;
+    for(const p of rows){
+     d+=(last===p.from?"V":"M"+x(p.from).toFixed(2)+" ")+y(p.value).toFixed(2)+"H"+x(p.to).toFixed(2);last=p.to
+    }
+    svg.append(S("path",{d,fill:"none",stroke:historyColors[role],"stroke-width":role==="room"?2:1.75,"stroke-dasharray":historyDash[role]}))
+   }
+   const events=this.events?thermalEvents(c,data,start,end):[];
+   for(const p of events)svg.append(S("circle",{cx:x(p.t),cy:7,r:3,fill:"currentColor"}));
+   const cursor=S("line",{y1:14,y2:bottom,stroke:"currentColor","stroke-dasharray":"2 3"});svg.append(cursor);
+   const slider=E("input");slider.type="range";slider.min=0;slider.max=this.hours*60;slider.value=slider.max;slider.setAttribute("aria-label","Inspect history by minute");slider.setAttribute("data-key","cursor");
+   const readings=E("div",undefined,"readings");
+   const inspect=()=>{
+    const t=Math.min(end-.001,start+Number(slider.value)*60);
+    cursor.setAttribute("x1",x(t));cursor.setAttribute("x2",x(t));readings.replaceChildren(E("strong",time(t,true)));
+    const parts=[time(t,true)];
+    for(const [role,rows] of traces){
+     const p=rows.findLast(r=>r.from<=t&&t<r.to),part=historyRoles[role]+" "+(p?p.value.toFixed(1)+" "+unit:"—");
+     readings.append(E("span",part));parts.push(part)
+    }
+    slider.setAttribute("aria-valuetext",parts.join(", "))
+   };
+   slider.oninput=inspect;inspect();
+   svg.addEventListener("pointerdown",e=>{const box=svg.getBoundingClientRect();slider.value=Math.round(((e.clientX-box.left)*w/box.width-left)/(right-left)*this.hours*60);inspect()});
+   body.append(svg,readings,slider);
+   if(this.activity)body.append(E("p",activityCount?"Reported activity · Orange shading for heating, teal for cooling.":"No heating or cooling activity reported in this range.","muted"));
+   if(this.events){
+    const list=disclosure(this,"eventsList",events.length+" recorded event intervals");
+    const items=E("ul",undefined,"events");
+    for(const p of events)items.append(E("li",(p.t===start?"At start · ":time(p.t,true)+" · ")+p.label));
+    list.append(items);body.append(list)
+   }
+  }else body.append(E("p",legend.children.length?"Select a series below to display it.":"No temperature readings in this range."));
+  body.append(legend);
+  if(missing.length)body.append(E("p","No readings · "+missing.join(", "),"muted"));
+  const actions=E("div",undefined,"actions");
+  for(const [key,name] of [["events","Events"],["activity","Activity"]])actions.append(btn(name,key,!!this[key],()=>{this[key]=!this[key];this.load()}));
+  actions.append(btn("Refresh","refresh",null,()=>this.load()));body.append(actions);
+  body.append(E("p","Room average is time-weighted over recorded states. History depends on recorder retention.","muted"))
+ }
+}
+if(!customElements.get("thermal-rhythm-history-card"))customElements.define("thermal-rhythm-history-card",ThermalRhythmHistory);

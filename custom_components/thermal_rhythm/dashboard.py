@@ -114,8 +114,14 @@ def dashboard_spec(hass, *, legacy=False, previous=False, prior_127=False):
                      "entities":[e if legacy else row(e, label) for e, label in series]}
             if not legacy:
                 chart.update(expand_legend=True, grid_options={"columns": "full", "rows": 6})
+            if not (legacy or previous or prior_127):
+                chart={"type":"custom:thermal-rhythm-history-card","native":chart,
+                       "series":{key:e for key,e in (("room",indoor),("heat",target),("cool",cool)) if available(e)},
+                       "status":status,"incident":incident,"equipment":eq,
+                       "appliances":list(dict.fromkeys(e for e in scoped if e and e.startswith("climate."))),
+                       "grid_options":{"columns":"full","rows":"auto"}}
             history.append(chart)
-    if not legacy and history:
+    if not legacy and (previous or prior_127) and history:
         history.insert(0, {"type":"markdown", "content":"Last 24 hours. Gaps mean history is unavailable; they do not mean the temperature was zero."})
     overview_view = {"title": "Overview", "path": "overview"}
     if legacy:

@@ -926,7 +926,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v1213.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v1217.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -1641,10 +1641,16 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v1213.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v1217.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)
+    history=updated["views"][1]["sections"][0]["cards"][0]
+    assert history["type"]=="custom:thermal-rhythm-history-card"
+    assert history["native"]["type"]=="history-graph"
+    assert history["native"]["hours_to_show"]==24
+    assert history["series"]["heat"]==entity(hass,e,"sensor","recommended_temperature")
+    assert history["appliances"]==["climate.test"]
     assert updated["views"][:2] == generated["views"][:2]
     assert updated["views"][2] == health
     assert updated["views"][-1] == user_view

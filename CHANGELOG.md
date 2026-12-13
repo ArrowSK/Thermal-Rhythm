@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.17 — Climate history and dashboard accessibility
+
+- Compare recorded room temperature and recommendations over 6 hours, 24 hours, 7 days or 30 days. Inspect values by touch or keyboard and optionally show reported activity and event markers.
+- Show time-weighted averages and data coverage, preserve gaps and retain the original HA chart.
+- Improve spacing, reading sizes, focus visibility and mobile layouts without changing climate controls.
+
 ## 1.2.16 — Startup checks and household status
 
 - Check the current legacy controller state before reporting a startup conflict. Allow up to 20 minutes for routine initial Auto checks. A confirmed competing controller still raises a warning.
