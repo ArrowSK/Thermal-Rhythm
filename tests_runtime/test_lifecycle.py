@@ -288,7 +288,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","startup_target_transient","startup_target_persistent","startup_mode_drift","startup_controller","startup_heater_unavailable","legacy_blocked_mismatch","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","startup_target_transient","startup_target_persistent","startup_mode_drift","startup_controller","startup_controller_off","startup_controller_timeout","startup_heater_unavailable","legacy_blocked_mismatch","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -309,7 +309,7 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         "failover_policy":"automatic","pet_guard":True,"pet_guard_cross_season":True,
         "room_temperature_entity":"sensor.room","space_heating_off_safe":True,
         "heat_standby_policy":"protected","season_strategy":"heating"})
-    if outcome=="startup_controller":
+    if outcome.startswith("startup_controller"):
         hass.states.async_set("automation.legacy","off")
         hass.config_entries.async_update_entry(e,options={**e.options,"compatibility_automation_entity":"automation.legacy"})
     await setup_zone(hass,e)
@@ -381,13 +381,13 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         hass.states.async_set("climate.test","unavailable",{})
     else:
         hass.states.async_set("climate.test","heat",attrs)
-    if outcome=="startup_controller":
+    if outcome.startswith("startup_controller"):
         hass.states.async_set("automation.legacy","unavailable")
     hass.data["thermal_rhythm_master"].started_entries.clear()
     assert await hass.config_entries.async_reload(e.entry_id)
     await hass.async_block_till_done()
     z=e.runtime_data
-    if outcome=="startup_controller":
+    if outcome.startswith("startup_controller"):
         assert z.attrs["startup_phase"]=="controller",z.attrs
         assert not z.active_guard.armed and z.incidents.incident.severity=="normal"
         z.restart.waiting_since-=661
@@ -396,11 +396,19 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         await hass.async_block_till_done()
         assert z.incidents.incident.severity=="normal"
         assert not correction_calls and not z.active_guard.armed
-        hass.states.async_set("automation.legacy","on")
+        if outcome=="startup_controller_timeout":
+            z.loaded_at-=540
+            z.restart.waiting_since-=540
+        else:
+            hass.states.async_set("automation.legacy","off" if outcome=="startup_controller_off" else "on")
         z.request()
         await hass.async_block_till_done()
-        assert z.incidents.incident.reason=="external_controller_active"
-        assert not correction_calls and not z.active_guard.armed
+        if outcome=="startup_controller_off":
+            assert z.incidents.incident.severity=="normal"
+            assert z.attrs["resilience_reason"]!="external_controller_active"
+        else:
+            assert z.incidents.incident.reason=="external_controller_active"
+            assert not correction_calls and not z.active_guard.armed
         await hass.config_entries.async_unload(e.entry_id)
         return
     if outcome=="legacy_blocked_mismatch":

@@ -467,3 +467,16 @@ test("monitor fault never gets an all-clear heading",()=>{
  assert.doesNotMatch(textOf(view.shadowRoot),/No active climate alert/);
  assert.match(textOf(view.shadowRoot),/Room temperature monitoring: Unavailable/);
 });
+test("schedule reports unavailable startup endpoint once and retains real errors",async()=>{
+ const panel=new (components.get("thermal-rhythm-schedule-card"))();
+ const calls=[];
+ panel._hass={user:{is_admin:true},callWS:async msg=>{calls.push(msg.type);throw {code:"unknown_command",message:"Unknown command."}}};
+ await panel.refresh();
+ assert.match(textOf(panel.shadowRoot),/Retrying automatically/);
+ assert.doesNotMatch(textOf(panel.shadowRoot),/Unknown command|Loading schedule/);
+ assert.deepEqual(calls,["thermal_rhythm/zones"]);
+ panel._hass.callWS=async()=>{throw Error("Access denied")};
+ await panel.refresh();
+ assert.match(textOf(panel.shadowRoot),/Access denied/);
+ assert.doesNotMatch(textOf(panel.shadowRoot),/Retrying automatically/);
+});

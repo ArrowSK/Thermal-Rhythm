@@ -190,8 +190,15 @@ class ThermalRhythmPanel extends HTMLElement{
  disconnectedCallback(){clearInterval(this.timer);clearTimeout(this.previewTimer);this.previewGeneration++;this.generation++}
  async refresh(){if(this.busy||!this._hass)return;this.busy=true;const generation=++this.generation;try{
   const zones=await this._hass.callWS({type:"thermal_rhythm/zones"});if(generation!==this.generation)return;
-  this.zones=zones;if(!zones.some(z=>z.id===this.selected))this.selected=zones[0]?.id;this.error="";this.render();
- }catch(e){this.error=e.message||String(e);this.render()}finally{this.busy=false}}
+  this.zones=zones;if(!zones.some(z=>z.id===this.selected))this.selected=zones[0]?.id;this.error="";this.waitingForZones=false;this.render();
+ }catch(e){
+  if(generation!==this.generation)return;
+  // The card may load before HA registers the integration's read endpoint.
+  // Keep the existing 30 s read retry. Never retry a save or a control call.
+  this.waitingForZones=!this.zones.length&&!this.draft&&(e.code==="unknown_command"||e.message==="Unknown command.");
+  this.error=this.waitingForZones?"Climate settings are unavailable. Retrying automatically. If this persists, check the integration.":e.message||String(e);
+  this.render()
+ }finally{this.busy=false}}
  async loadCurve(){this.error="";const id=this.selected,generation=++this.previewGeneration;try{const data=await this._hass.callWS({type:"thermal_rhythm/curve",entry_id:id,...(this.previewDateChoice?{date:this.previewDateChoice}:{weekday:this.weekday})});if(generation!==this.previewGeneration||id!==this.selected)return;this.original=structuredClone(data.settings);this.draft=structuredClone(data.settings);this.points=data.points;this.alarmPoints=data.alarm_points||[];this.alarmDescription=data.alarm_description||"";this.previewDate=data.preview_date||"";this.timelineNote=data.timeline_note||"";this.previewWarnings=data.warnings||[];this.previewError="";this.saveMessage="";this.render()}catch(e){if(generation!==this.previewGeneration)return;this.error=e.message;this.render()}}
  scheduleGraph(){return this.saving||!(this.disclosures?.scheduleEditor??!this.compactSchedule)?plot(this.points||[],null,temperatureUnit(this._hass),this.alarmPoints||[]):this.curvePlot()}
  updateDraftStatus(){const status=this.shadowRoot.querySelector(".schedule-draft-state");if(status)status.textContent=draftStatus(this)}
@@ -401,7 +408,7 @@ class ThermalRhythmPanel extends HTMLElement{
   const main=E("main");root.append(main);main.append(E("h1","Climate settings"),E("p","Review your climate setup and schedule.","muted"));
   main.append(explanation("How does Thermal Rhythm work?","Thermal Rhythm follows your selected temperature schedule and can account for presence and pet protection. In monitoring mode it makes recommendations but does not control your appliances. The main switch allows armed zones to make automatic changes; it does not arm a zone or switch off the boiler or air conditioner."));
   main.append(explanation("Why do some settings ask for verification?","These confirmations apply only to the advanced feature beside them, such as backup equipment, direct valve control or a shared boiler. They record that you checked the equipment and its safeguards; they do not perform the check for you. Leave them off when you do not use that feature or cannot verify it. Open All integration settings to configure the feature."));
-  if(this.error){const alert=E("p",this.error,this.saveMessage?.startsWith("Schedule was not saved")?"curve-save-error":undefined);alert.setAttribute("role","alert");main.append(alert)}
+  if(this.error){const alert=E("p",this.error,this.saveMessage?.startsWith("Schedule was not saved")?"curve-save-error":undefined);alert.setAttribute("role",this.waitingForZones?"status":"alert");main.append(alert)}
   const actions=E("div",undefined,"actions");const refresh=E("button","Refresh");refresh.onclick=()=>{if(this.saving||draftDirty(this)&&!window.confirm("Discard unsaved changes and refresh settings?"))return;clearTimeout(this.previewTimer);this.previewGeneration++;this.draft=null;this.original=null;this.refresh()};actions.append(refresh);
   const config=E("a","All integration settings");config.href="/config/integrations/integration/thermal_rhythm";main.append(config);const dashboard=E("button","Create / update Climate Control dashboard");dashboard.onclick=()=>this.createDashboard();actions.append(dashboard);const maintenance=E("details");maintenance.append(E("summary","Advanced and maintenance"),E("p","Refresh reloads the settings view. Create / update adds missing managed cards; existing custom views are preserved.","muted"),actions);main.append(maintenance);
   const chooser=E("label","Zone");const select=E("select");for(const z of this.zones){const opt=E("option",z.title);opt.value=z.id;opt.selected=z.id===this.selected;select.append(opt)}select.onchange=()=>{if(this.saving||draftDirty(this)&&!window.confirm("Discard unsaved changes and switch zones?")){select.value=this.selected;return}clearTimeout(this.previewTimer);this.previewGeneration++;this.selected=select.value;this.draft=null;this.original=null;this.error="";this.disclosures={};this.render()};chooser.append(select);main.append(chooser);
@@ -449,9 +456,9 @@ class ThermalRhythmScheduleCard extends ThermalRhythmPanel {
    main.append(E("p","An administrator can edit the daily schedule in Climate settings.","muted"));
    return;
   }
-  if(this.error){const alert=E("p",this.error,this.saveMessage?.startsWith("Schedule was not saved")?"curve-save-error":undefined);alert.setAttribute("role","alert");main.append(alert)}
+  if(this.error){const alert=E("p",this.error,this.saveMessage?.startsWith("Schedule was not saved")?"curve-save-error":undefined);alert.setAttribute("role",this.waitingForZones?"status":"alert");main.append(alert)}
   const zone=this.zones.find(item=>item.id===this.selected);
-  if(!zone){main.append(E("p","Loading schedule…","muted"));return}
+  if(!zone){if(!this.error)main.append(E("p","Loading schedule…","muted"));return}
   if(this.zones.length>1){
    const label=E("label","Zone"),select=E("select");
    for(const item of this.zones){const option=E("option",item.title);option.value=item.id;option.selected=item.id===zone.id;select.append(option)}
