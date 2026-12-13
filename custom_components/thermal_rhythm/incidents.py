@@ -173,6 +173,8 @@ def describe_incident(reason):
         "too_hot":"The measured room temperature is above its configured protection limit",
         "protected_temperature_unserved":"The room is outside its protected range and automatic protection is unavailable",
         "protected_temperature_breached":"The measured room temperature is outside its protected range",
+        "idle_backup_unavailable":"Backup equipment remains unavailable. The primary equipment reports normal health.",
+        "primary_equipment_unavailable":"Primary equipment remains unavailable. Check its connection and operating state.",
         "protected_temperature_approaching":"The room is approaching its protection limit while equipment or power needs attention",
         "equipment_failed":"Equipment reports a fault or has remained unavailable; verify the appliance",
         "primary_restart_unresolved_command":"Primary heating remains disarmed because a prior command was not reconciled",
@@ -242,6 +244,28 @@ def assess(attrs,monitor,options):
     inactive_backup=attrs.get("incident_inactive_backup") if health not in ("critical","emergency") else None
     if any(role!=inactive_backup and v.get("reason")=="lockout" for role,v in details.items()):
         return "critical" if health in ("critical","emergency") else "warning","equipment_lockout",0
+    # Qualify notifications only. Health, interlocks and transfer decisions
+    # continue to see the original evidence immediately.
+    if (reason in ("protected_temperature_approaching","equipment_suspect","equipment_failed","insufficient_recovery")
+            and status=="normal" and not attrs.get("using_fallback_temperature")
+            and attrs.get("power_status") in ("power_ready","not_configured")
+            and attrs.get("failover_phase","normal") in ("normal","suspect")
+            and not attrs.get("selected_backup") and not attrs.get("incident_reserve_in_use")):
+        faults={role:v.get("reason") for role,v in details.items()
+                if role!=inactive_backup and v.get("state") in ("suspect","failed")}
+        near=reason=="protected_temperature_approaching"
+        if faults and set(faults.values())=={"unavailable"}:
+            primary=any(role.startswith("primary_") for role in faults)
+            backup=any(role.startswith("backup_") for role in faults)
+            if backup and not primary and all(
+                    details.get("primary_"+role.removeprefix("backup_"),{}).get("state")=="normal"
+                    for role in faults):
+                return "warning","idle_backup_unavailable",900
+            if primary:
+                delay=60 if backup else 180
+                return ("critical",reason,delay) if near else ("warning","primary_equipment_unavailable",delay)
+        if faults and set(faults.values())=={"insufficient_recovery"}:
+            return ("critical" if near else "warning"),"insufficient_recovery",1800
     if health in ("critical","emergency"):
         return "critical",reason,0
     if status in ("sensor_stale","sensor_unavailable","invalid_monitor_limits") and (options["pet_guard"] or options["temperature_notifications"] or options.get("frost_always_enabled")):

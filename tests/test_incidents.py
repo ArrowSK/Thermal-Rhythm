@@ -165,3 +165,60 @@ class IncidentTests(unittest.TestCase):
         self.assertEqual(restored.severity,"normal")
         restored.update(1,"critical","fault")
         self.assertEqual(restored.due("m",1,"warning",False,True),"alert")
+
+class EquipmentConfirmationTests(unittest.TestCase):
+    monitor=SimpleNamespace(status="normal",temperature_c=20.3)
+    opts={**DEFAULTS,"pet_guard":True,"protected_min_c":20.0}
+
+    def event(self,role,cause="unavailable",**changes):
+        details={key:{"state":"normal","reason":"available"} for key in ("primary_heat","backup_heat")}
+        details[role]={"state":"suspect","reason":cause}
+        return dict({"equipment_health":details,"resilience_reason":"protected_temperature_approaching",
+                     "resilience_severity":"critical","power_status":"not_configured"},**changes)
+
+    def test_short_dropouts_and_transient_recovery_never_open_or_resolve(self):
+        incident=Incident()
+        for start,role,cause,duration in ((0,"backup_heat","unavailable",5),
+                (600,"primary_heat","unavailable",0.3),(1200,"primary_heat","unavailable",0.4),
+                (1800,"primary_heat","insufficient_recovery",8),(2400,"backup_heat","unavailable",0.8)):
+            incident.update(start,*assess(self.event(role,cause),self.monitor,self.opts))
+            self.assertEqual(incident.severity,"normal")
+            incident.update(start+duration,"normal","normal")
+            self.assertIsNone(incident.due("m",start+duration,"advisory",False,True))
+            self.assertFalse(incident.recovery)
+
+    def test_persistent_conditions_and_escalation(self):
+        for role,cause,delay,level in (("primary_heat","unavailable",180,"critical"),
+                ("backup_heat","unavailable",900,"warning"),("primary_heat","insufficient_recovery",1800,"critical")):
+            incident=Incident()
+            attrs=self.event(role,cause)
+            for now in (0,delay-1,delay):
+                if now and cause=="unavailable":
+                    attrs["equipment_health"][role]["state"]="failed"
+                incident.update(now,*assess(attrs,self.monitor,self.opts))
+                self.assertEqual(incident.severity,level if now==delay else "normal")
+            incident.update(delay+1,*assess(self.event(role,resilience_reason="stop_attempt_unconfirmed"),self.monitor,self.opts))
+            self.assertEqual(incident.reason,"stop_attempt_unconfirmed")
+
+    def test_do_not_delay_hazards(self):
+        for attrs in (self.event("backup_heat",selected_backup="heat"),
+                      self.event("primary_heat",power_status="power_off"),
+                      self.event("primary_heat","lockout"),self.event("primary_heat","failed_start"),
+                      self.event("primary_heat",resilience_reason="emergency_external_change")):
+            severity,_,delay=assess(attrs,self.monitor,self.opts)
+            self.assertEqual((severity,delay),("critical",0))
+        cold=SimpleNamespace(status="too_cold",temperature_c=17)
+        self.assertEqual(assess(self.event("backup_heat"),cold,self.opts),("critical","too_cold",0))
+
+    def test_simultaneous_loss_and_active_reserve(self):
+        attrs=self.event("primary_heat",failover_phase="suspect")
+        attrs["equipment_health"]["backup_heat"]={"state":"suspect","reason":"unavailable"}
+        self.assertEqual(assess(attrs,self.monitor,self.opts),("critical","protected_temperature_approaching",60))
+        attrs["incident_reserve_in_use"]=True
+        self.assertEqual(assess(attrs,self.monitor,self.opts)[2],0)
+
+    def test_trend_does_not_prequalify_disconnection(self):
+        incident=Incident()
+        incident.update(0,*assess(self.event("primary_heat","insufficient_recovery"),self.monitor,self.opts))
+        incident.update(1200,*assess(self.event("primary_heat"),self.monitor,self.opts))
+        self.assertEqual(incident.severity,"normal")

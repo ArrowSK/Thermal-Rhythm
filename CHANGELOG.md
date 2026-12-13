@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.15 — Confirm equipment alerts
+
+- Filter short communication interruptions and transient recovery estimates before opening a climate incident near a protection limit.
+- Report sustained idle backup loss as a warning when the corresponding primary is healthy.
+- Preserve immediate equipment diagnostics, existing temperature breach rules, emergency alerts and all control timing.
+
 ## 1.2.14 — Installation documentation
 
 - Add HACS installation steps and update the setup and user guides for the stable release.

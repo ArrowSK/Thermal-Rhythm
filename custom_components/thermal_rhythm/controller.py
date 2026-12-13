@@ -925,6 +925,8 @@ class ZoneController:
             "power_status":self.health.power_status,
             "resilience_severity":severity,"resilience_reason":reason,"backup_outlet_heat_evidence":outlet_evidence,
             "restart_wait_detail":self.restart.wait_detail(),
+            "incident_reserve_in_use":bool(self.emergency.attempt.attempt_recorded or self.emergency.fixed_failover.owned
+                or self.emergency.fixed_failover.start_pending or self.emergency.fixed_failover.stop_pending),
             "incident_inactive_backup":"backup_heat" if season=="summer" and not backup_selected else None})
         self.attrs["master_enabled"]=self.master_enabled
         self.incidents.submit(self.attrs,self.monitor)
