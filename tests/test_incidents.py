@@ -222,3 +222,21 @@ class EquipmentConfirmationTests(unittest.TestCase):
         incident.update(0,*assess(self.event("primary_heat","insufficient_recovery"),self.monitor,self.opts))
         incident.update(1200,*assess(self.event("primary_heat"),self.monitor,self.opts))
         self.assertEqual(incident.severity,"normal")
+
+class StartupReportingTests(unittest.TestCase):
+    def test_controller_evidence_and_startup_deadline(self):
+        from custom_components.thermal_rhythm.incidents import startup_reporting
+        def check(age,legacy="off",**kw):
+            return startup_reporting(age,legacy,kw.get("status","waiting_for_fresh_evidence"),
+                kw.get("reason","external_controller_active"),kw.get("presence",True))
+        self.assertEqual(check(53),("","presence"))
+        self.assertEqual(check(53,"unavailable"),("","controller"))
+        self.assertEqual(check(53,"on"),("external_controller_active",None))
+        self.assertEqual(check(1199),("","presence"))
+        self.assertEqual(check(1200),("","overdue"))
+        self.assertEqual(check(1200,"unknown"),("external_controller_active","overdue"))
+        self.assertEqual(check(None),("external_controller_active",None))
+        self.assertEqual(check(30,status="unresolved_command"),("external_controller_active",None))
+        self.assertEqual(check(30,reason="external_hvac_conflict")[0],"external_hvac_conflict")
+        self.assertEqual(check(30,reason="command_failed"),("command_failed",None))
+        self.assertEqual(check(30,presence=False),("","evidence"))

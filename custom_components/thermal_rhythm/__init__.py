@@ -38,6 +38,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await controller.manual.load()
     await controller.incidents.load()
     await controller.restart.load(first_setup)
+    controller.initial_recovery = first_setup and controller.restart.auto_requested
     if controller.restart.store is not None:
         from homeassistant.core import HassJob
         entry.async_on_unload(hass.async_add_shutdown_job(HassJob(controller.restart.capture)))

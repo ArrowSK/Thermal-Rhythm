@@ -164,6 +164,7 @@ def describe_incident(reason):
         "waiting_for_confirmation":"Backup equipment cannot start until its required checks are complete",
         "waiting_for_cooling_confirmation":"Backup heating is waiting for cooling shutdown confirmation",
         "configuration_changed":"Integration settings changed; automatic control requires rearming if it is in use",
+        "startup_recovery_overdue":"Automatic climate control has not resumed after 20 minutes. Check Health for missing inputs.",
         "external_controller_active":"The configured legacy controller is active or unavailable; standalone control is paused",
         "failed_no_demand":"Primary equipment is reported unavailable or faulty; there is currently no demand for backup",
         "temperature_monitor_unavailable":"The configured room temperature is unavailable or stale",
@@ -213,6 +214,22 @@ def describe_incident(reason):
         "unsupported_backup_target":"Emergency backup cannot use the configured target within the device and protection limits",
     }
     return messages.get(reason,str(reason).replace("_"," "))
+
+def startup_reporting(age,legacy,status,guard,presence):
+    """Return a reporting-only guard reason and bounded first-start phase."""
+    if (age is None or age<0 or status not in ("waiting_for_fresh_evidence","waiting_for_initial_arm")
+            or guard not in ("disarmed","idle","external_controller_active","scope_suspended","")):
+        return guard,None
+    if legacy=="on":
+        return "external_controller_active",None
+    # The guard records why it stopped. OFF clears that historical reason
+    # for reporting only. Missing evidence still prevents any dispatch.
+    if legacy!="off":
+        return ("external_controller_active","overdue") if age>=1200 else ("","controller")
+    if age>=1200:
+        return "","overdue"
+    return "","presence" if presence else "evidence"
+
 
 def assess(attrs,monitor,options):
     """Collapse related faults into one zone incident; protection beats routine faults."""

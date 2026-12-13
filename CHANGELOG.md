@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.16 — Startup checks and household status
+
+- Check the current legacy controller state before reporting a startup conflict. Allow up to 20 minutes for routine initial Auto checks. A confirmed competing controller still raises a warning.
+- Consolidate startup progress and protection availability on Overview. Keep monitoring faults visible and make schedule points and routine Health details expandable.
+- Preserve equipment control, restart authorization, temperature protection and existing equipment outage timers.
+
 ## 1.2.15 — Confirm equipment alerts
 
 - Filter short communication interruptions and transient recovery estimates before opening a climate incident near a protection limit.

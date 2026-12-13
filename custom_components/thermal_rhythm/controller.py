@@ -20,6 +20,7 @@ from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
 from .master import enabled as master_enabled
 from .incident_adapter import IncidentAdapter
+from .incidents import startup_reporting
 from .manual_adapter import ManualControl
 from .fan_adapter import Circulation
 from .trv_adapter import TRVAdapter
@@ -50,6 +51,7 @@ class ZoneController:
         self.unsub = []
         self.closed = False
         self.loaded_at = monotonic()
+        self.initial_recovery = False
         self.task = None
         self.dirty = False
         self.lock = asyncio.Lock()
@@ -859,9 +861,24 @@ class ZoneController:
             self.attrs["backup_requested_target"]=self.emergency.heat_target
         season=self.coordinator._season()[0] if self.coordinator else "unknown"
         backup_selected=bool(self.coordinator and self.coordinator.failover.selected)
-        severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,self.active_guard.status,
+        # Only the first automatic recovery gets a startup allowance. Never
+        # modify the guard, ownership, rearm checks, or subsequent fault timers.
+        check_time=monotonic()
+        if self.active_guard.armed or not self.restart.recovery_in_progress():
+            self.initial_recovery=False
+        legacy_id=self.options.get("compatibility_automation_entity")
+        legacy_state=self.hass.states.get(legacy_id) if legacy_id else None
+        legacy=getattr(legacy_state,"state","unavailable") if legacy_id else "off"
+        guard,startup=startup_reporting(check_time-self.loaded_at if self.initial_recovery else None,
+            legacy,self.restart.status,self.active_guard.status,bool(self.attrs["presence_waits"]))
+        severity,reason=self.health.severity(self.monitor,phase,self.active_guard.armed,guard,
             season=season,backup_selected=backup_selected)
-        recovery_waiting=self.restart.recovery_waiting(monotonic())
+        recovery_waiting=self.restart.recovery_waiting(check_time)
+        if (startup and startup!="overdue" and severity in ("normal","information")
+                and not self.restart.unavailable_native_heating()
+                and not self.restart.unavailable_reported_cooling()):
+            recovery_waiting=False
+        self.attrs["startup_phase"]=startup
         if self.active_guard.status=="heat_only_cooling_conflict":
             severity,reason="critical","heat_only_cooling_conflict"
         elif self.restart.durable and self.active_guard.status=="restart_storage_unavailable":
@@ -871,7 +888,12 @@ class ZoneController:
         elif (severity not in ("critical","emergency") and self.restart.durable
                 and not self.active_guard.armed and self.restart.status=="checkpoint_changed"):
             severity,reason="warning","primary_restart_checkpoint_changed"
-        elif severity not in ("critical","emergency") and recovery_waiting:
+        elif (self.initial_recovery and legacy=="on" and severity not in ("critical","emergency")):
+            severity,reason="warning","external_controller_active"
+        elif (startup=="overdue" and severity in ("normal","information")
+                and not self.restart.unavailable_native_heating() and not self.restart.unavailable_reported_cooling()):
+            severity,reason="warning","startup_recovery_overdue"
+        elif severity not in ("critical","emergency") and recovery_waiting and reason!="external_controller_active":
             severity,reason="warning",("primary_restart_heater_unavailable" if self.restart.unavailable_native_heating()
                 else "primary_restart_waiting_for_cooling_reconciliation" if self.restart.unavailable_reported_cooling()
                 else "primary_restart_"+self.restart.status)

@@ -442,3 +442,28 @@ test("winter away with valid target ignores inactive cooling and keeps protectio
  view.hass={states:{...states,"sensor.incident":{state:"critical",attributes:{reason:"too_cold"}}}};
  assert.equal(all(view.shadowRoot).some(e=>e.tag==="details"),false);
  });
+
+test("startup prioritises one wait with retained details and urgent alerts",()=>{
+ const attrs={control_mode:"standalone",persistent_auto:true,auto_requested:true,automatic_control:false,
+  dispatch_permission:false,backup_permission_state:"disabled",startup_phase:"presence",monitor_status:"normal",
+  presence_waits:[{input:"Household presence",seconds:704},{input:"Proximity",seconds:459}],
+  recommendation_reason:"presence_unknown",independent_temperature_c:21.2,incident:"normal",current_health:"normal"};
+ const states={"sensor.status":{state:"Auto enabled — waiting for safety checks",attributes:attrs}};
+ const view=card(states,()=>assert.fail("no dispatch during render"));
+ const visible=n=>n.tag==="details"&&!n.open?"":[n.textContent,...n.children.map(visible)].join(" ");
+ const top=visible(view.shadowRoot);
+ assert.match(top,/Automatic climate control is starting/);assert.match(top,/12 min remaining/);
+ assert.match(top,/Backup heating is not armed/);assert.match(top,/21.2/);
+ assert.doesNotMatch(top,/Backup heating is disabled|recommendations unavailable|System health · Normal/);
+ assert.match(textOf(view.shadowRoot),/Proximity/);
+ view.hass={states:{...states,"sensor.status":{state:"Warning",attributes:{...attrs,incident:"critical",incident_summary:"Temperature too low"}}}};
+ assert.match(visible(view.shadowRoot),/Temperature too low/);
+ assert.doesNotMatch(visible(view.shadowRoot),/Automatic climate control is starting/);
+});
+test("monitor fault never gets an all-clear heading",()=>{
+ const view=new (components.get("thermal-rhythm-health-card"))();
+ view.setConfig({status:"sensor.status",incident:"sensor.incident",equipment:"sensor.equipment"});
+ view.hass={states:{"sensor.status":{state:"Waiting",attributes:{monitor_status:"sensor_unavailable"}},"sensor.incident":{state:"normal",attributes:{}},"sensor.equipment":{state:"normal",attributes:{}}}};
+ assert.doesNotMatch(textOf(view.shadowRoot),/No active climate alert/);
+ assert.match(textOf(view.shadowRoot),/Room temperature monitoring: Unavailable/);
+});

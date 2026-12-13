@@ -26,3 +26,9 @@ The existing household card uses the validated independent room reading from its
 ### Equipment notification confirmation (1.2.15)
 
 With normal monitoring, stable power evidence and no active transfer, primary communication loss requires 3 minutes of confirmation, simultaneous primary and backup loss 60 seconds, and an unavailable idle backup with a healthy matching primary 15 minutes (warning). Insufficient recovery alone must persist for 30 minutes after the existing trend assessment. Confirmation restarts when the candidate changes or clears. Raw equipment diagnostics remain immediate. These timers do not delay equipment control, emergency shutdown alerts, lockouts, power faults or measured breach handling. Existing breach confirmation, reminders and recovery preferences still apply.
+
+### Initial Auto recovery (1.2.16)
+
+On first setup after a restart, a saved Auto request may be waiting for fresh evidence or initial arming. While the previous controller is unavailable, equipment commands remain blocked. An OFF report clears the historical conflict for reporting only. An ON report remains actionable. Ordinary waits have a 20-minute limit from zone load, independent of changes between presence and controller checks. A continuing wait then enters the existing incident lifecycle and notification preferences. Existing temperature monitoring, equipment outage, lockout, physical conflict and unresolved-command rules still apply. The allowance does not renew on integration reload or a later outage.
+
+Overview shows the longest remaining presence check, not an estimated time to resume heating. Expand mode and equipment details for the individual checks. Permission alone does not mean backup heat is armed. Health keeps active issues visible. Saved schedule points remain accessible in the compact schedule disclosure. These changes do not replace user-edited dashboard cards.
