@@ -35,6 +35,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         controller.incidents.submit = MagicMock()
         return controller, states, hass.services.async_call
 
+    def test_ac_opt_in_preserves_existing_authorization_only_when_disabled(self):
+        from custom_components.thermal_rhythm.restart import configuration_fingerprint
+        options={"allow_heat_only_recovery":True}
+        previous=configuration_fingerprint(options)
+        self.assertEqual(previous,configuration_fingerprint({**options,"allow_heat_resume_after_ac_off":False}))
+        self.assertNotEqual(previous,configuration_fingerprint({**options,"allow_heat_resume_after_ac_off":True}))
+
     async def test_saved_ac_conflict_outlasts_unavailable_legacy_controller(self):
         c,states,call,unit=self.coordinated_scope(compatibility_automation_entity="automation.legacy")
         c.entry.runtime_data=c

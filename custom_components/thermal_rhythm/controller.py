@@ -126,13 +126,14 @@ class ZoneController:
         if self.closed or self.restart.stopping:
             return
         # Do not lose brief unavailable transitions when evaluations coalesce.
-        if self.restart.ac_wait is not None and _:
+        if _ and self.coordinator and self.options.get("allow_heat_resume_after_ac_off"):
             data=getattr(_[0],"data",{})
             if data.get("entity_id") in self.coordinator.cooling_roles:
                 state=data.get("new_state")
-                if state is None or state.state in ("unknown","unavailable") or state.attributes.get("restored"):
-                    self.restart.ac_wait["lost"]=True
-                elif state.state!="off" or self.coordinator.cooling_conflict():
+                if (state is None or state.state in ("unknown","unavailable") or state.attributes.get("restored")
+                        or state.attributes.get("assumed_state") is not True):
+                    self.restart.ac_feedback_losses+=1
+                elif self.restart.ac_wait is not None and (state.state!="off" or self.coordinator.cooling_conflict()):
                     self.restart.ac_wait["off_since"]=None
         self.dirty = True
         if self.task is None or self.task.done():

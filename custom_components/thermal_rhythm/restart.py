@@ -57,6 +57,7 @@ class RestartRestore:
         self.refresh_at=None
         self.refresh_task=None
         self.ac_wait=None
+        self.ac_feedback_losses=0
         self.legacy_checkpoint=False
 
     @property
@@ -343,6 +344,7 @@ class RestartRestore:
         z=self.z
         generation=self.generation
         started=dt_util.utcnow().timestamp()
+        losses=self.ac_feedback_losses
         try:
             record=await self.store.async_load()
         except Exception:
@@ -351,13 +353,13 @@ class RestartRestore:
             return
         if not await self.block_auto("heat_only_cooling_conflict"):
             return
-        if (generation+1!=self.generation or not self.auto_requested or not z.dispatch_permitted
+        if (generation+1!=self.generation or losses!=self.ac_feedback_losses or not self.auto_requested or not z.dispatch_permitted
                 or not self._valid_record(record) or record.get("command_pending") is not False
                 or record.get("heat_only") is not True or record.get("cooling_reported_quiet") is not True
                 or record.get("recovery_pending") or record.get("auto_requested") is not True):
             return
         self.pending={**record,"evidence_not_before":started}
-        self.ac_wait={"started":started,"off_since":None,"changed":None,"lost":False}
+        self.ac_wait={"started":started,"off_since":None,"changed":None,"losses":losses}
         self.status="waiting_for_ac_off"
 
     def ac_off_ready(self):
@@ -365,7 +367,7 @@ class RestartRestore:
         scope=z.coordinator
         wait=self.ac_wait
         state=z.hass.states.get(next(iter(scope.cooling_roles)))
-        if (wait["lost"] or state is None or state.state in ("unknown","unavailable")
+        if (wait["losses"]!=self.ac_feedback_losses or state is None or state.state in ("unknown","unavailable")
                 or state.attributes.get("assumed_state") is not True or state.attributes.get("restored")
                 or not z.dispatch_permitted or not z.emergency.resume_authorized
                 or not z.emergency.storage_ok or scope.ownership_conflict()):
