@@ -32,6 +32,8 @@ def configuration_fingerprint(options):
     effective=dict(options)
     if effective.get("allow_reported_cooling_recovery") is False:
         effective.pop("allow_reported_cooling_recovery")
+    if effective.get("allow_heat_resume_after_ac_off") is False:
+        effective.pop("allow_heat_resume_after_ac_off")
     payload=json.dumps(effective,sort_keys=True,separators=(",",":"),allow_nan=False)
     return hashlib.sha256(payload.encode()).hexdigest()
 
@@ -54,6 +56,7 @@ class RestartRestore:
         self.waiting_since=None
         self.refresh_at=None
         self.refresh_task=None
+        self.ac_wait=None
         self.legacy_checkpoint=False
 
     @property
@@ -312,6 +315,79 @@ class RestartRestore:
             scope.heat_only=False
             scope.heat_only_since=None
 
+    def can_wait_for_ac(self):
+        """Only an already settled heat-only session can enter this path."""
+        z=self.z
+        scope=z.coordinator
+        m=scope.machine
+        reserve=z.emergency
+        fixed=reserve.fixed_failover
+        if not (z.options.get("allow_heat_resume_after_ac_off") is True
+                and self.heat_only_allowed and self.auto_requested and self.store
+                and z.options.get("fixed_backup_reported_activity") and z.options.get("pet_guard_cross_season")
+                and not z.options.get("cool_activity_entity") and len(scope.cooling_roles)==1
+                and not any(z.options.get(k) for k in ("profile_script","profile_fan","profile_swing","profile_preset"))
+                and scope.heat_only and m.armed and z.dispatch_permitted and z.health.power_ready
+                and self.status in ("checkpoint_saved","restored_heat_only") and not self.journal_pending
+                and not (m.pending or m.stopping_role or scope.profile_pending or scope.failover.selected
+                         or scope.failover.waiting_fault or scope.ownership_conflict())
+                and reserve.armed and reserve.resume_authorized and reserve.storage_ok
+                and not (fixed.owned or fixed.start_pending or fixed.stop_pending or reserve.attempt.attempt_recorded)):
+            return False
+        state=z.hass.states.get(next(iter(scope.cooling_roles)))
+        return bool(state and state.state in ("heat","cool","dry","fan_only","auto","heat_cool")
+                    and state.attributes.get("assumed_state") is True and not state.attributes.get("restored"))
+
+    async def wait_for_ac(self):
+        """Keep the original checkpoint in memory only. Reboot requires review."""
+        z=self.z
+        generation=self.generation
+        started=dt_util.utcnow().timestamp()
+        try:
+            record=await self.store.async_load()
+        except Exception:
+            record=None
+        if generation!=self.generation or not self.auto_requested:
+            return
+        if not await self.block_auto("heat_only_cooling_conflict"):
+            return
+        if (generation+1!=self.generation or not self.auto_requested or not z.dispatch_permitted
+                or not self._valid_record(record) or record.get("command_pending") is not False
+                or record.get("heat_only") is not True or record.get("cooling_reported_quiet") is not True
+                or record.get("recovery_pending") or record.get("auto_requested") is not True):
+            return
+        self.pending={**record,"evidence_not_before":started}
+        self.ac_wait={"started":started,"off_since":None,"changed":None,"lost":False}
+        self.status="waiting_for_ac_off"
+
+    def ac_off_ready(self):
+        z=self.z
+        scope=z.coordinator
+        wait=self.ac_wait
+        state=z.hass.states.get(next(iter(scope.cooling_roles)))
+        if (wait["lost"] or state is None or state.state in ("unknown","unavailable")
+                or state.attributes.get("assumed_state") is not True or state.attributes.get("restored")
+                or not z.dispatch_permitted or not z.emergency.resume_authorized
+                or not z.emergency.storage_ok or scope.ownership_conflict()):
+            self.cancel()
+            self.status="heat_only_cooling_conflict"
+            return False
+        now=dt_util.utcnow().timestamp()
+        changed=state.last_changed.timestamp()
+        report=state.last_reported.timestamp()
+        if (state.state!="off" or scope.cooling_conflict() or changed<=wait["started"]
+                or not changed<=report<=now or now-report>z.options["activity_max_age_minutes"]*60):
+            wait["off_since"]=None
+            self.status="waiting_for_ac_off"
+            return False
+        if wait["off_since"] is None or wait["changed"]!=changed:
+            wait.update(off_since=monotonic(),changed=changed)
+        self.status="waiting_for_ac_settlement"
+        delay=60*max(5,z.options["changeover_minutes"],z.options["compressor_off_minutes"])
+        return (monotonic()-wait["off_since"]>=delay and scope.fixed_reserve_off_fresh()
+                and z.health.power_ready and z.emergency.eligible() and not z.emergency.attempt.attempt_recorded
+                and self._snapshot(after=wait["started"],heat_only=True)==self.pending["equipment"])
+
     async def defer_after_fault(self):
         """Retain a settled authorization through a recoverable live fault."""
         if not (self.enabled and self.durable and self.supported and self.store):
@@ -382,6 +458,7 @@ class RestartRestore:
             _LOGGER.exception("Thermal Rhythm restart checkpoint unavailable")
 
     def cancel(self):
+        self.ac_wait=None
         self._clear_mismatch()
         self.generation+=1
         if self.pending is not None:
@@ -624,6 +701,8 @@ class RestartRestore:
                 or not self.durable and not 0<=dt_util.utcnow().timestamp()-record["at"]<=MAX_AGE_SECONDS):
             await self._reject("checkpoint_rejected")
             return
+        if self.ac_wait is not None and not self.ac_off_ready():
+            return
         if not z.dispatch_permitted:
             return
         if monotonic()-z.loaded_at<z.options["startup_delay_seconds"]:
@@ -722,6 +801,7 @@ class RestartRestore:
             scope.heat_only=heat_only
             scope.heat_only_since=dt_util.utcnow().timestamp() if heat_only else None
         if z.arm(restoring=True):
+            self.ac_wait=None
             self.pending=None
             if self.durable:
                 # Persist the new baseline before allowing the normal planner

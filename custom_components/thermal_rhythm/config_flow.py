@@ -152,6 +152,7 @@ def _options_schema(values,hass=None):
     fields[vol.Required("allow_heat_only_recovery",default=values["allow_heat_only_recovery"])]=selector.BooleanSelector()
     fields[vol.Required("allow_reported_emergency_recovery",default=values["allow_reported_emergency_recovery"])]=selector.BooleanSelector()
     fields[vol.Required("allow_reported_cooling_recovery",default=values["allow_reported_cooling_recovery"])]=selector.BooleanSelector()
+    fields[vol.Required("allow_heat_resume_after_ac_off",default=values["allow_heat_resume_after_ac_off"])]=selector.BooleanSelector()
     key="calibration_enable_entity"
     fields[vol.Optional(key,default=values[key]) if values.get(key) else vol.Optional(key)]=_entities(["binary_sensor","input_boolean","switch"])
     for key in ("additional_heating_entities","additional_cooling_entities"):
@@ -197,6 +198,7 @@ SETTINGS_GROUPS = {
         "allow_heat_only_recovery",
         "allow_reported_emergency_recovery",
         "allow_reported_cooling_recovery",
+        "allow_heat_resume_after_ac_off",
         "additional_cooling_entities",
         "room_temperature_entity",
         "room_temperature_fallback_entity",
@@ -559,6 +561,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     updated["allow_heat_only_recovery"]=False
                     updated["allow_reported_emergency_recovery"]=False
                     updated["allow_reported_cooling_recovery"]=False
+                    updated["allow_heat_resume_after_ac_off"]=False
                     # These acknowledgements were made for the old equipment.
                     for key in ("dependency_review_confirmed","migration_review_confirmed",
                                 "manual_override_verified","shared_heat_verified","calibration_verified",
@@ -795,7 +798,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     user_input.get(k)!=values.get(k) for k in ("equipment_mode","additional_heating_entities",
                     "additional_cooling_entities","backup_heat_entity","backup_cool_entity","cooling_peer_entity")):
                 errors["base"]="heat_only_recovery_reconfirm"
-            if any(values.get(key) and user_input.get(key) for key in ("allow_reported_emergency_recovery","allow_reported_cooling_recovery")) and any(
+            if any(values.get(key) and user_input.get(key) for key in ("allow_reported_emergency_recovery","allow_reported_cooling_recovery","allow_heat_resume_after_ac_off")) and any(
                     user_input.get(k)!=values.get(k) for k in ("equipment_mode","additional_heating_entities",
                     "additional_cooling_entities","backup_heat_entity","backup_cool_entity","cooling_peer_entity",
                     "heat_activity_entity","cool_activity_entity","backup_heat_activity_entity","fixed_backup_reported_activity")):
@@ -880,7 +883,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                         or mode!="combined" or not user_input["resume_after_restart"]
                         or user_input["heat_standby_policy"]!="protected"):
                     errors["allow_heat_only_recovery"]="heat_only_recovery_configuration"
-                for recovery_key in ("allow_reported_emergency_recovery","allow_reported_cooling_recovery"):
+                for recovery_key in ("allow_reported_emergency_recovery","allow_reported_cooling_recovery","allow_heat_resume_after_ac_off"):
                     if user_input["control_mode"]!="observe" and user_input.get(recovery_key) and (
                         not user_input.get("allow_heat_only_recovery") or not fixed_parallel
                         or not user_input["fixed_backup_reported_activity"] or not user_input["pet_guard_cross_season"]

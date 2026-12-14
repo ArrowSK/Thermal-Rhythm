@@ -191,7 +191,7 @@ def describe_incident(reason):
         "primary_restart_waiting_for_command_reconciliation":"Primary recovery is waiting for a fresh settled report of an interrupted native heating command",
         "primary_heat_only_recovery":"Heating-only recovery is active; cooling is blocked until reliable evidence or explicitly authorized protective rearming restores the scope",
         "reported_cooling_recovery":"Emergency recovery restored combined control using explicitly accepted reported AC state; physical cooling inactivity and delivery are not verified",
-        "heat_only_cooling_conflict":"Heating-only recovery stopped automatic commands because cooling activity conflicts with the recovered scope; check both appliances",
+        "heat_only_cooling_conflict":"AC activity interrupted heating-only control. Check actual AC operation before resuming automatic control",
         "reserve_not_ready":"Primary control is available but the stationary reserve is not ready",
         "reserve_state_unknown":"Cooling is blocked because the stationary reserve state is unknown",
         "equipment_lockout":"Equipment reports a lockout; check its native fault information",

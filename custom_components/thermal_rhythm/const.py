@@ -52,6 +52,7 @@ DEFAULTS = {
     "allow_heat_only_recovery": False,
     "allow_reported_emergency_recovery": False,
     "allow_reported_cooling_recovery": False,
+    "allow_heat_resume_after_ac_off": False,
     "additional_cooling_entities": [],
     "cool_comfort_c": 25.0,
     "cool_sleep_c": 23.0,

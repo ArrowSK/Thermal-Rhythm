@@ -845,7 +845,11 @@ class CoordinatedScope:
         suspended=False
         primary_roles={"heat"} if self.heat_only else set().union(*self.primary_roles.values())
         if self.heat_only and self.machine.armed and self.cooling_conflict():
+            recover=self.zone.restart.can_wait_for_ac()
             self.machine.stop("heat_only_cooling_conflict")
+            if recover:
+                self.zone.emergency.stop("primary_control_disarmed")
+                await self.zone.restart.wait_for_ac()
             fail.phase="manual_intervention"
             suspended=True
         elif self.o["control_mode"]=="emergency_only":

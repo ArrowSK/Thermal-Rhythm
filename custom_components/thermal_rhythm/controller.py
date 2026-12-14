@@ -125,6 +125,15 @@ class ZoneController:
     def request(self, *_):
         if self.closed or self.restart.stopping:
             return
+        # Do not lose brief unavailable transitions when evaluations coalesce.
+        if self.restart.ac_wait is not None and _:
+            data=getattr(_[0],"data",{})
+            if data.get("entity_id") in self.coordinator.cooling_roles:
+                state=data.get("new_state")
+                if state is None or state.state in ("unknown","unavailable") or state.attributes.get("restored"):
+                    self.restart.ac_wait["lost"]=True
+                elif state.state!="off" or self.coordinator.cooling_conflict():
+                    self.restart.ac_wait["off_since"]=None
         self.dirty = True
         if self.task is None or self.task.done():
             self.task = self.hass.async_create_task(self._run())
@@ -686,7 +695,8 @@ class ZoneController:
                 self.emergency.resume_requested=True
             else:
                 await self._revoke_emergency_resume()
-        if (self.emergency.resume_requested and self.dispatch_permitted
+        if (self.emergency.resume_requested and self.restart.ac_wait is None
+                and self.restart.status!="heat_only_cooling_conflict" and self.dispatch_permitted
                 and monotonic()-self.loaded_at>=self.options["startup_delay_seconds"]):
             if self.emergency.arm():
                 self.emergency.restored_session=True
@@ -849,7 +859,7 @@ class ZoneController:
                     self.emergency.stop("primary_control_disarmed")
             await self.emergency.evaluate(self.monitor)
             self.attrs["emergency_backup_status"]=self.emergency.status
-        if emergency_was_armed and not self.emergency.armed:
+        if emergency_was_armed and not self.emergency.armed and self.restart.ac_wait is None:
             if (self.restart.auto_requested and self.emergency.resume_requested
                     and self.master_enabled and self.configuration_current and self.external_controller_clear()
                     and (not self.custom_condition_clear or not self.explicit_hold_clear)):
@@ -879,7 +889,9 @@ class ZoneController:
                 and not self.restart.unavailable_reported_cooling()):
             recovery_waiting=False
         self.attrs["startup_phase"]=startup
-        if self.active_guard.status=="heat_only_cooling_conflict":
+        saved_conflict=(self.restart.status=="heat_only_cooling_conflict" and not self.active_guard.armed
+            and self.restart.auto_requested and legacy=="off")
+        if self.active_guard.status=="heat_only_cooling_conflict" or (saved_conflict and severity not in ("critical","emergency")):
             severity,reason="critical","heat_only_cooling_conflict"
         elif self.restart.durable and self.active_guard.status=="restart_storage_unavailable":
             severity,reason="critical","primary_restart_storage_unavailable"

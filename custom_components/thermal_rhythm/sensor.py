@@ -160,6 +160,9 @@ _CONTROL_EXPLANATIONS={
     "stopping_cool":"Cooling shutdown requested; awaiting equipment acknowledgement.",
 }
 _RESTART_EXPLANATIONS={
+    "waiting_for_ac_off":"AC activity interrupted heating. Waiting for a fresh OFF report. Check the actual appliance.",
+    "waiting_for_ac_settlement":"AC reports OFF. Waiting for stable inactivity and fresh heating and backup evidence. IR cannot confirm physical shutdown.",
+    "heat_only_cooling_conflict":"An AC mode interrupted heating-only control. Confirm the AC is physically off, then switch zone Auto off and on. Restarting Home Assistant does not clear this block.",
     "waiting_for_initial_arm":"Auto is enabled. Waiting for equipment, sensors and safety checks before starting.",
     "auto_review_required":"Auto is enabled but manual safety review is required. Turn Auto off and on after resolving the issue.",
     "evaluation_failed":"Automatic control stopped after an evaluation error. Review Health before turning Auto off and on.",

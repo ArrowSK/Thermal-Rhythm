@@ -35,6 +35,18 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         controller.incidents.submit = MagicMock()
         return controller, states, hass.services.async_call
 
+    async def test_saved_ac_conflict_outlasts_unavailable_legacy_controller(self):
+        c,states,call,unit=self.coordinated_scope(compatibility_automation_entity="automation.legacy")
+        c.entry.runtime_data=c
+        c.restart.status="heat_only_cooling_conflict"
+        c.restart.auto_requested=True
+        await c._evaluate()
+        states["automation.legacy"]=SimpleNamespace(state="off",attributes={})
+        await c._evaluate()
+        self.assertEqual(c.attrs["resilience_reason"],"heat_only_cooling_conflict")
+        self.assertFalse(c.active_guard.armed)
+        call.assert_not_awaited()
+
     async def test_observe_never_writes(self):
         c, states, call = self.make()
         self.assertFalse(c.arm())

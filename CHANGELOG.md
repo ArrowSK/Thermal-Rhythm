@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.18 — Heating after manual AC use
+
+- Show the saved AC conflict after temporary startup checks clear. Explain how to review it manually.
+- Add an optional, default-off way to resume an interrupted heating-only session after a fresh IR AC OFF report and a stable wait. A restart during the wait or lost AC feedback requires manual review.
+- Keep existing cooling permissions and unrelated heating controls unchanged. An IR report cannot confirm physical shutdown.
+
 ## 1.2.17 — Climate history and dashboard accessibility
 
 - Compare recorded room temperature and recommendations over 6 hours, 24 hours, 7 days or 30 days. Inspect values by touch or keyboard and optionally show reported activity and event markers.

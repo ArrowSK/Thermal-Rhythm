@@ -288,7 +288,7 @@ async def test_combined_primary_restart_with_assumed_cooler_and_missing_reserve(
     assert e.runtime_data.attrs["resilience_reason"]=="reserve_not_ready"
     await hass.config_entries.async_unload(e.entry_id)
 
-@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","startup_target_transient","startup_target_persistent","startup_mode_drift","startup_controller","startup_controller_off","startup_controller_timeout","startup_heater_unavailable","legacy_blocked_mismatch","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
+@pytest.mark.parametrize("outcome",["quiet","unavailable","active","disarm","interrupted","overheat","active_after_restore","ac_pause","ac_feedback_lost","ac_reboot","ac_auto_off","ac_reactivated","second_restart","live_cooler_loss","reserve_with_unknown_cooler","native_command_applied","native_command_unchanged","native_command_diverged","startup_target_transient","startup_target_persistent","startup_mode_drift","startup_controller","startup_controller_off","startup_controller_timeout","startup_heater_unavailable","legacy_blocked_mismatch","interrupted_readonly_recovery","full_scope_recovery","room_sensor_recovery","reserve_reconnect","live_native_interruption","reported_emergency_recovery","reported_emergency_blocked"])
 async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:HomeAssistant,outcome):
     assert await async_setup_component(hass,"automation",{})
     assert await async_setup_component(hass,"script",{})
@@ -305,6 +305,7 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
         "additional_cooling_entities":["climate.ac"],"backup_heat_entity":"climate.backup",
         "backup_heat_approved":True,"parallel_load_verified":True,"emergency_fixed_heater":True,
         "fixed_backup_reported_activity":True,"resume_after_restart":True,"allow_heat_only_recovery":True,
+        "allow_heat_resume_after_ac_off":outcome.startswith("ac_"),
         "allow_reported_emergency_recovery":outcome.startswith("reported_emergency"),
         "failover_policy":"automatic","pet_guard":True,"pet_guard_cross_season":True,
         "room_temperature_entity":"sensor.room","space_heating_off_safe":True,
@@ -560,11 +561,45 @@ async def test_opt_in_heat_only_recovery_without_physical_cooling_evidence(hass:
             await hass.async_block_till_done()
             assert z.attrs["requested_hvac_mode"]!="cool"
             assert z.attrs["resilience_severity"] in ("critical","emergency")
-        if outcome=="active_after_restore":
-            hass.states.async_set("climate.ac","cool",cooler)
+        if outcome=="active_after_restore" or outcome.startswith("ac_"):
+            hass.states.async_set("climate.ac","heat" if outcome.startswith("ac_") else "cool",cooler)
             await hass.async_block_till_done()
             assert not z.active_guard.armed
             assert z.attrs["resilience_reason"]=="heat_only_cooling_conflict"
+            assert (await z.restart.store.async_load())["auto_blocked"]
+            assert not z.emergency.armed
+            if outcome=="ac_feedback_lost":
+                hass.states.async_set("climate.ac","unavailable",{})
+            hass.states.async_set("climate.ac","off",cooler)
+            await hass.async_block_till_done()
+            assert not z.active_guard.armed and not z.emergency.armed
+            if outcome in ("active_after_restore","ac_feedback_lost"):
+                assert z.restart.ac_wait is None
+            else:
+                assert z.restart.status=="waiting_for_ac_settlement", (z.restart.status,z.active_guard.status)
+                assert z.restart.ac_wait["off_since"] is not None
+                z.restart.ac_wait["off_since"]-=60*max(5,z.options["changeover_minutes"],z.options["compressor_off_minutes"])+1
+                if outcome=="ac_reboot":
+                    z.restart.stopping=True
+                    hass.data["thermal_rhythm_master"].started_entries.clear()
+                    assert await hass.config_entries.async_reload(e.entry_id)
+                    await hass.async_block_till_done()
+                    z=e.runtime_data
+                    assert z.restart.status=="heat_only_cooling_conflict"
+                elif outcome=="ac_auto_off":
+                    await hass.services.async_call("switch","turn_off",{"entity_id":switch},blocking=True)
+                elif outcome=="ac_reactivated":
+                    hass.states.async_set("climate.ac","cool",cooler)
+                    hass.states.async_set("climate.ac","off",cooler)
+                hass.states.async_set("climate.test","heat",attrs)
+                hass.states.async_set("climate.backup","off",{**attrs,"min_temp":10,"max_temp":45,"target_temp_step":1})
+                z.request()
+                await hass.async_block_till_done()
+                assert z.active_guard.armed is (outcome=="ac_pause"),(z.restart.status,z.last_arm_failure)
+                assert z.emergency.armed is (outcome=="ac_pause")
+                if outcome=="ac_pause":
+                    assert z.coordinator.heat_only and z.restart.ac_wait is None
+                    assert (await z.restart.store.async_load())["authorized"]
         if outcome=="second_restart":
             record=await z.restart.store.async_load()
             assert record["heat_only"] and not record["command_pending"]
