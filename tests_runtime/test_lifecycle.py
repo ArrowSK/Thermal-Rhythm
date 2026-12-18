@@ -967,7 +967,7 @@ async def test_real_native_dashboard_api(hass:HomeAssistant,hass_ws_client):
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
     result=await client.receive_json()
     assert not result["success"] and result["error"]["code"]=="dashboard_not_ready"
-    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v1217.js"})
+    await client.send_json_auto_id({"type":"lovelace/resources/create","res_type":"module","url":"/thermal_rhythm/frontend-v130.js"})
     result=await client.receive_json()
     assert result["success"],result
     await client.send_json_auto_id({"type":"thermal_rhythm/finish_dashboard"})
@@ -1682,7 +1682,7 @@ async def test_dashboard_startup_upgrades_owned_views_and_preserves_edits(hass: 
 
     await async_refresh_dashboard(hass)
     resources = hass.data[LOVELACE_DATA].resources
-    assert any(resource["url"] == "/thermal_rhythm/frontend-v1217.js"
+    assert any(resource["url"] == "/thermal_rhythm/frontend-v130.js"
                for resource in resources.async_items())
     updated = await dashboard.async_load(False)
     generated = dashboard_spec(hass)
@@ -2029,3 +2029,40 @@ async def test_reported_cooling_policy_resumes_normal_seasonal_control(hass:Home
     if outcome=="winter":
         assert not any(c.get("hvac_mode")=="cool" for c in calls)
     await hass.config_entries.async_unload(e.entry_id)
+
+async def test_boiler_quick_setup_requires_independent_sensor(hass:HomeAssistant):
+    source(hass)
+    e=entry(hass)
+    await setup_zone(hass,e)
+    flow=await hass.config_entries.options.async_init(e.entry_id)
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{"next_step_id":"quick_setup"})
+    values={"equipment_mode":"heating","modulating_boiler":True,"reference_temperature_c":22,
+            "cool_comfort_c":25,"pet_guard":False,"protected_min_c":19.5,"protected_max_c":27}
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],dict(values))
+    assert flow["errors"]["modulating_boiler"]=="boiler_room_required"
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    flow=await hass.config_entries.options.async_configure(flow["flow_id"],{**values,"room_temperature_entity":"sensor.room"})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    assert e.options["modulating_boiler"] is True and not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)
+
+async def test_boiler_first_setup_validates_and_preserves_equipment(hass:HomeAssistant):
+    source(hass)
+    source(hass,"climate.ac")
+    hass.states.async_set("sensor.room","22",{"device_class":"temperature","unit_of_measurement":"°C"})
+    flow=await hass.config_entries.flow.async_init(DOMAIN,context={"source":"user"},
+        data={"climate_entity":"climate.test","reference_temperature_c":22})
+    assert flow["step_id"]=="equipment"
+    equipment={"equipment_mode":"combined","additional_cooling_entities":["climate.ac"],"modulating_boiler":True}
+    flow=await hass.config_entries.flow.async_configure(flow["flow_id"],dict(equipment))
+    assert flow["errors"]=={"modulating_boiler":"boiler_room_required"}
+    flow=await hass.config_entries.flow.async_configure(flow["flow_id"],{**equipment,"room_temperature_entity":"sensor.room"})
+    assert flow["step_id"]=="household"
+    flow=await hass.config_entries.flow.async_configure(flow["flow_id"],{"pet_guard":False,"protected_min_c":19.5,"protected_max_c":27})
+    assert flow["type"]=="create_entry",flow
+    await hass.async_block_till_done()
+    e=flow["result"]
+    assert e.options["modulating_boiler"] and e.options["additional_cooling_entities"]==["climate.ac"]
+    assert not e.runtime_data.active_guard.armed
+    assert await hass.config_entries.async_unload(e.entry_id)

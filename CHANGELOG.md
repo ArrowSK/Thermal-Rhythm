@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — Gentle heating for modulating boilers
+
+- Choose gentle heating in first-time setup or **Start here — essentials**. The option is off by default. [Check your thermostat connection](docs/BOILER.md).
+- Use a separate room sensor to make small, infrequent thermostat adjustments. Keep an active heating thermostat near its comfort target in combined zones.
+- See why a thermostat request differs from the schedule and review reported heating periods in Configuration. No direct burner commands or new equipment permissions.
+
 ## 1.2.19 — HACS installation and documentation
 
 - Install Thermal Rhythm directly from the default HACS catalog. No custom repository is required.

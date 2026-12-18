@@ -41,6 +41,7 @@ DEFAULTS = {
     "additional_heating_entities": [],
     "shared_heat_room_entities": [],
     "shared_heat_verified": False,
+    "modulating_boiler": False,
     "heating_demand_control": False,
     "heat_standby_policy": "off",
     "cool_standby_policy": "off",

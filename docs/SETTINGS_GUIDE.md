@@ -34,6 +34,7 @@ Select the operating mode and equipment. Observe never writes. Verification chec
 
 | Setting | Initial value |
 |---|---|
+| Use gentle heating for a modulating boiler | Off. [Check your thermostat connection](BOILER.md) first. |
 | Use verified heating demand to switch heat on and off | Off |
 | Heating standby behaviour | Switch off when satisfied |
 | Cooling standby behaviour | Switch off when satisfied |

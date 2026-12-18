@@ -19,6 +19,10 @@ An administrator can optionally select a **Backup room temperature sensor** in t
 
 The Overview displays the operating mode separately from its permission and equipment status. **Monitoring only** sends no equipment commands. **Emergency backup only** monitors for backup conditions and does not run the normal heating schedule. **Direct control** shows whether automatic equipment control is actually active. **Existing controller** assigns equipment to the configured external controller; check that controller is available. The global permission switch does not itself arm a zone or prove an appliance is running. In emergency-only mode, the backup permission card explicitly says whether automatic backup requests are disabled, blocked, authorised or unknown. A named external controller being enabled does not prove that it is currently heating. The schedule editor labels an inactive schedule; saving that schedule does not transfer control from the existing controller.
 
+## Why does the boiler thermostat show 22.5 °C when I chose 22 °C?
+
+With [gentle heating](BOILER.md), the room sensor can guide a small thermostat adjustment. Overview still shows the temperature you chose. Adjust that target as usual if you want a warmer or cooler room.
+
 ## Updates and saved settings
 
 The saved schedule, curve points, selected sensors and other zone settings belong to the Home Assistant configuration entry. Installing another integration version does not intentionally reset them. After an update or restart, check the zone, its schedule and equipment. An explicitly authorized fixed-backup session may restore after a full Home Assistant restart when its safety checks pass; an integration reload disarms it. Other automatic control requires explicit rearming unless the optional clean-restart checkpoint is enabled for a supported standalone zone and all revalidation checks pass. Back up Home Assistant before updating. A future release that changes the configuration format must preserve existing settings through a tested migration; keeping a backup remains important because no update or rollback can be guaranteed under every failure condition.

@@ -9,6 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULT_REFERENCE_C, DOMAIN, DEFAULTS
+from .boiler import setup_error as boiler_error
 from .rhythm import smooth_target
 from .coordination import scope_devices, standby_configuration_valid
 from .coordinated import conflicts
@@ -16,6 +17,11 @@ from .resilience import backup_devices, backup_scope_issue
 from .migration import preview_import
 from .advanced import parse_adjustments
 import json
+
+def _equipment_selector():
+    return selector.SelectSelector(selector.SelectSelectorConfig(options=[
+        {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
+        {"value":"combined","label":"Separate heating and cooling devices"}, {"value":"reversible","label":"One device for heating and cooling"}]))
 
 def _temperature():
     return selector.NumberSelector(selector.NumberSelectorConfig(
@@ -112,9 +118,7 @@ def _options_schema(values,hass=None):
     fields[vol.Required("failover_policy",default=values["failover_policy"])] = vol.In(["notify","manual","automatic"])
     for key in ("backup_heat_approved","backup_cool_approved","transfer_interlock_verified","parallel_heat_pump","parallel_load_verified","emergency_ir_unverified","emergency_fixed_heater","fixed_backup_reported_activity","resilience_notifications"):
         fields[vol.Required(key,default=values[key])] = selector.BooleanSelector()
-    fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = selector.SelectSelector(selector.SelectSelectorConfig(options=[
-        {"value":"heating","label":"Heating only"}, {"value":"cooling","label":"Cooling only"},
-        {"value":"combined","label":"Separate heating and cooling devices"}, {"value":"reversible","label":"One device for heating and cooling"}]))
+    fields[vol.Required("equipment_mode",default=values["equipment_mode"])] = _equipment_selector()
     marker = vol.Optional("primary_step_c", default=values["primary_step_c"]) if values.get("primary_step_c") is not None else vol.Optional("primary_step_c", description={"suggested_value": 0.5})
     fields[marker] = vol.All(vol.Coerce(float), vol.Range(min=0.1, max=5))
     fields[vol.Required("season_strategy",default=values["season_strategy"])] = vol.In(["auto","heating","cooling","year_round","suspended"])
@@ -143,7 +147,7 @@ def _options_schema(values,hass=None):
                 {"value":"off","label":"Switch off when satisfied (existing behaviour)"},
                 {"value":"scheduled","label":"Maintain scheduled target — verified native thermostat"},
                 {"value":"protected","label":"Maintain Pet Guard boundary — verified native thermostat"}]))
-    for key in ("heating_demand_control","off_when_away"):
+    for key in ("modulating_boiler","heating_demand_control","off_when_away"):
         fields[vol.Required(key,default=values[key])]=selector.BooleanSelector()
     fields[vol.Required("window_open_action",default=values["window_open_action"])]=vol.In(["default","setback","off"])
     fields[vol.Required("window_setback_c",default=values["window_setback_c"])]=vol.All(vol.Coerce(float),vol.Range(min=0,max=40))
@@ -186,6 +190,7 @@ SETTINGS_GROUPS = {
     "equipment": [
         "control_mode",
         "equipment_mode",
+        "modulating_boiler",
         "primary_step_c",
         "additional_heating_entities",
         "shared_heat_room_entities",
@@ -407,7 +412,7 @@ SETTINGS_GROUPS = {
 }
 
 QUICK_SETUP_FIELDS = (
-    "equipment_mode", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity", "room_temperature_fallback_entity",
+    "equipment_mode", "modulating_boiler", "additional_heating_entities", "additional_cooling_entities", "primary_step_c", "room_temperature_entity", "room_temperature_fallback_entity",
     "outdoor_temperature_entity", "reference_temperature_c", "cool_comfort_c", "rhythm_enabled", "wake_time", "wake_entity",
     "presence_entities", "pet_guard", "protected_min_c", "protected_max_c", "frost_always_enabled", "frost_temperature_c",
 )
@@ -454,7 +459,9 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors={}
         if user_input is not None:
             mode=user_input["equipment_mode"]
-            if mode=="combined" and not user_input.get("additional_cooling_entities"):
+            if issue := boiler_error(user_input):
+                errors["modulating_boiler"]=issue
+            elif mode=="combined" and not user_input.get("additional_cooling_entities"):
                 errors["additional_cooling_entities"]="cooling_required"
             elif mode!="heating" and not user_input.get("room_temperature_entity"):
                 errors["room_temperature_entity"]="monitor_required"
@@ -468,12 +475,15 @@ class ThermalRhythmConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._initial.update(user_input)
                 self._initial["control_mode"]="observe"
                 return await self.async_step_household()
-        return self.async_show_form(step_id="equipment",data_schema=vol.Schema({
-            vol.Required("equipment_mode",default="heating"):vol.In(["heating","cooling","combined","reversible"]),
-            vol.Optional("additional_cooling_entities",default=[]):_entities("climate",True),
+        schema=vol.Schema({
+            vol.Required("equipment_mode",default=(user_input or {}).get("equipment_mode","heating")):_equipment_selector(),
+            vol.Required("modulating_boiler",default=(user_input or {}).get("modulating_boiler",False)):selector.BooleanSelector(),
+            vol.Optional("additional_cooling_entities",default=(user_input or {}).get("additional_cooling_entities",[])):_entities("climate",True),
             vol.Optional("primary_step_c",description={"suggested_value":0.5}):vol.All(vol.Coerce(float),vol.Range(min=0.1,max=5)),
             vol.Optional("room_temperature_entity"):_entities("sensor"),
-            vol.Optional("outdoor_temperature_entity"):_entities("sensor")}),errors=errors)
+            vol.Optional("outdoor_temperature_entity"):_entities("sensor")})
+        return self.async_show_form(step_id="equipment",
+            data_schema=self.add_suggested_values_to_schema(schema,user_input or {}),errors=errors)
 
     async def async_step_household(self,user_input=None):
         errors={}
@@ -556,6 +566,7 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
                     updated.pop(CONF_CLIMATE,None)
                     # Explicit None also overrides a fallback in legacy entry data.
                     updated["primary_step_c"]=None
+                    updated["modulating_boiler"]=False
                     updated["heat_standby_policy"]="off"
                     updated["cool_standby_policy"]="off"
                     updated["allow_heat_only_recovery"]=False
@@ -763,6 +774,8 @@ class ThermalRhythmOptionsFlow(config_entries.OptionsFlow):
             if user_input["frost_always_enabled"] and mode=="cooling":
                 errors["frost_always_enabled"]="frost_heating_required"
             candidate={**entry.data,**user_input}
+            if issue := boiler_error(candidate):
+                errors["modulating_boiler"]=issue
             candidate["curve_points"]=entry.options.get("curve_points",[])
             candidate["continuous_curve"]=entry.options.get("continuous_curve",False)
             if candidate["curve_points"] and user_input["rhythm_enabled"]:

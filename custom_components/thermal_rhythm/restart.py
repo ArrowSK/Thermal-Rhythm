@@ -30,6 +30,8 @@ def configuration_fingerprint(options):
     # The disabled new option must not invalidate an existing v1.2.10
     # authorization. Enabling it deliberately changes the fingerprint.
     effective=dict(options)
+    if effective.get("modulating_boiler") is False:
+        effective.pop("modulating_boiler")
     if effective.get("allow_reported_cooling_recovery") is False:
         effective.pop("allow_reported_cooling_recovery")
     if effective.get("allow_heat_resume_after_ac_off") is False:

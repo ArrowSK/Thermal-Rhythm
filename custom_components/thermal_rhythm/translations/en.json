@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Create an observation zone",
+        "title": "Set up a climate zone",
         "description": "Choose the main thermostat or climate device for this zone. To manage a separate area with its own schedule, add another zone. Setup starts in monitoring mode and does not operate your equipment.",
         "data": {
           "climate_entity": "Main thermostat, boiler or climate device",
@@ -11,16 +11,18 @@
       },
       "equipment": {
         "title": "Select your equipment",
-        "description": "Start in Observe Mode. Select independent temperature sensors for combined climate or protection features.",
+        "description": "Choose how this room is heated or cooled. Select a separate room sensor for gentle heating, combined systems or temperature protection.",
         "data": {
           "equipment_mode": "Equipment configuration",
           "additional_cooling_entities": "Additional cooling equipment (combined only)",
           "room_temperature_entity": "Independent indoor temperature sensor",
           "outdoor_temperature_entity": "Outdoor temperature sensor",
-          "primary_step_c": "Main device temperature increment (°C, if not reported)"
+          "primary_step_c": "Main device temperature increment (°C, if not reported)",
+          "modulating_boiler": "Use gentle heating for a modulating boiler"
         },
         "data_description": {
-          "primary_step_c": "If the device does not report its increment, enter the value it supports. Many boilers use 0.5 °C; some air conditioners use 1 °C. Leave blank if you do not know."
+          "primary_step_c": "If the device does not report its increment, enter the value it supports. Many boilers use 0.5 °C; some air conditioners use 1 °C. Leave blank if you do not know.",
+          "modulating_boiler": "Check your thermostat settings or manual for an active modulating connection such as OpenTherm. This keeps heat steady near your target and uses a separate room sensor for small adjustments. On/off relay or unsure? Leave off."
         }
       },
       "household": {
@@ -57,7 +59,10 @@
       "invalid_monitor": "Choose an existing temperature sensor.",
       "invalid_fallback_monitor": "Choose a separate room temperature sensor, different from the primary and outdoor sensors.",
       "invalid_outdoor": "Select a separate outdoor temperature sensor.",
-      "frost_heating_required": "Always-on frost protection requires a heating-capable zone."
+      "frost_heating_required": "Always-on frost protection requires a heating-capable zone.",
+      "boiler_room_required": "Select a separate indoor temperature sensor or turn off gentle heating.",
+      "boiler_scope": "Choose Heating only or Separate heating and cooling devices with one boiler. Turn off gentle heating for shared rooms, on/off demand, valve control, heating-only backup or external control.",
+      "boiler_offset": "Turn off responsive temperature adjustment and calibration before using gentle heating."
     },
     "abort": {
       "already_configured": "This climate entity is already configured."
@@ -311,7 +316,8 @@
           "allow_heat_only_recovery": "Allow heating-only recovery without verified cooling shutdown",
           "allow_reported_emergency_recovery": "Allow reported-state emergency cooling recovery",
           "allow_reported_cooling_recovery": "Allow ordinary reported-state cooling recovery (IR)",
-          "allow_heat_resume_after_ac_off": "Resume heating after a reported AC OFF (IR)"
+          "allow_heat_resume_after_ac_off": "Resume heating after a reported AC OFF (IR)",
+          "modulating_boiler": "Use gentle heating for a modulating boiler"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -535,7 +541,8 @@
           "allow_heat_only_recovery": "Off by default. For separate heating/cooling appliances with an approved stationary reserve and protected native heating standby. Enable only if possible physical heating/cooling overlap is acceptable and verified safe for the equipment and electrical installation. After restart the boiler may resume without proof that cooling is physically inactive; cooling, including emergency cooling, remains blocked until fresh reliable evidence and the existing safety checks restore the full scope automatically. If reliable evidence never becomes available, full control requires explicit rearming or the separately enabled reported-state emergency recovery option. Known cooling activity still blocks recovery. This is not a physical interlock.",
           "allow_reported_emergency_recovery": "Off by default. Separate consent: if Pet Guard's upper boundary is breached in heating-only recovery, allow rearming the original combined controller using a fresh assumed OFF report from one cooler, but only after fresh non-assumed OFF reports for primary and reserve heating, inactive heating evidence, and normal changeover safeguards. Verify that cooler commands are absolute (not toggles), native compressor protection works, and this separate-appliance installation tolerates possible undetected overlap. Requires reported-state control and cross-season Pet Guard; no cooling activity sensor or extra cooling profile commands. Does not prove physical cooling inactivity or delivery. Ordinary configured seasons apply after rearming; ambiguous interrupted cooling commands still require reconciliation.",
           "allow_reported_cooling_recovery": "Off by default. Explicit consent for one separate assumed-state cooler using verified absolute OFF and cooling commands, not toggles. Verify native compressor protection and that possible undetected overlap is acceptable for the installation. Normal seasonal cooling and cross-season Pet Guard may resume from current software state, including after a restart. No physical delivery or shutdown is verified. Native heating and reserve shutdown checks remain mandatory before cooling. Requires heating-only recovery, reported-state coordination and cross-season Pet Guard; no cooling activity sensor or extra cooling profile commands.",
-          "allow_heat_resume_after_ac_off": "Off by default. Only for a separate, absolute-command IR AC with native compressor protection where undetected overlap is safe. A fresh reported OFF can be wrong. After a heating-only conflict, wait at least five minutes and respect longer changeover and compressor-off delays. A restart or missing AC state requires manual review. Does not grant cooling control."
+          "allow_heat_resume_after_ac_off": "Off by default. Only for a separate, absolute-command IR AC with native compressor protection where undetected overlap is safe. A fresh reported OFF can be wrong. After a heating-only conflict, wait at least five minutes and respect longer changeover and compressor-off delays. A restart or missing AC state requires manual review. Does not grant cooling control.",
+          "modulating_boiler": "Check your thermostat settings or manual for an active modulating connection such as OpenTherm. This keeps heat steady near your target and uses a separate room sensor for small adjustments. On/off relay or unsure? Leave off."
         }
       },
       "import_ahc": {
@@ -598,7 +605,8 @@
           "allow_heat_only_recovery": "Allow heating-only recovery without verified cooling shutdown",
           "allow_reported_emergency_recovery": "Allow reported-state emergency cooling recovery",
           "allow_reported_cooling_recovery": "Allow ordinary reported-state cooling recovery (IR)",
-          "allow_heat_resume_after_ac_off": "Resume heating after a reported AC OFF (IR)"
+          "allow_heat_resume_after_ac_off": "Resume heating after a reported AC OFF (IR)",
+          "modulating_boiler": "Use gentle heating for a modulating boiler"
         },
         "data_description": {
           "primary_step_c": "Only used if your main thermostat does not report its step. For separate equipment, this is the primary device selected when you created the zone; other devices keep their own reported steps. Enter the supported increment; confirm it before enabling automatic control.",
@@ -631,7 +639,8 @@
           "allow_heat_only_recovery": "Off by default. For separate heating/cooling appliances with an approved stationary reserve and protected native heating standby. Enable only if possible physical heating/cooling overlap is acceptable and verified safe for the equipment and electrical installation. After restart the boiler may resume without proof that cooling is physically inactive; cooling, including emergency cooling, remains blocked until fresh reliable evidence and the existing safety checks restore the full scope automatically. If reliable evidence never becomes available, full control requires explicit rearming or the separately enabled reported-state emergency recovery option. Known cooling activity still blocks recovery. This is not a physical interlock.",
           "allow_reported_emergency_recovery": "Off by default. Separate consent: if Pet Guard's upper boundary is breached in heating-only recovery, allow rearming the original combined controller using a fresh assumed OFF report from one cooler, but only after fresh non-assumed OFF reports for primary and reserve heating, inactive heating evidence, and normal changeover safeguards. Verify that cooler commands are absolute (not toggles), native compressor protection works, and this separate-appliance installation tolerates possible undetected overlap. Requires reported-state control and cross-season Pet Guard; no cooling activity sensor or extra cooling profile commands. Does not prove physical cooling inactivity or delivery. Ordinary configured seasons apply after rearming; ambiguous interrupted cooling commands still require reconciliation.",
           "allow_reported_cooling_recovery": "Off by default. Explicit consent for one separate assumed-state cooler using verified absolute OFF and cooling commands, not toggles. Verify native compressor protection and that possible undetected overlap is acceptable for the installation. Normal seasonal cooling and cross-season Pet Guard may resume from current software state, including after a restart. No physical delivery or shutdown is verified. Native heating and reserve shutdown checks remain mandatory before cooling. Requires heating-only recovery, reported-state coordination and cross-season Pet Guard; no cooling activity sensor or extra cooling profile commands.",
-          "allow_heat_resume_after_ac_off": "Off by default. Only for a separate, absolute-command IR AC with native compressor protection where undetected overlap is safe. A fresh reported OFF can be wrong. After a heating-only conflict, wait at least five minutes and respect longer changeover and compressor-off delays. A restart or missing AC state requires manual review. Does not grant cooling control."
+          "allow_heat_resume_after_ac_off": "Off by default. Only for a separate, absolute-command IR AC with native compressor protection where undetected overlap is safe. A fresh reported OFF can be wrong. After a heating-only conflict, wait at least five minutes and respect longer changeover and compressor-off delays. A restart or missing AC state requires manual review. Does not grant cooling control.",
+          "modulating_boiler": "Check your thermostat settings or manual for an active modulating connection such as OpenTherm. This keeps heat steady near your target and uses a separate room sensor for small adjustments. On/off relay or unsure? Leave off."
         }
       },
       "comfort": {
@@ -1101,7 +1110,8 @@
           "rhythm_enabled": "Use a smooth daily schedule",
           "wake_time": "Usual wake-up time",
           "frost_always_enabled": "Always protect against a cold room (frost)",
-          "frost_temperature_c": "Room frost-protection target (°C)"
+          "frost_temperature_c": "Room frost-protection target (°C)",
+          "modulating_boiler": "Use gentle heating for a modulating boiler"
         },
         "data_description": {
           "equipment_mode": "Choose how the main device and optional additional devices provide heating and cooling. Select separate devices for a boiler plus air conditioner.",
@@ -1121,7 +1131,8 @@
           "rhythm_enabled": "Enable the smooth daily schedule to use the wake-up helper. Adjust wake and sleep times in the daily schedule.",
           "wake_time": "The schedule uses this time every day unless the selected helper has a date-specific wake time for that day. A past date is not repeated. The usual time still applies if no current alarm is reported.",
           "frost_always_enabled": "When enabled, use the selected room sensor and frost target regardless of presence. This is a room-temperature proxy: pipes can be colder. Heating commands require automatic control to be armed; monitoring alone only alerts.",
-          "frost_temperature_c": "Heating target when the selected room sensor falls below this value. This room reading does not directly measure pipe temperature. Also used by the optional extended-absence setting."
+          "frost_temperature_c": "Heating target when the selected room sensor falls below this value. This room reading does not directly measure pipe temperature. Also used by the optional extended-absence setting.",
+          "modulating_boiler": "Check your thermostat settings or manual for an active modulating connection such as OpenTherm. This keeps heat steady near your target and uses a separate room sensor for small adjustments. On/off relay or unsure? Leave off."
         }
       },
       "more_options": {
@@ -1233,7 +1244,10 @@
       "primary_import_snapshot": "A saved import rollback snapshot is tied to this zone. To preserve it, add a separate zone for the new device.",
       "primary_in_use": "This device is already used by this zone or another Thermal Rhythm zone.",
       "emergency_setup_required": "Automatic backup requires an eligible backup heater, room sensor, Pet Guard, automatic policy, unattended equipment and electrical confirmations, and either a fixed heat-only reported-state profile or acceptance of unconfirmed IR operation.",
-      "frost_heating_required": "Always-on frost protection requires a heating-capable zone."
+      "frost_heating_required": "Always-on frost protection requires a heating-capable zone.",
+      "boiler_room_required": "Select a separate indoor temperature sensor or turn off gentle heating.",
+      "boiler_scope": "Choose Heating only or Separate heating and cooling devices with one boiler. Turn off gentle heating for shared rooms, on/off demand, valve control, heating-only backup or external control.",
+      "boiler_offset": "Turn off responsive temperature adjustment and calibration before using gentle heating."
     },
     "abort": {
       "no_import_snapshot": "No previous import snapshot.",

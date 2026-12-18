@@ -14,6 +14,8 @@ Open HACS and search for **Thermal Rhythm** under integrations. Select **Downloa
 
 In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
 
+**Have a boiler?** If the thermostat can vary boiler output and you have a separate room sensor, select **Use gentle heating for a modulating boiler**. If you are unsure, leave it off. You can enable it later under **Start here — essentials**. [Check your connection](BOILER.md).
+
 The daily schedule editor displays temperatures in the unit configured in Home Assistant and stores them internally in Celsius. Integration setup and advanced options currently use Celsius even when Home Assistant displays Fahrenheit; check the unit labels when entering those values.
 
 The first selection, **Main thermostat, boiler or climate device**, is the primary device for this zone. To monitor a different boiler with its own temperature and schedule, add another Thermal Rhythm integration entry and choose that boiler. A separate zone must not control equipment already owned by another zone. Shared equipment and grouped devices have additional topology and verification requirements; see [shared heating](SHARED_HEATING.md). To replace a zone's main device, open its integration settings and choose **Change the main thermostat or boiler** while monitoring. The zone and entity IDs are retained, but the prior device increment and equipment confirmations are cleared for review.

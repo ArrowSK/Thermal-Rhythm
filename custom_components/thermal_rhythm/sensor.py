@@ -382,6 +382,7 @@ class HouseholdStatusSensor(EquipmentHealthSensor):
             "requested_hvac_mode":a.get("requested_hvac_mode"),
             "temperature_demand_mode":a.get("temperature_demand_mode"),
             "heat_start_threshold_c":a.get("heat_start_threshold_c"),
+            "boiler_control":a.get("boiler_control"),
             "native_standby_policy":a.get("native_standby_policy"),
             "next_schedule_point":a.get("next_schedule_point"),
             "next_schedule_targets_c":a.get("next_schedule_targets_c",{}),

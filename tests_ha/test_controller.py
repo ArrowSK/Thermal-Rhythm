@@ -323,6 +323,85 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(c.attrs["reason"], "advanced_input_unknown")
         call.assert_not_awaited()
 
+    async def test_boiler_trim_real_guard_and_ack(self):
+        c,states,call=self.make("standalone",modulating_boiler=True,room_temperature_entity="sensor.room")
+        states["climate.test"]=climate(22)
+        states["sensor.room"]=self.room("21")
+        self.assertTrue(c.arm())
+        for t in (0,60,120,180):
+            with patch("custom_components.thermal_rhythm.controller.monotonic",return_value=t):
+                states["sensor.room"]=self.room("21")
+                await c._evaluate()
+                if t<180:
+                    call.assert_not_awaited()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":22.5},blocking=True)
+        self.assertEqual(c.attrs["comfort_targets"]["heat"]["climate.test"],22)
+        states["climate.test"]=climate(22.5)
+        with patch("custom_components.thermal_rhythm.controller.monotonic",return_value=210):
+            await c._evaluate()
+        self.assertTrue(c.guard.armed)
+        c.pause_master()
+        await c._evaluate()
+        self.assertEqual(call.await_count,1)
+        self.assertEqual(c.attrs["boiler_control"]["status"],"paused")
+
+    async def test_boiler_combined_retains_heat_then_returns_to_protected(self):
+        c,states,call,unit=self.coordinated_scope(modulating_boiler=True,heat_standby_policy="protected",pet_guard=True,protected_min_c=20)
+        c.options["season_strategy"]="heating"
+        states["climate.test"]=unit("heat",22)
+        states["sensor.room"]=self.room("21")
+        self.assertTrue(c.arm())
+        for room in ("21","22.1","22.2"):
+            states["sensor.room"]=self.room(room)
+            await c._evaluate()
+            call.assert_not_awaited()
+        states["sensor.room"]=self.room("22.5")
+        await c._evaluate()
+        call.assert_awaited_once_with("climate","set_temperature",
+            {"entity_id":"climate.test","temperature":20},blocking=True)
+        self.assertEqual(c.attrs["boiler_control"]["status"],"standby")
+
+    async def test_boiler_combined_correction_respects_grid_and_deadband(self):
+        for cooling,expected in ((24,22),(25,22.5)):
+            c,states,call,unit=self.coordinated_scope(modulating_boiler=True,cool_comfort_c=cooling,hvac_deadband_c=2)
+            states["climate.test"]=unit("heat",22)
+            states["sensor.room"]=self.room("21")
+            self.assertTrue(c.arm())
+            for t in (0,60,120,180):
+                states["sensor.room"]=self.room("21")
+                with patch("custom_components.thermal_rhythm.coordinated.monotonic",return_value=t):
+                    await c._evaluate()
+            self.assertEqual(c.attrs["heating_targets"]["climate.test"],expected)
+            self.assertEqual(c.attrs["comfort_targets"]["heat"]["climate.test"],22)
+            self.assertEqual(call.await_count,int(expected!=22))
+
+    async def test_boiler_frost_and_stale_sensor_do_not_use_trim(self):
+        c,states,call=self.make("standalone",modulating_boiler=True,room_temperature_entity="sensor.room",
+                                frost_always_enabled=True,frost_temperature_c=7)
+        states["climate.test"]=climate(22)
+        states["sensor.room"]=self.room("21")
+        self.assertTrue(c.arm())
+        states["sensor.room"]=self.room("5")
+        await c._evaluate()
+        self.assertEqual(c.attrs["reason"],"frost_protection")
+        self.assertEqual(c.attrs["boiler_control"]["status"],"paused")
+        call.assert_awaited_once_with("climate","set_temperature",{"entity_id":"climate.test","temperature":7},blocking=True)
+        states["sensor.room"]=self.room("20",age=86400)
+        await c._evaluate()
+        self.assertFalse(c.guard.armed)
+        self.assertEqual(call.await_count,1)
+
+    async def test_boiler_off_by_default_and_observe_never_writes(self):
+        from custom_components.thermal_rhythm.restart import configuration_fingerprint
+        self.assertEqual(configuration_fingerprint({}),configuration_fingerprint({"modulating_boiler":False}))
+        self.assertNotEqual(configuration_fingerprint({}),configuration_fingerprint({"modulating_boiler":True}))
+        c,states,call=self.make("observe",modulating_boiler=True,room_temperature_entity="sensor.room")
+        states["sensor.room"]=self.room("21")
+        await c._evaluate()
+        call.assert_not_awaited()
+        self.assertEqual(c.attrs["boiler_control"]["status"],"paused")
+
     async def test_explicit_arm_then_ack(self):
         c, states, call = self.make("standalone")
         await c._evaluate()

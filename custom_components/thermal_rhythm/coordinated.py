@@ -452,7 +452,7 @@ class CoordinatedScope:
             lower=lower if self.o["pet_guard"] else None,upper=upper if self.o["pet_guard"] else None,
             ventilating=plan.reason in ("window_open","suspected_ventilation") and self.o["window_open_action"]!="setback")
 
-    def calculate(self,plan,monitor,*,override=None):
+    def calculate(self,plan,monitor,*,override=None,boiler_now=None):
         o=self.o
         season,allow_heat,allow_cool=self._season()
         roles=set().union(*self.roles.values())
@@ -576,11 +576,34 @@ class CoordinatedScope:
         if (valid and not self.failover.selected and not self.failover.waiting_fault
                 and o["control_mode"] in ("standalone","observe")
                 and standby_configuration_valid(o,self.primary_roles)):
-            active={state.mode for state in self.states().values() if state.mode!="off"}
+            observed=self.states()
+            active={state.mode for state in observed.values() if state.mode!="off"}
             role=standby_role(advice,season,active,heat_enabled=heat_enabled,
                 cool_enabled=cool_enabled,options=o)
+            retain=False
+            if boiler_now is not None and o["modulating_boiler"]:
+                source=self.zone.source
+                ordinary=(heat_enabled and season in ("winter","transition")
+                          and advice.reason in ("comfort_band","indoor_heat_demand")
+                          and (advice.mode=="heat" or role=="heat" or active=={"heat"}))
+                requested=self.zone.boiler_target(plan,boiler_now,heat,allowed=ordinary)
+                trim=self.zone.boiler
+                # Keep an already running thermostat near its comfort setpoint.
+                # Never start from OFF or raise a settled protected setback here.
+                if (trim.base is not None and active=={"heat"} and advice.reason=="comfort_band"
+                        and (self.machine.demand_role=="heat" or trim.retaining
+                             or observed[source].target==heat_targets[source])
+                        and abs(monitor.temperature_c-heat)<=0.3+1e-8):
+                    role="heat"
+                    retain=True
+                trim.retaining=retain
+                if (requested!=heat and (advice.mode=="heat" or retain
+                        or role=="heat" and o["heat_standby_policy"]=="scheduled")):
+                    corrected=self._target(source,requested,lower,upper).target
+                    if corrected is not None and (not cool_enabled or cool-celsius(corrected)>=o["hvac_deadband_c"]-1e-8):
+                        heat_targets[source]=self.zone.boiler_result(heat_targets[source],corrected)
             if role:
-                policy=o[role+"_standby_policy"]
+                policy="scheduled" if retain else o[role+"_standby_policy"]
                 proposed=HVACAdvice(role,"native_standby_"+policy)
                 # Reapply configured activation thresholds: an idle demand
                 # must not accidentally bypass an explicit activation gate.
@@ -604,6 +627,10 @@ class CoordinatedScope:
                         advice=HVACAdvice("idle","invalid_scope_inputs")
                 else:
                     advice=allowed
+        if boiler_now is not None and o["modulating_boiler"]:
+            if not valid or advice.mode!="heat" or advice.reason=="native_standby_protected":
+                self.zone.boiler.reset()
+                self.zone.boiler_info={"status":"standby" if advice.reason=="native_standby_protected" else "paused"}
         return advice,heat_targets,cool_targets,valid
 
     def eligible(self):
@@ -831,6 +858,7 @@ class CoordinatedScope:
     async def evaluate(self,plan,monitor):
         now=monotonic()
         health=self.zone.health
+        self.zone.boiler_info={"status":"paused"} if self.o["modulating_boiler"] else {}
         shared_result=self.calculate(plan,monitor) if self.o["shared_heat_room_entities"] else None
         health.update(plan,monitor,self._cool_target(plan) if plan.permits_write else None,now,
             shared_demand=(shared_result[3] and shared_result[0].mode=="heat") if shared_result is not None else None)
@@ -948,7 +976,7 @@ class CoordinatedScope:
             self.zone.manual.hold.clear("cancelled_failover")
         if not suspended and fail.phase=="normal":
             self._accept_manual(plan,monitor,now)
-        advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor)
+        advice,heat,cool,valid=shared_result if shared_result is not None else self.calculate(plan,monitor,boiler_now=now if not suspended else None)
         if fail.fixed_heater_parallel and advice.mode=="cool" and not self.fixed_reserve_off_fresh():
             # A settled durable session may safely request idle while waiting
             # for the reserve; never start cooling on unknown reserve state.
@@ -974,6 +1002,8 @@ class CoordinatedScope:
             self.profile_pending=None
             self.profile_progress.clear()
         standby=advice.reason in ("native_standby_scheduled","native_standby_protected")
+        if self.o["modulating_boiler"] and (suspended or self.zone.boiler_info["status"]=="paused"):
+            self.zone.boiler.reset()
         targets=heat if advice.mode=="heat" else cool if advice.mode=="cool" else {}
         if self.zone.master_enabled and self.machine.armed and not suspended:
             if self.o["control_mode"]!=MODE_STANDALONE or not valid or not self.eligible():

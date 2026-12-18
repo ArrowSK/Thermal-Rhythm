@@ -55,6 +55,7 @@ If the integration is already installed, use HACS to update it. Keep your existi
 | I want to… | Read |
 |---|---|
 | Understand the dashboard and change the temperature | [Everyday user guide](docs/USER_GUIDE.md) |
+| Check whether my boiler supports gentle heating | [Modulating boilers](docs/BOILER.md) |
 | Prepare a first installation | [Getting started](docs/GETTING_STARTED.md) |
 | Understand a setting | [Settings guide](docs/SETTINGS_GUIDE.md) |
 | Investigate a problem | [Troubleshooting](docs/TROUBLESHOOTING.md) |

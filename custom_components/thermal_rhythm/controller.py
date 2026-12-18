@@ -16,6 +16,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import CONF_CLIMATE, CONF_REFERENCE_C, DEFAULTS, MODE_STANDALONE, OPTIONAL_ENTITIES
 from .engine import finite_number
+from .boiler import BoilerTrim, HeatingPeriods, COMFORT, setup_error as boiler_error
 from .coordinated import CoordinatedScope, conflicts
 from .health import EquipmentHealth
 from .master import enabled as master_enabled
@@ -47,6 +48,9 @@ class ZoneController:
             self.options["sleep_temperature_c"] = min(self.options[CONF_REFERENCE_C], self.options["sleep_temperature_c"])
         self.source = self.options[CONF_CLIMATE]
         self.guard = CommandGuard()
+        self.boiler = BoilerTrim()
+        self.heating_periods = HeatingPeriods()
+        self.boiler_info = {}
         self.listeners = []
         self.unsub = []
         self.closed = False
@@ -382,6 +386,32 @@ class ZoneController:
             self.ventilation_detector=VentilationDetector()
             self.health.tracker.trend.clear()
 
+    def boiler_target(self, plan, now, base, *, allowed=True):
+        """Return a Celsius request for the ordinary, already permitted heating path."""
+        trim = self.boiler
+        if not self.options.get("modulating_boiler"):
+            return base
+        self.boiler_info = {"status": "paused"}
+        if (not allowed or not self.dispatch_permitted or not self.active_guard.armed
+                or self.options["control_mode"] != MODE_STANDALONE or boiler_error(self.options)
+                or self.manual.hold.role or not plan.permits_write or plan.reason not in COMFORT
+                or self.monitor.status != "normal" or base is None):
+            trim.reset()
+            return base
+        offset = trim.update(now, self.monitor_source, self.monitor_report,
+                             self.monitor.temperature_c, base)
+        self.boiler_info = {"status": "steady", "room_c": trim.filtered, "offset_c": 0}
+        return base + offset
+
+    def boiler_result(self, base, actual):
+        if self.boiler_info.get("status") == "steady" and actual is not None:
+            delta = round(self.manual.celsius(actual) - self.manual.celsius(base), 4)
+            if abs(delta) > 0.50001:
+                return base
+            self.boiler_info.update(offset_c=delta, status="adjusting" if delta else "steady")
+            return actual
+        return base
+
     def _recommendation(self, state, plan):
         attrs = state.attributes if state else {}
         unit = self.hass.config.units.temperature_unit
@@ -405,6 +435,7 @@ class ZoneController:
     @callback
     def pause_master(self):
         self.restart.cancel()
+        self.boiler.reset()
         self.active_guard.stop("master_paused")
         self.emergency.stop("master_paused")
         self.trv.stop()
@@ -608,6 +639,7 @@ class ZoneController:
     def disarm(self, *, preserve_restart=False):
         if not preserve_restart:
             self.restart.cancel()
+        self.boiler.reset()
         self.active_guard.stop()
         self.emergency.stop()
         self.trv.stop()
@@ -743,6 +775,14 @@ class ZoneController:
             if not same(target,plan.target_c):
                 plan=Policy(target,"manual_override" if self.manual.hold.status=="holding" else "manual_return",plan.permits_write)
         decision = self._recommendation(state, plan)
+        comfort_target = decision.target
+        if not self.coordinator and self.options["modulating_boiler"]:
+            base = self.manual.celsius(comfort_target) if comfort_target is not None else None
+            requested = self.boiler_target(plan, now, base)
+            if requested != base:
+                corrected = self._recommendation(state, Policy(requested, plan.reason, True))
+                if self.boiler_result(comfort_target, corrected.target) != comfort_target:
+                    decision = corrected
         self.value = decision.target
         if self.bridge:
             await self.bridge.evaluate(decision,now,self._bridge_allowed(plan,self.monitor))
@@ -794,7 +834,7 @@ class ZoneController:
             "observed_room_temperature": finite_number(attrs.get("current_temperature")),
             "reference_temperature_c": self.options[CONF_REFERENCE_C],
             "requested_temperature_c": plan.target_c,
-            "comfort_targets": {"heat":{self.source:decision.target}} if not self.coordinator and plan.permits_write and decision.target is not None else {},
+            "comfort_targets": {"heat":{self.source:comfort_target}} if not self.coordinator and plan.permits_write and decision.target is not None else {},
             "comfort_roles": ["heat"] if not self.coordinator and plan.permits_write and decision.target is not None else [],
             "pet_guard": self.options["pet_guard"],
             "pet_guard_cross_season": self.options["pet_guard_cross_season"],
@@ -817,6 +857,12 @@ class ZoneController:
             self.attrs.update(scoped)
             mode=self.options["equipment_mode"]
             self.value=(scoped["cooling_targets"] if mode=="cooling" else scoped["heating_targets"]).get(self.source)
+        if self.options["modulating_boiler"]:
+            if not self.active_guard.armed:
+                self.boiler.reset()
+                self.boiler_info = {"status": "paused"}
+            action = attrs.get("hvac_action") if state and state.state in ("heat", "off") else None
+            self.attrs["boiler_control"] = {**self.boiler_info, **self.heating_periods.observe(action, now)}
         if not self.guard.armed:
             self.trv.stop()
         self.attrs.update(self.trv.diagnostics(state,self.monitor,plan,dt_util.now()))
