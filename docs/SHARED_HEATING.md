@@ -1,6 +1,6 @@
 # Shared boiler and guarded heating demand
 
-This is an opt-in development feature. Do not install on production before approved v1.0 acceptance.
+Shared heating is opt-in. Verify the boiler, room valves and independent safety controls before authorizing demand from multiple rooms.
 
 ## Choose a topology
 
@@ -10,7 +10,7 @@ For independently controllable heat/off equipment, **Use verified heating demand
 
 For one shared boiler serving several independently regulated rooms, select additional **room thermostats (read only)** in Equipment settings, one independent reference-room temperature sensor and an independent physical boiler activity signal. Confirm safe space-heating off and the shared-system verification. Keep the existing local room controllers authoritative for local valves. The integration never writes to those room thermostats or opens their valves. Only the single central boiler climate entity is controlled. No second Thermal Rhythm zone may claim the same boiler.
 
-Use a supported native heating-only topology; no mixed cooling, backup, compatibility, direct valve/calibration, native maintenance, responsive offset or automatic manual-hold feature in the shared-room scope in this candidate. This restriction prevents competing sources of demand and unverified interactions. Existing separate scopes and heating-only wall-thermostat operation retain their own features.
+Use a supported native heating-only topology; no mixed cooling, backup, compatibility, direct valve/calibration, native maintenance, responsive offset or automatic manual-hold feature in the shared-room scope. This restriction prevents competing sources of demand and unverified interactions. Existing separate scopes and heating-only wall-thermostat operation retain their own features.
 
 ## How room demand works
 
@@ -30,4 +30,4 @@ Independent local regulation, hydraulic bypass/minimum flow, native boiler safet
 
 Verify the native local thermostats, independent activity feedback and real hydraulic behaviour before activation. Test a warm reference room with a cold secondary room, all rooms satisfied, an off local thermostat, unknown/stale data, conflicting protection limits, master pause, restart and failed heat delivery. Use simulated equipment for fault injection. Existing dashboards are not replaced; review the room diagnostics in the native recommendation sensor attributes and administrator panel.
 
-Real-boiler testing and manufacturer compatibility are not claimed. A monitoring prerelease does not establish automatic-control acceptance.
+Real-boiler testing and manufacturer compatibility are not claimed. Observe mode alone cannot validate automatic equipment control.

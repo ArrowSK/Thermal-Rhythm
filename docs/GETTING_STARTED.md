@@ -4,13 +4,13 @@ This guide explains installation, setup and verification. Start in Observe mode 
 
 ## 1. Prepare
 
-You need a supported Home Assistant installation (initial target 2026.11 or later), an existing climate entity and access to the administrator account. For simple heating-only recommendations no external helpers are mandatory. A reliable independent room-temperature sensor is required for protection and coordinated operation. Check device reporting intervals, native safety and manual operation first.
+You need a supported Home Assistant installation (2026.11 or later), an existing climate entity and access to the administrator account. For simple heating-only recommendations no external helpers are mandatory. A reliable independent room-temperature sensor is required for protection and coordinated operation. Check device reporting intervals, native safety and manual operation first.
 
 Back up HA and record existing automations, settings, dashboards and device integrations. Do not remove them. If migrating AHC, read the [migration guide](MIGRATION_GUIDE.md).
 
 ## 2. Install and set up
 
-In HACS, search for **Thermal Rhythm** under integrations and download it. Restart Home Assistant after the download. If it is not yet listed, add `https://github.com/ArrowSK/Thermal-Rhythm` as a custom HACS repository in the **Integration** category first.
+Open HACS and search for **Thermal Rhythm** under integrations. Select **Download**, then restart Home Assistant. The integration is in the default HACS catalog. You can skip the custom repository setup.
 
 In Settings → Devices & services, add Thermal Rhythm. Choose the existing climate entity and Comfort temperature; then select equipment type, any independent sensors, and optional household presence and Pet Guard. The wizard creates an Observe entry. It sends no equipment commands. Keep your existing controller active while comparing recommendations.
 

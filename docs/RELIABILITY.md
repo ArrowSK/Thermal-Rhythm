@@ -1,6 +1,6 @@
 # v0.7 reliability and household usability
 
-Development milestone, not a released or installed integration. The official pytest-homeassistant version matches HA 2026.11.0; the runtime job uses the real HA entity registry, config-entry lifecycle, services, and Lovelace WebSocket API with simulated source states. Existing pure and simulated adapter suites remain separate.
+This section records the v0.7 test baseline. See [Getting started](GETTING_STARTED.md) for the current release. The official pytest-homeassistant version matches HA 2026.11.0; the runtime job uses the real HA entity registry, config-entry lifecycle, services, and Lovelace WebSocket API with simulated source states. Existing pure and simulated adapter suites remain separate.
 
 ## Household acceptance
 - Open Climate Control: see plain-language status and current/target temperature without advanced settings.
@@ -14,7 +14,7 @@ Development milestone, not a released or installed integration. The official pyt
 - Unexpected evaluation errors disarm control and auxiliary sessions, clear backup authorizations, and expose an error status. Listener errors cannot block other listeners. Recheck global permission and overlapping equipment claims immediately before dispatch.
 - Multiple independent zones supported. Separate active zones sharing a climate device, backup, auxiliary actuator or compatibility target are rejected; do not aggregate demand using duplicated ownership. Within a single configured scope existing heat/cool arbitration remains authoritative. Since v0.9, opt-in shared-boiler aggregation reads local thermostats under a verified single-owner heating topology; see [shared heating](SHARED_HEATING.md).
 - Test real setup/reload/unload, stable unique IDs, global pause and explicit rearm, independent zones, and native dashboard create/save/read and rejection of read-only users from administrator configuration endpoints. Simulated tests cover shared claims, failure isolation and previously implemented manual/backup/incident paths.
-- Do not infer physical operation from service success. Actual device and native controller testing, full migration rollback, broader security/permission and browser acceptance, persistent restart validation, measured Pi performance and Marketplace topics validation remain required.
+- Do not infer physical operation from service success. Actual device and native controller testing, full migration rollback, broader security/permission and browser acceptance, persistent restart validation, and measured Pi performance remain required.
 
 ## Safety hardening — Checkpoint 1
 

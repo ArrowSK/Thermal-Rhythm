@@ -41,12 +41,14 @@ The household-facing **Climate Control** dashboard is separate from the administ
 
 ## Installation
 
+Thermal Rhythm is available in the [default HACS catalog](https://github.com/hacs/default/blob/master/integration). No custom repository is required.
+
 1. In HACS, find **Thermal Rhythm** under integrations and download it.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & services**, select **Add integration**, and add **Thermal Rhythm**.
 4. Begin in Observe mode and follow [Getting started](docs/GETTING_STARTED.md) to verify your devices and settings before enabling automatic control.
 
-If Thermal Rhythm is not yet listed in HACS, add `https://github.com/ArrowSK/Thermal-Rhythm` as a custom repository in the **Integration** category first.
+If the integration is already installed, use HACS to update it. Keep your existing zones and settings.
 
 ## Documentation
 

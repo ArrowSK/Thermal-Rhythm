@@ -1,6 +1,6 @@
 # Equipment resilience and air circulation — proposed pre-v1.0 requirements
 
-This page includes v0.4.1 implementation history and remaining requirements. Monitoring prereleases may be evaluated in Observe mode; backup actuation requires separate acceptance and verified safeguards.
+This page includes v0.4.1 implementation history and remaining requirements. Start in Observe mode. Backup actuation requires separate acceptance and verified safeguards.
 
 ## Fixed heater backup under development
 

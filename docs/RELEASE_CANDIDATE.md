@@ -1,6 +1,6 @@
 # Release candidate checklist — v0.9
 
-This document records the original v0.9 candidate procedure. Monitoring prereleases may now be installed explicitly in Observe mode; that does not constitute acceptance of automatic equipment control. The objective is to prove that existing functionality works and that failure cannot silently grant new authority.
+This document records the original v0.9 candidate procedure. For the stable HACS release, follow [Getting started](GETTING_STARTED.md). Installation alone does not establish acceptance of automatic equipment control. The objective is to prove that existing functionality works and that failure cannot silently grant new authority.
 
 ## What was preserved
 

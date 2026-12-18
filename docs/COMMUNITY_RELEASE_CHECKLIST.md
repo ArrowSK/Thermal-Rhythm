@@ -1,6 +1,6 @@
 # Community release checklist
 
-This checklist tracks the community-readiness review for the 0.9 series. A checked item must identify its evidence; simulated tests do not establish physical-device safety. Monitoring beta and automatic equipment control have separate acceptance gates. Existing user settings and devices must be preserved.
+This checklist tracks the community-readiness review for the 0.9 series. A checked item must identify its evidence; simulated tests do not establish physical-device safety. Monitoring and automatic equipment control have separate acceptance gates. Existing user settings and devices must be preserved.
 
 ## Curve and schedule
 
@@ -33,4 +33,4 @@ This checklist tracks the community-readiness review for the 0.9 series. A check
 - [ ] Verify CI, security checks, documentation and supported versions for the exact release commit.
 - [ ] Verify actual equipment commands, feedback, failures and safety mechanisms on representative physical equipment before declaring automatic control ready.
 
-The 0.9.15 work addresses selected curve, preview and equipment-guidance issues. It does not complete these gates. The integration remains a pre-release for monitoring-mode evaluation; do not infer physical-device validation from a successful automated test run.
+Version 0.9.15 addressed selected curve, preview and equipment guidance issues. The checklist records that review. For current installation instructions, see [Getting started](GETTING_STARTED.md). Neither HACS listing nor automated tests establish physical device safety.

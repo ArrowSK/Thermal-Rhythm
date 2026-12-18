@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.19 — HACS installation and documentation
+
+- Install Thermal Rhythm directly from the default HACS catalog. No custom repository is required.
+- Separate historical milestones from current setup instructions and retain equipment verification guidance.
+- No changes to runtime behavior, settings or dashboards.
+
 ## 1.2.18 — Heating after manual AC use
 
 - Show the saved AC conflict after temporary startup checks clear. Explain how to review it manually.
