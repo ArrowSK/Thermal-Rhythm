@@ -16,10 +16,10 @@ function boilerSummary(info,hass){
 }
 const labels={reference_temperature_c:"Heating comfort",sleep_temperature_c:"Heating sleep",eco_temperature_c:"Heating Eco",cool_comfort_c:"Cooling comfort",cool_sleep_c:"Cooling sleep",cool_eco_c:"Cooling Eco",wake_time:"Wake time",bed_time:"Bedtime",rise_minutes:"Wake ramp (minutes)",fall_minutes:"Sleep ramp (minutes)",rhythm_enabled:"Smooth daily rhythm"};
 // Presentation only. Switching styles must leave the live controls and drafts intact.
-const appearanceKey="thermal_rhythm.appearance.v1";
+const appearanceStorageName="thermal_rhythm.appearance.v1";
 const styledCards=new Set();
 let appearance="classic";
-try{if(window.localStorage?.getItem(appearanceKey)==="console")appearance="console"}catch{}
+try{if(window.localStorage?.getItem(appearanceStorageName)==="console")appearance="console"}catch{}
 function paintAppearance(card){
  card.setAttribute("data-tr-style",appearance);
  for(const input of card.shadowRoot.querySelectorAll("[data-appearance]")){
@@ -31,7 +31,7 @@ function selectAppearance(value){
  for(const card of styledCards)paintAppearance(card);
 }
 window.addEventListener?.("storage",event=>{
- if(event.key===appearanceKey||event.key===null)selectAppearance(event.newValue);
+ if(event.key===appearanceStorageName||event.key===null)selectAppearance(event.newValue);
 });
 class ClimateSurface extends HTMLElement{
  connectStyle(){styledCards.add(this);paintAppearance(this)}
@@ -52,7 +52,7 @@ function appearancePicker(){
   input.onchange=()=>{
    if(!input.checked)return;
    selectAppearance(key);
-   try{window.localStorage.setItem(appearanceKey,key);message.textContent=name+" saved in this browser."}
+   try{window.localStorage.setItem(appearanceStorageName,key);message.textContent=name+" saved in this browser."}
    catch{message.textContent=name+" applied for this session. Browser storage is unavailable."}
   };
   label.append(input,E("span",name));choices.append(label);
