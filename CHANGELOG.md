@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 — Dashboard appearance and boiler status
+
+- See the selected modulating boiler mode and its current status directly under the zone name.
+- Choose Classic or Console under **More about the mode and equipment** on Overview or in Configuration. Each browser remembers its own choice.
+- Keep existing climate controls, safety checks and dashboard customizations. Suppress duplicate rearm messages when the status already gives the same reason.
+
 ## 1.3.0 — Gentle heating for modulating boilers
 
 - Choose gentle heating in first-time setup or **Start here — essentials**. The option is off by default. [Check your thermostat connection](docs/BOILER.md).

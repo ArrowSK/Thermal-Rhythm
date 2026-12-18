@@ -19,6 +19,15 @@ An administrator can optionally select a **Backup room temperature sensor** in t
 
 The Overview displays the operating mode separately from its permission and equipment status. **Monitoring only** sends no equipment commands. **Emergency backup only** monitors for backup conditions and does not run the normal heating schedule. **Direct control** shows whether automatic equipment control is actually active. **Existing controller** assigns equipment to the configured external controller; check that controller is available. The global permission switch does not itself arm a zone or prove an appliance is running. In emergency-only mode, the backup permission card explicitly says whether automatic backup requests are disabled, blocked, authorised or unknown. A named external controller being enabled does not prove that it is currently heating. The schedule editor labels an inactive schedule; saving that schedule does not transfer control from the existing controller.
 
+## Choose the dashboard style
+
+On **Overview**, expand **More about the mode and equipment** and choose **Dashboard style**. Administrators can also change it at the top of **Configuration**.
+
+- **Classic** follows your Home Assistant theme and keeps the familiar layout.
+- **Console** uses dark instrument panels, numbered headers and cyan accents.
+
+This preference applies to Thermal Rhythm cards in this browser, including other tabs on the same Home Assistant site. Choose separately on your phone. Native Home Assistant cards retain their own theme. If browser storage is blocked, the choice lasts until the page reloads. Changing style leaves the zone, pending safety checks and schedule edits alone.
+
 ## Why does the boiler thermostat show 22.5 °C when I chose 22 °C?
 
 With [gentle heating](BOILER.md), the room sensor can guide a small thermostat adjustment. Overview still shows the temperature you chose. Adjust that target as usual if you want a warmer or cooler room.

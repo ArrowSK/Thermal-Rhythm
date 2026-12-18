@@ -34,6 +34,8 @@ Use one primary heating thermostat. Shared room demand, on/off demand switching,
 
 ## Check the result
 
+Look below the zone name on **Overview**. **Modulating boiler** means the gentle heating option is selected. The adjacent text shows whether it is waiting for checks, paused, in protected standby, following the schedule or adjusting the thermostat target. Both dashboard styles show the same status. Actual burner power is unknown from this indicator.
+
 Open **Configuration** and expand **Gentle heating**. When the thermostat reports heating activity, you can see completed heating periods and periods shorter than five minutes since setup or reload. Incomplete periods and gaps are excluded. These figures describe thermostat reports. They cannot establish burner starts, gas consumption or savings.
 
 To assess the effect, compare room comfort and metered heating use over two similar weeks with comparable outdoor temperatures, schedules and occupancy. Account for hot water if it uses the same gas meter. There is no required comparison period.
