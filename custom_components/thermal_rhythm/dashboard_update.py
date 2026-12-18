@@ -22,12 +22,13 @@ def _fingerprint(view):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def _refresh_views(config, generated, legacy, managed, previous=None, prior_127=None):
+def _refresh_views(config, generated, legacy, managed, previous=None, prior_127=None, prior_131=None):
     """Replace stock views in their existing positions and preserve any custom edit."""
     fresh = {view["path"]: view for view in generated["views"]}
     old = {view["path"]: view for view in legacy["views"]}
     prior = {view["path"]: view for view in previous["views"]} if previous else {}
     prior_new = {view["path"]: view for view in prior_127["views"]} if prior_127 else {}
+    stock_131 = {v["path"]: v for v in prior_131["views"]} if prior_131 else {}
     overview = old["overview"]
     # The 0.9.6 browser updater prepended missing thermostat cards on older installs.
     upgraded_overview = {**overview, "cards": sorted(
@@ -46,7 +47,7 @@ def _refresh_views(config, generated, legacy, managed, previous=None, prior_127=
             return config, managed
         seen.add(path)
         key = _fingerprint(view)
-        if view == fresh[path] or view == old[path] or view == alternate.get(path) or view == prior.get(path) or view == prior_new.get(path) or key == managed.get(path):
+        if view == fresh[path] or view == old[path] or view == alternate.get(path) or view == prior.get(path) or view == prior_new.get(path) or view == stock_131.get(path) or key == managed.get(path):
             view = fresh[path]
             fingerprints[path] = _fingerprint(view)
         views.append(view)
@@ -102,7 +103,8 @@ async def async_refresh_dashboard(hass):
             return
 
         updated, fingerprints = _refresh_views(
-            config, dashboard_spec(hass), dashboard_spec(hass, legacy=True), managed, dashboard_spec(hass, previous=True), dashboard_spec(hass, prior_127=True)
+            config, dashboard_spec(hass), dashboard_spec(hass, legacy=True), managed, dashboard_spec(hass, previous=True), dashboard_spec(hass, prior_127=True),
+            dashboard_spec(hass, prior_131=True),
         )
         if updated != config:
             if await dashboard.async_load(False) != config:

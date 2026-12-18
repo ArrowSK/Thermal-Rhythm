@@ -2069,6 +2069,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         with patch("custom_components.thermal_rhythm.dashboard.er.async_get",return_value=registry):
             spec=dashboard_spec(c.hass)
             self.assertEqual(spec,dashboard_spec(c.hass))
+            from custom_components.thermal_rhythm.dashboard_update import _refresh_views
+            old = dashboard_spec(c.hass, prior_131=True)
+            legacy = dashboard_spec(c.hass, legacy=True)
+            updated, _ = _refresh_views(old, spec, legacy, {}, prior_131=old)
+            self.assertEqual(updated, spec)
+            edited = {**old["views"][0], "title": "Personal overview"}
+            custom = {**old, "views": [edited, *old["views"][1:]]}
+            updated, _ = _refresh_views(custom, spec, legacy, {}, prior_131=old)
+            self.assertEqual(updated["views"][0], edited)
+            self.assertEqual(updated["views"][1:], spec["views"][1:])
         cards = [card for section in spec["views"][0]["sections"] for card in section["cards"]]
         master = next(card for card in cards if card.get("title") == "Control permissions")
         self.assertEqual(master["entities"], [{"entity": "switch.master_renamed", "name": "Global automatic control permission"}])
@@ -2082,6 +2092,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sections[0]["cards"],[thermostat])
         self.assertEqual(spec["views"][3]["cards"][0],thermostat)
         self.assertIn(master,sections[1]["cards"])
+        self.assertEqual(master["type"], "custom:thermal-rhythm-summary-card")
+        self.assertEqual(master["devices"], [card["entity"] for card in spec["views"][3]["cards"]
+                                             if card["type"]=="custom:thermal-rhythm-equipment-card"])
         self.assertFalse(any(row["entity"]=="switch.zone_renamed" for card in sections[1]["cards"] if card["type"]=="entities" for row in card["entities"]))
         self.assertEqual(sections[2]["column_span"],2)
         self.assertEqual(sections[2]["cards"][0]["type"],"custom:thermal-rhythm-schedule-card")

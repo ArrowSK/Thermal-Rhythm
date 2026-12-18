@@ -37,7 +37,7 @@ Thermal Rhythm helps your home follow a comfortable daily temperature routine. I
 - Coordinates supported heating and cooling equipment, with verified independent activity feedback and changeover protection.
 - Offers optional backup climate equipment, circulation fans, and advanced radiator control under additional safety conditions.
 
-The household-facing **Climate Control** dashboard is separate from the administrator's configuration panel. Routine operation does not send push notifications. Selected Companion App and Telegram destinations can receive confirmed incidents, with individual preferences and optional grouping of related noncritical alerts.
+Choose [Classic or Console](docs/USER_GUIDE.md#choose-the-dashboard-style) from **Dashboard style** on Overview. The household-facing **Climate Control** dashboard is separate from the administrator's configuration panel. Routine operation does not send push notifications. Selected Companion App and Telegram destinations can receive confirmed incidents, with individual preferences and optional grouping of related noncritical alerts.
 
 ## Installation
 

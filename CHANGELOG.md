@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 — Climate dashboard clarity
+
+- Read room temperature, comfort target and system requests separately from reported appliance activity. Console shows the difference from a single available target.
+- Choose Dashboard style directly on Overview. Generated Overview, Health and Equipment summaries follow Classic or Console.
+- Separate whole-home permission from zone Auto and distinguish sensor checks from protection readiness. Reduce startup repetition and group matching schedule warnings.
+- Improve small-screen headers, chart contrast, trace widths and legend position. Group setup help in Configuration.
+- Preserve edited dashboard views, native controls, climate policy and safety checks. Back up dashboard and resources before upgrading or rolling back.
+
 ## 1.3.1 — Dashboard appearance and boiler status
 
 - See the selected modulating boiler mode and its current status directly under the zone name.

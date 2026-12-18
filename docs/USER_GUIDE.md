@@ -21,12 +21,26 @@ The Overview displays the operating mode separately from its permission and equi
 
 ## Choose the dashboard style
 
-On **Overview**, expand **More about the mode and equipment** and choose **Dashboard style**. Administrators can also change it at the top of **Configuration**.
+On **Overview**, open **Dashboard style** on the room card. Administrators can also change it at the top of **Configuration**.
 
 - **Classic** follows your Home Assistant theme and keeps the familiar layout.
 - **Console** uses dark instrument panels, numbered headers and cyan accents.
 
 This preference applies to Thermal Rhythm cards in this browser, including other tabs on the same Home Assistant site. Choose separately on your phone. Native Home Assistant cards retain their own theme. If browser storage is blocked, the choice lasts until the page reloads. Changing style leaves the zone, pending safety checks and schedule edits alone.
+
+### Read the dashboard
+
+**Room temperature** is the sensor reading. The target below it is the requested comfort level or recommendation. With one available target and a validated reading, Console shows the difference on a scale. The centre marks the target. Left means cooler and right means warmer. The caption gives the difference even when the marker reaches the edge.
+
+**System request** shows what Thermal Rhythm asks for. **Equipment activity** shows what each appliance reports. A thermostat may be set to heat while the burner is idle. An assumed state can be wrong, especially after using an infrared remote. Open **Appliance controls** for the device mode, setpoint and measured temperature.
+
+During startup, **Auto on** means automatic control was requested. Wait for the checks shown on Overview. A clear temperature check on **Health** means that particular problem was not detected. It does not confirm that automatic protection or backup heat is available. If a check is unknown, review the sensor.
+
+**History** lets you toggle individual traces above the graph. Gaps remain visible. The slider follows recorded values. Repeated schedule gap warnings list affected periods together.
+
+### Updating an existing dashboard
+
+Version 1.3.2 refreshes recognised stock views and uses the bundled `/thermal_rhythm/frontend-v132.js` resource. Edited views keep their existing cards, including any native tiles and permission controls. Changing styles only affects Thermal Rhythm cards. Back up the dashboard and resources before upgrading. For rollback, restore the previous integration, dashboard and resource together because 1.3.1 does not include the new summary card.
 
 ## Why does the boiler thermostat show 22.5 °C when I chose 22 °C?
 
@@ -54,7 +68,7 @@ Where Thermal Rhythm is not controlling the schedule, use the existing controlle
 
 ## I want automatic control to stop
 
-Turn off **Automatic climate control** on Overview. This pauses Thermal Rhythm in all rooms. Your thermostat and appliances may continue at their current settings. Monitoring and configured alerts remain active.
+To pause one zone, turn off its **Automatic climate control** switch on Overview. To pause all rooms, expand **Whole-home control** under **Equipment activity**, select **Open global permission**, then turn off the master switch. Older customised layouts may show this switch under **Control permissions**. Your thermostat and appliances may continue at their current settings. Monitoring and configured alerts remain active.
 
 To resume, turn the master switch on, then explicitly enable the relevant room's automatic-control switch after checking the equipment. Turning the master on alone never starts a zone. A settings change requires explicit rearming. A restart normally does too; the separately enabled clean-restart or fixed-backup recovery policies are limited exceptions. If you need physical shutdown, use the appliance's verified native controls instead.
 

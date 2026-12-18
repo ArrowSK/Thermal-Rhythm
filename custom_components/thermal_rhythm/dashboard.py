@@ -5,7 +5,7 @@ from .master import KEY
 
 DASHBOARD_PATH="thermal-rhythm-climate"
 
-def dashboard_spec(hass, *, legacy=False, previous=False, prior_127=False):
+def dashboard_spec(hass, *, legacy=False, previous=False, prior_127=False, prior_131=False):
     manager=hass.data[KEY]
     master=manager.entity.entity_id
     registry=er.async_get(hass)
@@ -133,6 +133,17 @@ def dashboard_spec(hass, *, legacy=False, previous=False, prior_127=False):
             _section([overview[1]]+[card for card in overview[2:] if card["type"]!="custom:thermal-rhythm-household-card"]+[overview[0]]),
             _section([{"type": "custom:thermal-rhythm-schedule-card", "grid_options": {"columns": "full"}}], 2),
         ])
+    if not (legacy or previous or prior_127 or prior_131):
+        # Keep pre-1.3.2 specs reproducible for exact-match migration.
+        overview[1].update(type="custom:thermal-rhythm-summary-card", devices=[
+            card["entity"] for card in equipment if card.get("entity")
+        ])
+        overview_view["sections"][1]["cards"] = [overview[1]]
+        for card in health:
+            if card["type"] == "entities":
+                card.update(type="custom:thermal-rhythm-summary-card", checks=True,
+                            title=card["title"].removesuffix("Temperature protection") + "Temperature checks")
+        equipment[0] = {"type":"custom:thermal-rhythm-summary-card", "intro":True}
     return {"title":"Climate Control","views":[
         overview_view,
         _detail_view("History", "mdi:chart-line", history, "No temperature history yet.", legacy),
